@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Building2, Loader2, ChevronRight, User, Shield, CheckCircle2 } from "lucide-react"
+import { Building2, Loader2, ChevronRight, User, Shield, CheckCircle2, MessageSquare } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -19,6 +19,7 @@ interface Club {
 export default function EmployeeDashboard() {
     const router = useRouter()
     const [clubs, setClubs] = useState<Club[]>([])
+    const [unreadByClub, setUnreadByClub] = useState<Record<string, number>>({})
     const [isLoading, setIsLoading] = useState(true)
     
     // Profile settings states
@@ -33,6 +34,12 @@ export default function EmployeeDashboard() {
 
     useEffect(() => {
         fetchData()
+        fetch("/api/clubs/chat-unread", { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (data?.unreadByClub) setUnreadByClub(data.unreadByClub)
+            })
+            .catch(() => {})
     }, [])
 
     const fetchData = async () => {
@@ -178,7 +185,27 @@ export default function EmployeeDashboard() {
                                                 </div>
                                             </div>
                                         </div>
-                                        <ChevronRight className="h-5 w-5 text-muted-foreground/50 transition-transform group-hover:translate-x-1 group-hover:text-foreground" />
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation()
+                                                    router.push(`/employee/clubs/${club.id}/chat`)
+                                                }}
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background/70 px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-white hover:text-black transition-colors"
+                                            >
+                                                <MessageSquare className="h-3.5 w-3.5" />
+                                                <span>Чат</span>
+                                                {(unreadByClub[String(club.id)] || 0) > 0 && (
+                                                    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] font-semibold tabular-nums text-black">
+                                                        {unreadByClub[String(club.id)] > 99
+                                                            ? "99+"
+                                                            : unreadByClub[String(club.id)]}
+                                                    </span>
+                                                )}
+                                            </button>
+                                            <ChevronRight className="h-5 w-5 text-muted-foreground/50 transition-transform group-hover:translate-x-1 group-hover:text-foreground" />
+                                        </div>
                                 </div>
                             ))}
                         </div>
