@@ -86,14 +86,22 @@ export interface PushNotificationPayload {
   tag?: string;
 }
 
+let warnedMissingFcm = false;
+
 export async function sendPushToUsers(
   userIds: string[],
   payload: PushNotificationPayload,
   appTypeFilter?: "owner" | "employee"
-): Promise<void> {
-  if (userIds.length === 0) return;
+): Promise<{ sent: number; tokensFound: number; configured: boolean }> {
+  if (userIds.length === 0) return { sent: 0, tokensFound: 0, configured: Boolean(loadServiceAccount()) };
   const sa = loadServiceAccount();
-  if (!sa) return;
+  if (!sa) {
+    if (!warnedMissingFcm) {
+      warnedMissingFcm = true;
+      console.warn("[push-sender] FIREBASE_SERVICE_ACCOUNT_JSON is not configured; skipping FCM push.");
+    }
+    return { sent: 0, tokensFound: 0, configured: false };
+  }
 
   try {
     const tokensRes = appTypeFilter
@@ -106,13 +114,15 @@ export async function sendPushToUsers(
           [userIds]
         );
 
-    if ((tokensRes.rowCount || 0) === 0) return;
+    const tokensFound = tokensRes.rowCount || 0;
+    if (tokensFound === 0) return { sent: 0, tokensFound: 0, configured: true };
 
     const accessToken = await getFcmAccessToken(sa);
-    if (!accessToken) return;
+    if (!accessToken) return { sent: 0, tokensFound, configured: true };
 
     const endpoint = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
     const staleTokens: string[] = [];
+    let sent = 0;
 
     await Promise.allSettled(
       tokensRes.rows.map(async (row: { token: string; app_type: string }) => {
@@ -135,6 +145,7 @@ export async function sendPushToUsers(
               android: {
                 priority: "high",
                 notification: {
+                  channel_id: "dashadmin_chat",
                   tag: payload.tag || "dashadmin-chat",
                   sound: "default",
                 },
@@ -143,7 +154,9 @@ export async function sendPushToUsers(
           }),
         });
 
-        if (res.status === 404 || res.status === 400) {
+        if (res.ok) {
+          sent += 1;
+        } else if (res.status === 404 || res.status === 400) {
           const text = await res.text();
           if (text.includes("UNREGISTERED") || text.includes("INVALID_ARGUMENT")) {
             staleTokens.push(row.token);
@@ -155,7 +168,10 @@ export async function sendPushToUsers(
     if (staleTokens.length > 0) {
       await query(`DELETE FROM push_tokens WHERE token = ANY($1::text[])`, [staleTokens]);
     }
+
+    return { sent, tokensFound, configured: true };
   } catch (err) {
     console.error("[push-sender] Failed to send push notifications:", err);
+    return { sent: 0, tokensFound: 0, configured: true };
   }
 }

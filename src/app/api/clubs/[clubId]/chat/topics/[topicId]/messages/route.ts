@@ -37,30 +37,41 @@ export async function GET(
 
     const { searchParams } = new URL(request.url);
     const beforeId = Number(searchParams.get("beforeId") || 0);
+    const afterId = Number(searchParams.get("afterId") || 0);
     const limit = Math.min(Math.max(Number(searchParams.get("limit") || 50), 10), 100);
 
     const members = await getClubChatMembers(ctx.clubId);
 
     const [messagesRes, pinnedRes, readReceiptsRes] = await Promise.all([
-      beforeId > 0
+      afterId > 0
         ? query(
             `SELECT m.*, u.full_name AS sender_name
              FROM chat_messages m
              LEFT JOIN users u ON u.id = m.sender_id
-             WHERE m.topic_id = $1 AND m.deleted_at IS NULL AND m.id < $2
-             ORDER BY m.id DESC
+             WHERE m.topic_id = $1 AND m.deleted_at IS NULL AND m.id > $2
+             ORDER BY m.id ASC
              LIMIT $3`,
-            [topicId, beforeId, limit]
+            [topicId, afterId, limit]
           )
-        : query(
-            `SELECT m.*, u.full_name AS sender_name
-             FROM chat_messages m
-             LEFT JOIN users u ON u.id = m.sender_id
-             WHERE m.topic_id = $1 AND m.deleted_at IS NULL
-             ORDER BY m.id DESC
-             LIMIT $2`,
-            [topicId, limit]
-          ),
+        : beforeId > 0
+          ? query(
+              `SELECT m.*, u.full_name AS sender_name
+               FROM chat_messages m
+               LEFT JOIN users u ON u.id = m.sender_id
+               WHERE m.topic_id = $1 AND m.deleted_at IS NULL AND m.id < $2
+               ORDER BY m.id DESC
+               LIMIT $3`,
+              [topicId, beforeId, limit]
+            )
+          : query(
+              `SELECT m.*, u.full_name AS sender_name
+               FROM chat_messages m
+               LEFT JOIN users u ON u.id = m.sender_id
+               WHERE m.topic_id = $1 AND m.deleted_at IS NULL
+               ORDER BY m.id DESC
+               LIMIT $2`,
+              [topicId, limit]
+            ),
       query(
         `SELECT m.*, u.full_name AS sender_name
          FROM chat_messages m
@@ -79,7 +90,7 @@ export async function GET(
       ),
     ]);
 
-    const orderedRows = [...messagesRes.rows].reverse();
+    const orderedRows = afterId > 0 ? messagesRes.rows : [...messagesRes.rows].reverse();
     const [messages, pinnedMessages] = await Promise.all([
       hydrateMessages(orderedRows, ctx.userId, members),
       hydrateMessages(pinnedRes.rows, ctx.userId, members),
@@ -172,6 +183,14 @@ export async function POST(
     const metadata: ChatMessageMetadata = {};
     if (Array.isArray(payload?.mentions)) {
       metadata.mentions = payload.mentions.filter((m: unknown) => typeof m === "string").slice(0, 50);
+    }
+    if (requiresAck && Array.isArray(payload?.ackTargetUserIds)) {
+      const targets = payload.ackTargetUserIds
+        .filter((id: unknown) => typeof id === "string" && id.trim().length > 0)
+        .slice(0, 100);
+      if (targets.length > 0) {
+        metadata.ackTargetUserIds = targets;
+      }
     }
     if (bodyText.includes("@все") || bodyText.includes("@all") || payload?.mentionAll) {
       metadata.mentionAll = true;

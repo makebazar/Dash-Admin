@@ -20,6 +20,15 @@ type CapacitorWindow = Window & {
         checkPermissions?: () => Promise<{ receive: string }>;
         requestPermissions?: () => Promise<{ receive: string }>;
         register?: () => Promise<void>;
+        createChannel?: (channel: {
+          id: string;
+          name: string;
+          description?: string;
+          importance?: number;
+          visibility?: number;
+          sound?: string;
+          vibration?: boolean;
+        }) => Promise<void>;
         addListener?: (
           eventName: string,
           listener: (payload: any) => void
@@ -125,6 +134,20 @@ export async function registerNativePush(): Promise<void> {
       : await push.requestPermissions();
 
   if (finalStatus.receive !== "granted") return;
+
+  try {
+    await push.createChannel?.({
+      id: "dashadmin_chat",
+      name: "Рабочий чат",
+      description: "Уведомления о новых сообщениях в чате клуба",
+      importance: 4,
+      visibility: 1,
+      sound: "default",
+      vibration: true,
+    });
+  } catch {
+    // ignore on platforms without channels
+  }
 
   await push.register();
 }

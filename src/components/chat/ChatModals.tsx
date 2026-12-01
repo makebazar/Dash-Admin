@@ -5,12 +5,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Copy,
   Forward,
-  Loader2,
   Pencil,
   Pin,
   Reply,
   Trash2,
-  Wrench,
   X,
 } from "lucide-react";
 import type {
@@ -399,192 +397,6 @@ export function ForwardModal({
   );
 }
 
-/* ==================== 1-Click Create Equipment Issue Modal ==================== */
-
-export function CreateIssueFromMessageModal({
-  clubId,
-  message,
-  onClose,
-  onCreated,
-}: {
-  clubId: string;
-  message: ChatMessageItem | null;
-  onClose: () => void;
-  onCreated: (updatedMessage: ChatMessageItem) => void;
-}) {
-  const [equipmentList, setEquipmentList] = useState<Array<{ id: string | number; name: string; workstation_name?: string }>>([]);
-  const [loadingEq, setLoadingEq] = useState(false);
-  const [equipmentId, setEquipmentId] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [severity, setSeverity] = useState<"LOW" | "MEDIUM" | "HIGH" | "CRITICAL">("MEDIUM");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!message) return;
-    setTitle((message.body || "Поломка оборудования").slice(0, 100));
-    setDescription(message.body || "");
-    setSeverity("MEDIUM");
-    setError(null);
-    setLoadingEq(true);
-    fetch(`/api/clubs/${clubId}/equipment`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        const list = Array.isArray(data) ? data : Array.isArray(data?.equipment) ? data.equipment : [];
-        setEquipmentList(list);
-        if (list[0]) setEquipmentId(String(list[0].id));
-      })
-      .catch(() => setEquipmentList([]))
-      .finally(() => setLoadingEq(false));
-  }, [clubId, message]);
-
-  if (!message) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!equipmentId || !title.trim()) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/clubs/${clubId}/chat/messages/${message.id}/create-issue`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            equipmentId,
-            title: title.trim(),
-            description: description.trim(),
-            severity,
-          }),
-        }
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Не удалось создать заявку");
-        return;
-      }
-      if (data.message) onCreated(data.message);
-      onClose();
-    } catch {
-      setError("Ошибка соединения");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4 backdrop-blur-[2px]">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-border bg-background p-5 shadow-xl"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Wrench className="h-4 w-4 text-amber-500" />
-            <h2 className="text-[15px] font-semibold text-foreground">
-              Создать заявку по оборудованию
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          <div>
-            <label className="text-[12px] font-medium text-muted-foreground">Оборудование</label>
-            {loadingEq ? (
-              <div className="mt-1 flex items-center gap-2 text-[12.5px] text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Загрузка...
-              </div>
-            ) : (
-              <select
-                required
-                value={equipmentId}
-                onChange={(e) => setEquipmentId(e.target.value)}
-                className="mt-1 h-9 w-full rounded-lg border border-border bg-muted/30 px-2.5 text-[13px] text-foreground focus:outline-none"
-              >
-                {equipmentList.length === 0 && <option value="">Нет оборудования в клубе</option>}
-                {equipmentList.map((eq) => (
-                  <option key={eq.id} value={String(eq.id)}>
-                    {eq.name}
-                    {eq.workstation_name ? ` (${eq.workstation_name})` : ""}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <div>
-            <label className="text-[12px] font-medium text-muted-foreground">Заголовок</label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="mt-1 h-9 w-full rounded-lg border border-border bg-muted/30 px-3 text-[13px] text-foreground focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="text-[12px] font-medium text-muted-foreground">Приоритет</label>
-            <div className="mt-1 grid grid-cols-4 gap-1.5 text-[12px]">
-              {(
-                [
-                  ["LOW", "Низкий"],
-                  ["MEDIUM", "Средний"],
-                  ["HIGH", "Высокий"],
-                  ["CRITICAL", "Критично"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setSeverity(key)}
-                  className={cn(
-                    "rounded-lg border py-1.5 font-medium transition-colors",
-                    severity === key
-                      ? "border-foreground bg-foreground text-background"
-                      : "border-border bg-card text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {error && <p className="text-[12px] text-destructive">{error}</p>}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-border px-3 py-2 text-[12.5px] font-medium text-foreground hover:bg-muted"
-            >
-              Отмена
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || !equipmentId}
-              className="rounded-lg bg-foreground px-4 py-2 text-[12.5px] font-medium text-background hover:opacity-90 disabled:opacity-40"
-            >
-              {submitting ? "Создаём..." : "Создать заявку"}
-            </button>
-          </div>
-        </form>
-      </motion.div>
-    </div>
-  );
-}
-
 /* ==================== Mobile Bottom Action Sheet ==================== */
 
 export function MobileMessageActionSheet({
@@ -597,7 +409,6 @@ export function MobileMessageActionSheet({
   onDelete,
   onTogglePin,
   onForward,
-  onCreateIssue,
   onToggleReaction,
 }: {
   message: ChatMessageItem | null;
@@ -609,7 +420,6 @@ export function MobileMessageActionSheet({
   onDelete: (m: ChatMessageItem) => void;
   onTogglePin: (m: ChatMessageItem) => void;
   onForward: (m: ChatMessageItem) => void;
-  onCreateIssue: (m: ChatMessageItem) => void;
   onToggleReaction: (messageId: number, emoji: string) => void;
 }) {
   return (
@@ -671,17 +481,6 @@ export function MobileMessageActionSheet({
               >
                 <Forward className="h-4 w-4 text-muted-foreground" />
                 Переслать
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onCreateIssue(message);
-                  onClose();
-                }}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-foreground hover:bg-muted"
-              >
-                <Wrench className="h-4 w-4 text-amber-500" />
-                Создать заявку по оборудованию
               </button>
               {message.body && (
                 <button

@@ -15,7 +15,6 @@ import {
   Reply,
   ShieldCheck,
   Trash2,
-  Wrench,
 } from "lucide-react";
 import type { ChatMember, ChatMessageItem } from "@/lib/chat-types";
 import { cn } from "@/lib/utils";
@@ -30,6 +29,7 @@ import { VoiceMessagePlayer } from "./VoiceMessagePlayer";
 
 interface MessageBubbleProps {
   message: ChatMessageItem;
+  currentUserId: string;
   isOwn: boolean;
   showSenderHeader: boolean;
   isHighlighted: boolean;
@@ -42,7 +42,6 @@ interface MessageBubbleProps {
   onDelete: (message: ChatMessageItem) => void;
   onTogglePin: (message: ChatMessageItem) => void;
   onForward: (message: ChatMessageItem) => void;
-  onCreateIssue: (message: ChatMessageItem) => void;
   onToggleReaction: (messageId: number, emoji: string) => void;
   onAcknowledge: (messageId: number) => void;
   onJumpToMessage: (messageId: number) => void;
@@ -52,6 +51,7 @@ interface MessageBubbleProps {
 
 export function MessageBubble({
   message,
+  currentUserId,
   isOwn,
   showSenderHeader,
   isHighlighted,
@@ -64,7 +64,6 @@ export function MessageBubble({
   onDelete,
   onTogglePin,
   onForward,
-  onCreateIssue,
   onToggleReaction,
   onAcknowledge,
   onJumpToMessage,
@@ -127,11 +126,20 @@ export function MessageBubble({
   const voiceAttachments = message.attachments.filter((a) => a.type === "voice");
   const fileAttachments = message.attachments.filter((a) => a.type === "file");
 
+  const ackTargetIds =
+    Array.isArray(message.metadata?.ackTargetUserIds) &&
+    message.metadata.ackTargetUserIds.length > 0
+      ? new Set(message.metadata.ackTargetUserIds)
+      : null;
+
+  const ackTargetMembers = ackTargetIds
+    ? members.filter((m) => ackTargetIds.has(m.userId))
+    : members.filter((m) => m.userId !== message.senderId);
+
   const ackUserIds = new Set(message.ackUsers.map((u) => u.userId));
-  const pendingAckMembers = members.filter(
-    (m) => m.userId !== message.senderId && !ackUserIds.has(m.userId)
-  );
-  const ackTargetCount = Math.max(1, members.length - (message.senderId ? 1 : 0));
+  const pendingAckMembers = ackTargetMembers.filter((m) => !ackUserIds.has(m.userId));
+  const ackTargetCount = Math.max(1, ackTargetMembers.length);
+  const isTargetForAck = ackTargetIds ? ackTargetIds.has(currentUserId) : !isOwn;
 
   const handleCopy = () => {
     if (!message.body) return;
@@ -226,14 +234,6 @@ export function MessageBubble({
               className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Forward className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onCreateIssue(message)}
-              title="Создать поломку"
-              className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Wrench className="h-3.5 w-3.5" />
             </button>
             {message.body && (
               <button
@@ -436,24 +436,6 @@ export function MessageBubble({
             </p>
           )}
 
-          {/* Linked Equipment Issue badge */}
-          {message.metadata?.linkedIssueId && (
-            <div
-              className={cn(
-                "mt-2 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium",
-                isOwn
-                  ? "bg-primary-foreground/14 text-primary-foreground"
-                  : "bg-amber-500/12 text-amber-700 dark:text-amber-300"
-              )}
-            >
-              <Wrench className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">
-                Заявка #{message.metadata.linkedIssueId}:{" "}
-                {message.metadata.linkedIssueTitle || message.metadata.linkedEquipmentName}
-              </span>
-            </div>
-          )}
-
           {/* Mandatory Acknowledgement ("Ознакомлен") */}
           {message.requiresAck && (
             <div
@@ -479,7 +461,7 @@ export function MessageBubble({
                   </span>
                 </button>
 
-                {!isOwn && (
+                {isTargetForAck && (
                   <button
                     type="button"
                     disabled={message.acknowledgedByMe}
@@ -491,7 +473,7 @@ export function MessageBubble({
                         : "bg-foreground text-background hover:opacity-90 active:scale-95"
                     )}
                   >
-                    {message.acknowledgedByMe ? "Ознакомлен" : "Ознакомлен"}
+                    {message.acknowledgedByMe ? "Ознакомлен ✓" : "Ознакомлен"}
                   </button>
                 )}
               </div>

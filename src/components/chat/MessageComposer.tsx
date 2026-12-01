@@ -24,6 +24,7 @@ import { formatDuration } from "./chat-ui-utils";
 interface MessageComposerProps {
   disabled: boolean;
   disabledReason?: string;
+  currentUserId: string;
   isManager: boolean;
   members: ChatMember[];
   replyTo: ChatMessageItem | null;
@@ -37,6 +38,7 @@ interface MessageComposerProps {
     mentions: string[];
     mentionAll: boolean;
     requiresAck: boolean;
+    ackTargetUserIds: string[];
   }) => Promise<void>;
   onSaveEdit: (messageId: number, body: string) => Promise<void>;
 }
@@ -44,6 +46,7 @@ interface MessageComposerProps {
 export function MessageComposer({
   disabled,
   disabledReason,
+  currentUserId,
   isManager,
   members,
   replyTo,
@@ -57,6 +60,8 @@ export function MessageComposer({
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [requiresAck, setRequiresAck] = useState(false);
+  const [ackTargetUserIds, setAckTargetUserIds] = useState<string[]>([]);
+  const [showAckPicker, setShowAckPicker] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -256,6 +261,7 @@ export function MessageComposer({
             mentions: [],
             mentionAll: false,
             requiresAck: false,
+            ackTargetUserIds: [],
           });
         }
       } finally {
@@ -295,11 +301,14 @@ export function MessageComposer({
         mentions: selectedMentions,
         mentionAll: trimmed.includes("@все") || trimmed.includes("@all"),
         requiresAck,
+        ackTargetUserIds: requiresAck ? ackTargetUserIds : [],
       });
       setText("");
       setAttachments([]);
       setSelectedMentions([]);
       setRequiresAck(false);
+      setAckTargetUserIds([]);
+      setShowAckPicker(false);
       setMentionQuery(null);
       setAttachMenuOpen(false);
     } finally {
@@ -392,7 +401,7 @@ export function MessageComposer({
         )}
       </AnimatePresence>
 
-      {/* Active "Ознакомлен" chip */}
+      {/* Active "Ознакомлен" chip + recipient selector */}
       <AnimatePresence>
         {requiresAck && !editingMessage && (
           <motion.div
@@ -401,17 +410,86 @@ export function MessageComposer({
             exit={{ opacity: 0, height: 0 }}
             className="mb-1.5 overflow-hidden"
           >
-            <div className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1 text-[11.5px] font-medium text-foreground">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-              <span>Важное объявление (с кнопкой «Ознакомлен»)</span>
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setRequiresAck(false)}
-                className="ml-0.5 text-muted-foreground hover:text-foreground"
+                onClick={() => setShowAckPicker((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1 text-[11.5px] font-medium text-foreground hover:bg-muted/80 transition-colors"
               >
-                <X className="h-3 w-3" />
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                <span>
+                  Ознакомлен:{" "}
+                  {ackTargetUserIds.length === 0
+                    ? "Все сотрудники"
+                    : `Выбрано ${ackTargetUserIds.length}`}
+                </span>
+                <span className="text-[10.5px] text-muted-foreground underline ml-0.5">
+                  {showAckPicker ? "скрыть" : "выбрать"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRequiresAck(false);
+                  setAckTargetUserIds([]);
+                  setShowAckPicker(false);
+                }}
+                aria-label="Отменить ознакомление"
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
+
+            {showAckPicker && (
+              <div className="mt-1.5 max-h-36 overflow-y-auto rounded-xl border border-border bg-card p-1.5 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => setAckTargetUserIds([])}
+                  className={cn(
+                    "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[12px] transition-colors",
+                    ackTargetUserIds.length === 0
+                      ? "bg-foreground text-background font-medium"
+                      : "text-foreground hover:bg-muted"
+                  )}
+                >
+                  <span>Все сотрудники клуба</span>
+                  {ackTargetUserIds.length === 0 && <span>✓</span>}
+                </button>
+                {members
+                  .filter((m) => m.userId !== currentUserId)
+                  .map((m) => {
+                    const selected = ackTargetUserIds.includes(m.userId);
+                    return (
+                      <button
+                        key={m.userId}
+                        type="button"
+                        onClick={() =>
+                          setAckTargetUserIds((prev) =>
+                            prev.includes(m.userId)
+                              ? prev.filter((id) => id !== m.userId)
+                              : [...prev, m.userId]
+                          )
+                        }
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[12px] transition-colors",
+                          selected
+                            ? "bg-foreground text-background font-medium"
+                            : "text-foreground hover:bg-muted"
+                        )}
+                      >
+                        <span className="truncate">
+                          {m.fullName}{" "}
+                          <span className={selected ? "opacity-75" : "text-muted-foreground"}>
+                            · {m.roleLabel}
+                          </span>
+                        </span>
+                        {selected && <span className="ml-2 shrink-0">✓</span>}
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

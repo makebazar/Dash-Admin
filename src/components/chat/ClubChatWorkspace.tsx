@@ -35,7 +35,6 @@ import { TopicListPane } from "./TopicListPane";
 import { MessageBubble } from "./MessageBubble";
 import { MessageComposer } from "./MessageComposer";
 import {
-  CreateIssueFromMessageModal,
   ForwardModal,
   MediaLightbox,
   MobileMessageActionSheet,
@@ -104,7 +103,6 @@ export function ClubChatWorkspace({
   const [editingTopic, setEditingTopic] = useState<ChatTopicSummary | null>(null);
   const [dmModalOpen, setDmModalOpen] = useState(false);
   const [forwardingMessage, setForwardingMessage] = useState<ChatMessageItem | null>(null);
-  const [issueMessage, setIssueMessage] = useState<ChatMessageItem | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
   const [mobileSheetMessage, setMobileSheetMessage] = useState<ChatMessageItem | null>(null);
 
@@ -113,12 +111,17 @@ export function ClubChatWorkspace({
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const activeTopicIdRef = useRef<number | null>(null);
+  const messagesRef = useRef<ChatMessageItem[]>([]);
   const meRef = useRef(me);
   const typingTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
     activeTopicIdRef.current = activeTopicId;
   }, [activeTopicId]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     meRef.current = me;
@@ -250,6 +253,86 @@ export function ClubChatWorkspace({
       void fetchMessages(activeTopicId);
     }
   }, [activeTopicId, fetchMessages]);
+
+  // Resilient real-time sync fallback (works behind Nginx/PM2/mobile sleep even if SSE drops)
+  useEffect(() => {
+    const syncActiveTopic = async () => {
+      if (document.visibilityState !== "visible") return;
+      const topicId = activeTopicIdRef.current;
+      if (!topicId) return;
+
+      const currentMsgs = messagesRef.current;
+      const lastId = currentMsgs.length > 0 ? currentMsgs[currentMsgs.length - 1].id : 0;
+
+      try {
+        const res = await fetch(
+          `/api/clubs/${clubId}/chat/topics/${topicId}/messages?afterId=${lastId}&limit=50`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const incoming: ChatMessageItem[] = data.messages || [];
+
+        if (Array.isArray(data.readReceipts)) {
+          setReadReceipts(data.readReceipts);
+        }
+        if (Array.isArray(data.pinnedMessages)) {
+          setPinnedMessages(data.pinnedMessages);
+        }
+
+        if (incoming.length > 0) {
+          setMessages((prev) => {
+            const existingIds = new Set(prev.map((m) => m.id));
+            const fresh = incoming.filter((m) => !existingIds.has(m.id));
+            if (fresh.length === 0) return prev;
+            return [...prev, ...fresh];
+          });
+
+          const container = messagesContainerRef.current;
+          const nearBottom =
+            !container ||
+            container.scrollHeight - container.scrollTop - container.clientHeight < 220;
+          if (nearBottom) {
+            scrollToBottom(true);
+          }
+
+          const newest = incoming[incoming.length - 1];
+          if (newest && newest.senderId !== meRef.current?.userId) {
+            void markTopicRead(topicId, newest.id);
+          }
+        }
+      } catch {
+        // ignore transient network errors
+      }
+    };
+
+    const msgTimer = setInterval(() => {
+      void syncActiveTopic();
+    }, 2500);
+
+    const topicTimer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchTopics(false);
+      }
+    }, 5000);
+
+    const onWake = () => {
+      if (document.visibilityState === "visible") {
+        void syncActiveTopic();
+        void fetchTopics(false);
+      }
+    };
+
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("focus", onWake);
+
+    return () => {
+      clearInterval(msgTimer);
+      clearInterval(topicTimer);
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("focus", onWake);
+    };
+  }, [clubId, fetchTopics, markTopicRead, scrollToBottom]);
 
   // Real-time SSE subscription
   useEffect(() => {
@@ -461,6 +544,7 @@ export function ClubChatWorkspace({
     mentions: string[];
     mentionAll: boolean;
     requiresAck: boolean;
+    ackTargetUserIds: string[];
   }) => {
     if (!activeTopicId) return;
     const res = await fetch(`/api/clubs/${clubId}/chat/topics/${activeTopicId}/messages`, {
@@ -932,6 +1016,7 @@ export function ClubChatWorkspace({
                           )}
                           <MessageBubble
                             message={msg}
+                            currentUserId={me?.userId || ""}
                             isOwn={isOwn}
                             showSenderHeader={!sameSenderAsPrev}
                             isHighlighted={highlightedMsgId === msg.id}
@@ -950,7 +1035,6 @@ export function ClubChatWorkspace({
                             onDelete={(m) => void handleDeleteMessage(m)}
                             onTogglePin={(m) => void handleTogglePinMessage(m)}
                             onForward={(m) => setForwardingMessage(m)}
-                            onCreateIssue={(m) => setIssueMessage(m)}
                             onToggleReaction={(id, emoji) =>
                               void handleToggleReaction(id, emoji)
                             }
@@ -988,6 +1072,7 @@ export function ClubChatWorkspace({
               <MessageComposer
                 disabled={Boolean(activeTopic.isClosed && !me?.isManager)}
                 disabledReason="Тема закрыта — писать могут только владелец и управляющий"
+                currentUserId={me?.userId || ""}
                 isManager={Boolean(me?.isManager)}
                 members={members}
                 replyTo={replyTo}
@@ -1034,15 +1119,6 @@ export function ClubChatWorkspace({
         onForwardToTopic={handleForwardToTopic}
       />
 
-      <CreateIssueFromMessageModal
-        clubId={clubId}
-        message={issueMessage}
-        onClose={() => setIssueMessage(null)}
-        onCreated={(updated) =>
-          setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)))
-        }
-      />
-
       <MobileMessageActionSheet
         message={mobileSheetMessage}
         currentUserId={me?.userId || ""}
@@ -1059,7 +1135,6 @@ export function ClubChatWorkspace({
         onDelete={(m) => void handleDeleteMessage(m)}
         onTogglePin={(m) => void handleTogglePinMessage(m)}
         onForward={(m) => setForwardingMessage(m)}
-        onCreateIssue={(m) => setIssueMessage(m)}
         onToggleReaction={(id, emoji) => void handleToggleReaction(id, emoji)}
       />
 

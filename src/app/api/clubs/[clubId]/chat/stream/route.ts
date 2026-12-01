@@ -37,7 +37,7 @@ export async function GET(
         }
       };
 
-      send(`event: ready\ndata: ${JSON.stringify({ clubId: ctx.clubId })}\n\n`);
+      send(`:${" ".repeat(2048)}\nevent: ready\ndata: ${JSON.stringify({ clubId: ctx.clubId })}\n\n`);
 
       const unsubscribe = subscribeChatEvents(ctx.clubId, (event) => {
         send(`data: ${JSON.stringify(event)}\n\n`);

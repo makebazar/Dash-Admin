@@ -34,9 +34,7 @@ export interface ChatAttachment {
 export interface ChatMessageMetadata {
   mentions?: string[];
   mentionAll?: boolean;
-  linkedIssueId?: number;
-  linkedIssueTitle?: string;
-  linkedEquipmentName?: string;
+  ackTargetUserIds?: string[];
   shiftId?: number;
   shiftSummary?: {
     employeeName?: string;
