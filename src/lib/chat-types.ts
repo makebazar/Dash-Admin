@@ -130,6 +130,7 @@ export interface ChatMessageItem {
   reactions: ChatReactionGroup[];
   ackUsers: ChatAckUser[];
   acknowledgedByMe: boolean;
+  clientStatus?: "sending" | "failed";
 }
 
 export interface ChatTopicReadReceipt {

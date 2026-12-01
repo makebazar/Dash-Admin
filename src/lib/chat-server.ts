@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { cookies } from "next/headers";
-import { query } from "@/db";
+import { getPool, query } from "@/db";
 import { verifySessionValue } from "@/lib/session";
 import { sendPushToUsers } from "@/lib/push-sender";
 import type {
@@ -77,11 +78,13 @@ const DEFAULT_TOPICS: Array<{
   },
 ];
 
-// ponytail: Single-process in-memory pub/sub for SSE realtime delivery;
-// ceiling: 1 Node process. Upgrade path: PostgreSQL LISTEN/NOTIFY or Redis pub/sub when scaling horizontally.
+const CHAT_NOTIFY_CHANNEL = "dashadmin_chat";
+const PROCESS_ORIGIN_ID = randomUUID();
+
 declare global {
   var __dashadminChatBus: EventEmitter | undefined;
   var __dashadminChatSchemaReady: Promise<void> | undefined;
+  var __dashadminChatPgListenerStarted: boolean | undefined;
 }
 
 function getChatBus(): EventEmitter {
@@ -93,14 +96,73 @@ function getChatBus(): EventEmitter {
   return globalThis.__dashadminChatBus;
 }
 
+export function ensureChatRealtimeListener(): void {
+  if (globalThis.__dashadminChatPgListenerStarted) return;
+  globalThis.__dashadminChatPgListenerStarted = true;
+
+  const connect = async () => {
+    try {
+      const client = await getPool().connect();
+      await client.query(`LISTEN ${CHAT_NOTIFY_CHANNEL}`);
+
+      client.on("notification", (msg) => {
+        if (msg.channel !== CHAT_NOTIFY_CHANNEL || !msg.payload) return;
+        try {
+          const parsed = JSON.parse(msg.payload) as {
+            origin?: string;
+            clubId?: number;
+            event?: ChatRealtimeEvent;
+          };
+          if (!parsed.clubId || !parsed.event) return;
+          if (parsed.origin === PROCESS_ORIGIN_ID) return;
+          getChatBus().emit(`club:${parsed.clubId}`, parsed.event);
+        } catch {
+          // ignore malformed payload
+        }
+      });
+
+      const reconnect = () => {
+        try {
+          client.release(true);
+        } catch {
+          // ignore release error
+        }
+        setTimeout(() => {
+          void connect();
+        }, 3000);
+      };
+
+      client.once("error", reconnect);
+      client.once("end", reconnect);
+    } catch {
+      setTimeout(() => {
+        void connect();
+      }, 5000);
+    }
+  };
+
+  void connect();
+}
+
 export function publishChatEvent(clubId: number, event: ChatRealtimeEvent): void {
   getChatBus().emit(`club:${clubId}`, event);
+
+  try {
+    const payload = JSON.stringify({ origin: PROCESS_ORIGIN_ID, clubId, event });
+    // Postgres NOTIFY payload limit is 8000 bytes
+    if (Buffer.byteLength(payload, "utf8") <= 7500) {
+      void query(`SELECT pg_notify($1, $2)`, [CHAT_NOTIFY_CHANNEL, payload]).catch(() => {});
+    }
+  } catch {
+    // ignore serialization error
+  }
 }
 
 export function subscribeChatEvents(
   clubId: number,
   listener: (event: ChatRealtimeEvent) => void
 ): () => void {
+  ensureChatRealtimeListener();
   const channel = `club:${clubId}`;
   const bus = getChatBus();
   bus.on(channel, listener);

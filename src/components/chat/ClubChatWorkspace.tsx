@@ -114,6 +114,29 @@ export function ClubChatWorkspace({
   const messagesRef = useRef<ChatMessageItem[]>([]);
   const meRef = useRef(me);
   const typingTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const sseLiveRef = useRef(false);
+  const lastSseBeatRef = useRef(0);
+  const lastSyncAtRef = useRef(0);
+  const sseReconnectRef = useRef<(() => void) | null>(null);
+
+  const readCache = useCallback(<T,>(key: string): T | null => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = localStorage.getItem(`dashadmin_chat_v1:${key}`);
+      return raw ? (JSON.parse(raw) as T) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const writeCache = useCallback((key: string, value: unknown) => {
+    if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem(`dashadmin_chat_v1:${key}`, JSON.stringify(value));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
 
   useEffect(() => {
     activeTopicIdRef.current = activeTopicId;
@@ -164,16 +187,44 @@ export function ClubChatWorkspace({
 
   const fetchTopics = useCallback(
     async (autoSelect = false) => {
+      if (autoSelect) {
+        const cached = readCache<{
+          me: typeof me;
+          members: ChatMember[];
+          topics: ChatTopicSummary[];
+        }>(`topics:${clubId}`);
+        if (cached && Array.isArray(cached.topics) && cached.topics.length > 0) {
+          if (cached.me) setMe(cached.me);
+          if (cached.members) setMembers(cached.members);
+          setTopics(cached.topics);
+          setLoadingTopics(false);
+          const requested =
+            initialTopicParam > 0
+              ? cached.topics.find((t) => t.id === initialTopicParam)
+              : null;
+          const fallback = cached.topics.find((t) => t.kind === "topic") || cached.topics[0];
+          const chosen = requested || fallback;
+          if (chosen && !activeTopicIdRef.current) {
+            setActiveTopicId(chosen.id);
+          }
+        }
+      }
+
       try {
-        const res = await fetch(`/api/clubs/${clubId}/chat/topics`);
+        const res = await fetch(`/api/clubs/${clubId}/chat/topics`, { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         setMe(data.me);
         setMembers(data.members || []);
         const list: ChatTopicSummary[] = data.topics || [];
         setTopics(list);
+        writeCache(`topics:${clubId}`, {
+          me: data.me,
+          members: data.members || [],
+          topics: list,
+        });
 
-        if (autoSelect && list.length > 0) {
+        if (autoSelect && list.length > 0 && !activeTopicIdRef.current) {
           const requested =
             initialTopicParam > 0 ? list.find((t) => t.id === initialTopicParam) : null;
           const fallback = list.find((t) => t.kind === "topic") || list[0];
@@ -186,19 +237,37 @@ export function ClubChatWorkspace({
         setLoadingTopics(false);
       }
     },
-    [clubId, initialTopicParam]
+    [clubId, initialTopicParam, readCache, writeCache]
   );
 
   const fetchMessages = useCallback(
     async (topicId: number) => {
-      setLoadingMessages(true);
       setReplyTo(null);
       setEditingMessage(null);
       setTypingUsers({});
       setShowTopicSearch(false);
       setTopicSearchQuery("");
+
+      const cached = readCache<{
+        messages: ChatMessageItem[];
+        pinnedMessages: ChatMessageItem[];
+        readReceipts: ChatTopicReadReceipt[];
+      }>(`msgs:${clubId}:${topicId}`);
+
+      if (cached && Array.isArray(cached.messages)) {
+        setMessages(cached.messages);
+        setPinnedMessages(cached.pinnedMessages || []);
+        setReadReceipts(cached.readReceipts || []);
+        setLoadingMessages(false);
+        scrollToBottom(false);
+      } else {
+        setLoadingMessages(true);
+      }
+
       try {
-        const res = await fetch(`/api/clubs/${clubId}/chat/topics/${topicId}/messages?limit=50`);
+        const res = await fetch(`/api/clubs/${clubId}/chat/topics/${topicId}/messages?limit=50`, {
+          cache: "no-store",
+        });
         if (!res.ok) return;
         const data = await res.json();
         const loaded: ChatMessageItem[] = data.messages || [];
@@ -206,7 +275,14 @@ export function ClubChatWorkspace({
         setPinnedMessages(data.pinnedMessages || []);
         setReadReceipts(data.readReceipts || []);
         setHasMore(Boolean(data.hasMore));
-        scrollToBottom(false);
+        writeCache(`msgs:${clubId}:${topicId}`, {
+          messages: loaded.slice(-50),
+          pinnedMessages: data.pinnedMessages || [],
+          readReceipts: data.readReceipts || [],
+        });
+        if (!cached) {
+          scrollToBottom(false);
+        }
 
         const lastMsg = loaded[loaded.length - 1];
         if (lastMsg) {
@@ -216,7 +292,7 @@ export function ClubChatWorkspace({
         setLoadingMessages(false);
       }
     },
-    [clubId, markTopicRead, scrollToBottom]
+    [clubId, markTopicRead, readCache, scrollToBottom, writeCache]
   );
 
   const loadOlderMessages = async () => {
@@ -266,7 +342,15 @@ export function ClubChatWorkspace({
       if (!topicId) return;
 
       const currentMsgs = messagesRef.current;
-      const lastId = currentMsgs.length > 0 ? currentMsgs[currentMsgs.length - 1].id : 0;
+      let lastId = 0;
+      for (let i = currentMsgs.length - 1; i >= 0; i--) {
+        if (currentMsgs[i].id > 0) {
+          lastId = currentMsgs[i].id;
+          break;
+        }
+      }
+
+      lastSyncAtRef.current = Date.now();
 
       try {
         const res = await fetch(
@@ -311,6 +395,7 @@ export function ClubChatWorkspace({
           setMessages((prev) => {
             let changed = false;
             const updatedPrev = prev.map((m) => {
+              if (m.id <= 0) return m;
               const mid = String(m.id);
               let nextMsg = m;
 
@@ -372,18 +457,31 @@ export function ClubChatWorkspace({
       }
     };
 
+    // Adaptive fallback polling:
+    // - When SSE is live: quiet reconciliation every 30s (saves ~15x DB/HTTP load)
+    // - When SSE is down: fast 2s fallback until SSE reconnects
     const msgTimer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      const sseFresh = sseLiveRef.current && now - lastSseBeatRef.current < 35000;
+      if (sseFresh && now - lastSyncAtRef.current < 30000) return;
       void syncActiveTopic();
     }, 2000);
 
     const topicTimer = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void fetchTopics(false);
-      }
-    }, 5000);
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      const sseFresh = sseLiveRef.current && now - lastSseBeatRef.current < 35000;
+      if (sseFresh) return;
+      void fetchTopics(false);
+    }, 6000);
 
     const onWake = () => {
       if (document.visibilityState === "visible") {
+        const stale = !sseLiveRef.current || Date.now() - lastSseBeatRef.current > 20000;
+        if (stale) {
+          sseReconnectRef.current?.();
+        }
         void syncActiveTopic();
         void fetchTopics(false);
       }
@@ -391,20 +489,25 @@ export function ClubChatWorkspace({
 
     document.addEventListener("visibilitychange", onWake);
     window.addEventListener("focus", onWake);
+    window.addEventListener("online", onWake);
 
     return () => {
       clearInterval(msgTimer);
       clearInterval(topicTimer);
       document.removeEventListener("visibilitychange", onWake);
       window.removeEventListener("focus", onWake);
+      window.removeEventListener("online", onWake);
     };
   }, [clubId, fetchTopics, markTopicRead, scrollToBottom]);
 
-  // Real-time SSE subscription
+  // Real-time SSE subscription with heartbeat watchdog & auto-reconnect
   useEffect(() => {
-    const source = new EventSource(`/api/clubs/${clubId}/chat/stream`);
+    let source: EventSource | null = null;
+    let disposed = false;
 
-    source.onmessage = (ev) => {
+    const handleMessageEvent = (ev: MessageEvent) => {
+      sseLiveRef.current = true;
+      lastSseBeatRef.current = Date.now();
       try {
         const event = JSON.parse(ev.data) as ChatRealtimeEvent;
         const currentTopicId = activeTopicIdRef.current;
@@ -452,9 +555,21 @@ export function ClubChatWorkspace({
           });
 
           if (isCurrentTopic) {
-            setMessages((prev) =>
-              prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
-            );
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === msg.id)) return prev;
+              // Replace matching optimistic message if SSE arrived before POST response
+              if (msg.senderId === currentUserId) {
+                const tempIdx = prev.findIndex(
+                  (m) => m.id < 0 && m.clientStatus === "sending" && m.body === msg.body
+                );
+                if (tempIdx >= 0) {
+                  const next = [...prev];
+                  next[tempIdx] = msg;
+                  return next;
+                }
+              }
+              return [...prev, msg];
+            });
             scrollToBottom(true);
             if (msg.senderId !== currentUserId) {
               void markTopicRead(event.topicId, msg.id);
@@ -465,7 +580,14 @@ export function ClubChatWorkspace({
 
         if (event.type === "message:updated" && event.topicId === currentTopicId) {
           setMessages((prev) =>
-            prev.map((m) => (m.id === event.message.id ? { ...event.message, acknowledgedByMe: event.message.ackUsers.some((u) => u.userId === currentUserId) } : m))
+            prev.map((m) =>
+              m.id === event.message.id
+                ? {
+                    ...event.message,
+                    acknowledgedByMe: event.message.ackUsers.some((u) => u.userId === currentUserId),
+                  }
+                : m
+            )
           );
           setPinnedMessages((prev) => {
             const without = prev.filter((m) => m.id !== event.message.id);
@@ -484,7 +606,6 @@ export function ClubChatWorkspace({
           setMessages((prev) =>
             prev.map((m) => {
               if (m.id !== event.messageId) return m;
-              // Recompute reactedByMe from userNames or keep server truth
               const myName = meRef.current?.fullName;
               const hydratedReactions = event.reactions.map((r) => ({
                 ...r,
@@ -550,7 +671,7 @@ export function ClubChatWorkspace({
                 delete copy[event.userId];
                 return copy;
               });
-            }, 3500);
+            }, 4500);
             typingTimersRef.current.set(event.userId, timer);
           } else {
             setTypingUsers((prev) => {
@@ -565,8 +686,49 @@ export function ClubChatWorkspace({
       }
     };
 
+    const connect = () => {
+      if (disposed) return;
+      if (source) {
+        try {
+          source.close();
+        } catch {
+          // ignore
+        }
+      }
+      sseLiveRef.current = false;
+      const es = new EventSource(`/api/clubs/${clubId}/chat/stream`);
+      source = es;
+
+      const markBeat = () => {
+        sseLiveRef.current = true;
+        lastSseBeatRef.current = Date.now();
+      };
+
+      es.addEventListener("ready", markBeat);
+      es.addEventListener("ping", markBeat);
+      es.onmessage = handleMessageEvent;
+      es.onerror = () => {
+        sseLiveRef.current = false;
+      };
+    };
+
+    sseReconnectRef.current = connect;
+    connect();
+
+    // Watchdog: reconnect SSE if no heartbeat/event received for > 35s while tab is visible
+    const watchdog = setInterval(() => {
+      if (disposed || document.visibilityState !== "visible") return;
+      if (lastSseBeatRef.current > 0 && Date.now() - lastSseBeatRef.current > 35000) {
+        connect();
+      }
+    }, 10000);
+
     return () => {
-      source.close();
+      disposed = true;
+      sseReconnectRef.current = null;
+      sseLiveRef.current = false;
+      clearInterval(watchdog);
+      source?.close();
       typingTimersRef.current.forEach((t) => clearTimeout(t));
       typingTimersRef.current.clear();
     };
@@ -617,23 +779,85 @@ export function ClubChatWorkspace({
     ackTargetUserIds: string[];
   }) => {
     if (!activeTopicId) return;
-    const res = await fetch(`/api/clubs/${clubId}/chat/topics/${activeTopicId}/messages`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...payload,
-        replyToId: replyTo?.id || null,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.message) {
+    const topicId = activeTopicId;
+    const currentReply = replyTo;
+    const tempId = -Date.now();
+    const nowIso = new Date().toISOString();
+
+    const optimisticMsg: ChatMessageItem = {
+      id: tempId,
+      topicId,
+      clubId: Number(clubId),
+      senderId: me?.userId || null,
+      senderName: me?.fullName || "Вы",
+      senderRole: me?.roleLabel || "",
+      messageType: "text",
+      body: payload.body,
+      attachments: payload.attachments,
+      metadata: {
+        mentions: payload.mentions,
+        mentionAll: payload.mentionAll,
+        ackTargetUserIds: payload.ackTargetUserIds,
+      },
+      replyToId: currentReply?.id || null,
+      replyPreview: currentReply
+        ? {
+            id: currentReply.id,
+            senderName: currentReply.senderName,
+            body: currentReply.body,
+            attachmentType: currentReply.attachments[0]?.type,
+            isDeleted: false,
+          }
+        : null,
+      forwardedFromId: null,
+      isPinned: false,
+      requiresAck: payload.requiresAck,
+      editedAt: null,
+      deletedAt: null,
+      createdAt: nowIso,
+      reactions: [],
+      ackUsers: [],
+      acknowledgedByMe: false,
+      clientStatus: "sending",
+    };
+
+    setMessages((prev) => [...prev, optimisticMsg]);
+    setReplyTo(null);
+    scrollToBottom(true);
+
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/chat/topics/${topicId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...payload,
+          replyToId: currentReply?.id || null,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.message) {
+          setMessages((prev) => {
+            const alreadyReal = prev.some((m) => m.id === data.message.id);
+            if (alreadyReal) {
+              return prev.filter((m) => m.id !== tempId);
+            }
+            const hasTemp = prev.some((m) => m.id === tempId);
+            return hasTemp
+              ? prev.map((m) => (m.id === tempId ? data.message : m))
+              : [...prev, data.message];
+          });
+          scrollToBottom(true);
+        }
+      } else {
         setMessages((prev) =>
-          prev.some((m) => m.id === data.message.id) ? prev : [...prev, data.message]
+          prev.map((m) => (m.id === tempId ? { ...m, clientStatus: "failed" } : m))
         );
-        scrollToBottom(true);
       }
-      setReplyTo(null);
+    } catch {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === tempId ? { ...m, clientStatus: "failed" } : m))
+      );
     }
   };
 
@@ -652,6 +876,10 @@ export function ClubChatWorkspace({
   };
 
   const handleDeleteMessage = async (message: ChatMessageItem) => {
+    if (message.id <= 0) {
+      setMessages((prev) => prev.filter((m) => m.id !== message.id));
+      return;
+    }
     const res = await fetch(`/api/clubs/${clubId}/chat/messages/${message.id}`, {
       method: "DELETE",
     });
@@ -661,6 +889,7 @@ export function ClubChatWorkspace({
   };
 
   const handleTogglePinMessage = async (message: ChatMessageItem) => {
+    if (message.id <= 0) return;
     const res = await fetch(`/api/clubs/${clubId}/chat/messages/${message.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -675,6 +904,52 @@ export function ClubChatWorkspace({
   };
 
   const handleToggleReaction = async (messageId: number, emoji: string) => {
+    if (messageId <= 0) return;
+    const myName = me?.fullName || "Вы";
+
+    // Optimistic update
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId) return m;
+        const existing = m.reactions.find((r) => r.emoji === emoji);
+        let nextReactions = m.reactions;
+        if (existing) {
+          if (existing.reactedByMe) {
+            nextReactions =
+              existing.count <= 1
+                ? m.reactions.filter((r) => r.emoji !== emoji)
+                : m.reactions.map((r) =>
+                    r.emoji === emoji
+                      ? {
+                          ...r,
+                          count: r.count - 1,
+                          reactedByMe: false,
+                          userNames: r.userNames.filter((n) => n !== myName),
+                        }
+                      : r
+                  );
+          } else {
+            nextReactions = m.reactions.map((r) =>
+              r.emoji === emoji
+                ? {
+                    ...r,
+                    count: r.count + 1,
+                    reactedByMe: true,
+                    userNames: [...r.userNames, myName],
+                  }
+                : r
+            );
+          }
+        } else {
+          nextReactions = [
+            ...m.reactions,
+            { emoji, count: 1, reactedByMe: true, userNames: [myName] },
+          ];
+        }
+        return { ...m, reactions: nextReactions };
+      })
+    );
+
     const res = await fetch(`/api/clubs/${clubId}/chat/messages/${messageId}/reactions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -689,6 +964,30 @@ export function ClubChatWorkspace({
   };
 
   const handleAcknowledge = async (messageId: number) => {
+    if (messageId <= 0) return;
+    if (me?.userId) {
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== messageId || m.acknowledgedByMe) return m;
+          const already = m.ackUsers.some((u) => u.userId === me.userId);
+          return {
+            ...m,
+            acknowledgedByMe: true,
+            ackUsers: already
+              ? m.ackUsers
+              : [
+                  ...m.ackUsers,
+                  {
+                    userId: me.userId,
+                    fullName: me.fullName,
+                    acknowledgedAt: new Date().toISOString(),
+                  },
+                ],
+          };
+        })
+      );
+    }
+
     const res = await fetch(`/api/clubs/${clubId}/chat/messages/${messageId}/ack`, {
       method: "POST",
     });

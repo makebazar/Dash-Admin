@@ -44,8 +44,8 @@ export async function GET(
       });
 
       const heartbeat = setInterval(() => {
-        send(`: ping\n\n`);
-      }, 25000);
+        send(`event: ping\ndata: {}\n\n`);
+      }, 15000);
 
       request.signal.addEventListener("abort", () => {
         closed = true;

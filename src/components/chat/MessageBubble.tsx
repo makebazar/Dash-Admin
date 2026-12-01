@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { motion, useMotionValue, useTransform } from "framer-motion";
 import {
+  AlertCircle,
   Check,
   CheckCheck,
   Clock,
@@ -514,7 +515,15 @@ export function MessageBubble({
             {message.isPinned && <Pin className="h-2.5 w-2.5 rotate-45" />}
             {message.editedAt && <span>изм.</span>}
             <span>{formatMessageTime(message.createdAt)}</span>
-            {isOwn && (
+            {isOwn && message.clientStatus === "sending" ? (
+              <span title="Отправляется..." className="inline-flex items-center opacity-70">
+                <Clock className="h-3 w-3" />
+              </span>
+            ) : isOwn && message.clientStatus === "failed" ? (
+              <span title="Не отправлено" className="inline-flex items-center gap-0.5 text-red-400">
+                <AlertCircle className="h-3.5 w-3.5" />
+              </span>
+            ) : isOwn ? (
               <button
                 type="button"
                 onClick={() => setShowReadTooltip((v) => !v)}
@@ -536,7 +545,7 @@ export function MessageBubble({
                   <Check className="h-3.5 w-3.5 opacity-75" />
                 )}
               </button>
-            )}
+            ) : null}
             {isOwn && (
               <button
                 type="button"
