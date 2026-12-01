@@ -228,3 +228,35 @@ body[style*="overflow: hidden"] {
     flex: 1 1 0%;
     min-width: 0;
 }
+
+/* Native app feel (Capacitor): no text selection / tap flash / overscroll except inputs and chat text */
+html.is-native-app {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+html.is-native-app body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html.is-native-app input,
+html.is-native-app textarea,
+html.is-native-app .select-text {
+  -webkit-user-select: text;
+  user-select: text;
+}
+html.is-native-app a,
+html.is-native-app button,
+html.is-native-app [role="button"] {
+  touch-action: manipulation;
+  transition: transform 0.08s ease, opacity 0.08s ease;
+}
+html.is-native-app a:active,
+html.is-native-app button:not(:disabled):active,
+html.is-native-app [role="button"]:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+html.is-native-app img {
+  -webkit-user-drag: none;
+}

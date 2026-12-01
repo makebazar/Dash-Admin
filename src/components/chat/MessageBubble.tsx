@@ -431,7 +431,7 @@ export function MessageBubble({
 
           {/* Message Body */}
           {message.body && (
-            <p className="whitespace-pre-wrap break-words text-[13.5px] leading-[1.45]">
+            <p className="select-text whitespace-pre-wrap break-words text-[13.5px] leading-[1.45]">
               {renderFormattedBody(message.body, isOwn)}
             </p>
           )}
