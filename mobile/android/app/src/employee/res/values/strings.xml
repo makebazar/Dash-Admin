@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DashAdmin Сотрудник</string>
+    <string name="title_activity_main">DashAdmin Сотрудник</string>
+    <string name="package_name">ru.mydashadmin.employee</string>
+    <string name="custom_url_scheme">dashadmin-employee</string>
+</resources>

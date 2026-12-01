@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Zap, Loader2, ArrowRight, Eye, EyeOff } from "lucide-react"
 import { PhoneInput } from "@/components/ui/phone-input"
 import { validatePhone } from "@/lib/phone-utils"
+import { getMobileAppMode } from "@/lib/mobile-bridge"
 
 type MeResponse = {
     user?: {
@@ -45,12 +46,33 @@ export default function LoginPage() {
             return
         }
 
+        window.dispatchEvent(new Event('dashadmin:auth-changed'))
+
         const ownedClubs = Array.isArray(data.ownedClubs) ? data.ownedClubs : []
         const employeeClubs = Array.isArray(data.employeeClubs) ? data.employeeClubs : []
 
         const hasManagerClubs = employeeClubs.some(
             (club: any) => club.role === 'Управляющий' || club.role === 'Manager'
         )
+
+        const appMode = getMobileAppMode()
+        if (appMode === 'employee') {
+            if (employeeClubs.length > 0) {
+                router.push('/employee/dashboard')
+                return
+            }
+            setErrorMessage('У этого аккаунта нет доступа сотрудника. Для управления клубом используйте «DashAdmin Владелец».')
+            return
+        }
+
+        if (appMode === 'owner') {
+            if (ownedClubs.length > 0 || hasManagerClubs || data.user?.is_super_admin) {
+                router.push('/dashboard')
+                return
+            }
+            setErrorMessage('Это приложение для владельцев и управляющих. Для работы на смене используйте «DashAdmin Сотрудник».')
+            return
+        }
 
         if (ownedClubs.length > 0 || hasManagerClubs) {
             router.push('/dashboard')

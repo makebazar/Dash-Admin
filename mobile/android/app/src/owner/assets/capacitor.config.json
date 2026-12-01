@@ -1,0 +1,46 @@
+{
+	"appId": "ru.mydashadmin.owner",
+	"appName": "DashAdmin Владелец",
+	"webDir": "www",
+	"appendUserAgent": "DashAdminApp/owner",
+	"server": {
+		"url": "https://mydashadmin.ru/login?app=owner",
+		"errorPath": "offline.html",
+		"cleartext": false,
+		"allowNavigation": [
+			"mydashadmin.ru",
+			"*.mydashadmin.ru"
+		]
+	},
+	"android": {
+		"backgroundColor": "#050816",
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": true
+	},
+	"plugins": {
+		"PushNotifications": {
+			"presentationOptions": [
+				"badge",
+				"sound",
+				"alert"
+			]
+		},
+		"SplashScreen": {
+			"launchShowDuration": 1200,
+			"launchAutoHide": true,
+			"backgroundColor": "#050816",
+			"androidScaleType": "CENTER_CROP",
+			"showSpinner": false
+		},
+		"StatusBar": {
+			"style": "DARK",
+			"backgroundColor": "#050816",
+			"overlaysWebView": false
+		},
+		"Keyboard": {
+			"resize": "body",
+			"resizeOnFullScreen": true
+		}
+	}
+}

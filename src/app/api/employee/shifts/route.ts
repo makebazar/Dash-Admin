@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { hasColumn } from "@/lib/db-compat";
 import { getSmartShellClientForClub } from "@/lib/smartshell/shift-sync";
 import { normalizeInventorySettings } from "@/lib/inventory-settings";
+import { postSystemChatCard } from "@/lib/chat-server";
 
 // POST - Start a new shift
 export async function POST(request: Request) {
@@ -363,6 +364,29 @@ export async function POST(request: Request) {
         Number(cash_on_start) || 0
       ],
     );
+
+    const openedShiftId = Number(result.rows[0].id);
+    void (async () => {
+      try {
+        const userRes = await query(`SELECT full_name FROM users WHERE id = $1`, [userId]);
+        const employeeName = userRes.rows[0]?.full_name || "Сотрудник";
+        const cashStart = Number(cash_on_start) || 0;
+        await postSystemChatCard(Number(club_id), "shifts", {
+          messageType: "shift_card",
+          body: `${employeeName} открыл(а) смену${effectiveRoleName ? ` (${effectiveRoleName})` : ""}`,
+          metadata: {
+            shiftId: openedShiftId,
+            shiftSummary: {
+              employeeName,
+              action: "opened",
+              cash: cashStart,
+            },
+          },
+        });
+      } catch {
+        // never block shift opening
+      }
+    })();
 
     return NextResponse.json({
       success: true,

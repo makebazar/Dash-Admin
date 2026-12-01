@@ -124,6 +124,16 @@ export function ClubSidebarContent({
       visible: hasModuleAccess("dashboard") || isExpiredForOwnerUi,
     },
     {
+      href: `/clubs/${clubId}/chat`,
+      label: "Чат",
+      icon: (
+        <MessageSquare
+          className={cn("shrink-0", isCollapsed ? "h-5 w-5" : "h-4 w-4")}
+        />
+      ),
+      visible: !isExpiredForOwnerUi,
+    },
+    {
       href: `/clubs/${clubId}/shifts`,
       label: "Смены",
       icon: (

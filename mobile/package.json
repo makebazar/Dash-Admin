@@ -1,0 +1,29 @@
+{
+  "name": "dashadmin-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DashAdmin Android apps (Owner & Employee) via Capacitor",
+  "scripts": {
+    "sync": "node scripts/sync-flavors.mjs",
+    "android:open": "cap open android",
+    "build:owner:debug": "cd android && gradlew.bat assembleOwnerDebug",
+    "build:owner:release": "cd android && gradlew.bat assembleOwnerRelease",
+    "build:employee:debug": "cd android && gradlew.bat assembleEmployeeDebug",
+    "build:employee:release": "cd android && gradlew.bat assembleEmployeeRelease",
+    "build:all:debug": "cd android && gradlew.bat assembleOwnerDebug assembleEmployeeDebug",
+    "build:all:release": "cd android && gradlew.bat assembleOwnerRelease assembleEmployeeRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.2.0",
+    "@capacitor/app": "^7.0.1",
+    "@capacitor/camera": "^7.0.1",
+    "@capacitor/core": "^7.2.0",
+    "@capacitor/keyboard": "^7.0.6",
+    "@capacitor/push-notifications": "^7.0.1",
+    "@capacitor/splash-screen": "^7.0.5",
+    "@capacitor/status-bar": "^7.0.6"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.2.0"
+  }
+}

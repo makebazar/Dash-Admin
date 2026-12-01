@@ -83,3 +83,15 @@ vite.log
 
 # archives
 *.zip
+
+# mobile / capacitor android
+/mobile/node_modules/
+/mobile/android/.gradle/
+/mobile/android/build/
+/mobile/android/app/build/
+/mobile/android/local.properties
+/mobile/android/capacitor-cordova-android-plugins/build/
+**/google-services.json
+*.jks
+*.keystore
+

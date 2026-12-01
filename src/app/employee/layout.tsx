@@ -21,6 +21,7 @@ import {
   Gamepad2,
   Briefcase,
   Wallet,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -277,6 +278,11 @@ export default function EmployeeLayout({
                         href: `/employee/clubs/${club.id}`,
                         icon: LayoutDashboard,
                         label: "Дашборд",
+                      },
+                      {
+                        href: `/employee/clubs/${club.id}/chat`,
+                        icon: MessageSquare,
+                        label: "Чат",
                       },
                       {
                         href: `/employee/clubs/${club.id}/salary`,
