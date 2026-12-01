@@ -144,6 +144,7 @@ export default function DashboardPage() {
   // Form state
   const [clubName, setClubName] = useState("");
   const [address, setAddress] = useState("");
+  const [unreadByClub, setUnreadByClub] = useState<Record<string, number>>({});
   const hasActiveSubscription = true; // Subscriptions are club-level, so club creation is always permitted
   const clubLimit = userData?.subscription_limits?.max_clubs ?? null;
   const reachedClubLimit = clubLimit !== null && clubs.length >= clubLimit;
@@ -154,6 +155,12 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchClubs();
+    fetch("/api/clubs/chat-unread", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.unreadByClub) setUnreadByClub(data.unreadByClub);
+      })
+      .catch(() => {});
     fetch('/api/auth/me')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -621,6 +628,13 @@ export default function DashboardPage() {
                     >
                       <MessageSquare className="h-3.5 w-3.5" />
                       <span>Чат</span>
+                      {(unreadByClub[String(club.id)] || 0) > 0 && (
+                        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-900 px-1 text-[10px] font-semibold tabular-nums text-white">
+                          {unreadByClub[String(club.id)] > 99
+                            ? "99+"
+                            : unreadByClub[String(club.id)]}
+                        </span>
+                      )}
                     </button>
                   </div>
                 </div>

@@ -249,7 +249,7 @@ export async function POST(request: Request) {
             secure: false,
             sameSite: 'lax',
             path: '/',
-            maxAge: 60 * 60 * 24 * 30
+            maxAge: 60 * 60 * 24 * 365
         });
 
         return NextResponse.json({ success: true, isNewUser });

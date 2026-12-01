@@ -80,6 +80,7 @@ export function MessageComposer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const lastTypingSentRef = useRef<number>(0);
+  const isComposingRef = useRef(false);
 
   useEffect(() => {
     if (editingMessage) {
@@ -96,12 +97,16 @@ export function MessageComposer({
     }
   }, [replyTo]);
 
-  // Auto-resize textarea
-  useEffect(() => {
+  // Auto-resize textarea (skip during Android IME composition to prevent Gboard text wipe)
+  const resizeTextarea = () => {
     const el = textareaRef.current;
-    if (!el) return;
+    if (!el || isComposingRef.current) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
+  };
+
+  useEffect(() => {
+    resizeTextarea();
   }, [text]);
 
   useEffect(() => {
@@ -276,7 +281,8 @@ export function MessageComposer({
 
   const handleSubmit = async () => {
     if (disabled || isSending || isUploading) return;
-    const trimmed = text.trim();
+    const rawValue = textareaRef.current ? textareaRef.current.value : text;
+    const trimmed = rawValue.trim();
 
     if (editingMessage) {
       if (!trimmed) return;
@@ -378,6 +384,14 @@ export function MessageComposer({
             >
               <ImageIcon className="h-4 w-4 text-muted-foreground" />
               <span>Фото или файл</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void startVoiceRecording()}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13.5px] text-foreground hover:bg-muted transition-colors"
+            >
+              <Mic className="h-4 w-4 text-muted-foreground" />
+              <span>Голосовое сообщение</span>
             </button>
             {isManager && (
               <button
@@ -623,6 +637,14 @@ export function MessageComposer({
               ref={textareaRef}
               rows={1}
               value={text}
+              onCompositionStart={() => {
+                isComposingRef.current = true;
+              }}
+              onCompositionEnd={(e) => {
+                isComposingRef.current = false;
+                handleTextChange(e.currentTarget.value);
+                resizeTextarea();
+              }}
               onChange={(e) => handleTextChange(e.target.value)}
               onFocus={() => setAttachMenuOpen(false)}
               onKeyDown={(e) => {
@@ -656,32 +678,24 @@ export function MessageComposer({
             )}
           </div>
 
-          {/* Primary circular action button: Send when typing, Mic when empty */}
+          {/* Primary circular Send button (always Send by default) */}
           <button
             type="button"
-            disabled={isSending || isUploading}
+            disabled={isSending || isUploading || !canSend}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              if (canSend) {
-                void handleSubmit();
-              } else {
-                void startVoiceRecording();
-              }
-            }}
-            aria-label={canSend ? "Отправить" : "Голосовое сообщение"}
+            onClick={() => void handleSubmit()}
+            aria-label="Отправить"
             className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90",
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all active:scale-90",
               canSend
                 ? "bg-foreground text-background shadow-xs hover:opacity-90"
-                : "bg-muted text-foreground hover:bg-muted/80"
+                : "bg-muted text-muted-foreground opacity-60"
             )}
           >
             {isSending ? (
               <Loader2 className="h-[18px] w-[18px] animate-spin" />
-            ) : canSend ? (
-              <ArrowUp className="h-5 w-5 stroke-[2.25]" />
             ) : (
-              <Mic className="h-[19px] w-[19px]" />
+              <ArrowUp className="h-5 w-5 stroke-[2.25]" />
             )}
           </button>
         </div>

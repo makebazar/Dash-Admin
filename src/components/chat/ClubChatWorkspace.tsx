@@ -782,18 +782,13 @@ export function ClubChatWorkspace({
         />
       </div>
 
-      {/* Right Pane: Active Topic Stream */}
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={mobileView === "chat" ? `chat-${activeTopicId || "empty"}` : "desktop-chat"}
-          initial={{ x: mobileView === "chat" ? 28 : 0, opacity: mobileView === "chat" ? 0.6 : 1 }}
-          animate={{ x: 0, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 420, damping: 38, mass: 0.85 }}
-          className={cn(
-            "relative flex h-full flex-1 flex-col min-w-0 bg-muted/15",
-            mobileView === "list" ? "hidden md:flex" : "flex"
-          )}
-        >
+      {/* Right Pane: Active Topic Stream (stable container so MessageComposer never unmounts) */}
+      <div
+        className={cn(
+          "relative flex h-full flex-1 flex-col min-w-0 bg-muted/15",
+          mobileView === "list" ? "hidden md:flex" : "flex"
+        )}
+      >
           {!activeTopic ? (
             <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
               <p className="text-[14px] font-medium text-foreground">Выберите тему слева</p>
@@ -1092,8 +1087,7 @@ export function ClubChatWorkspace({
               />
             </>
           )}
-        </motion.div>
-      </AnimatePresence>
+        </div>
 
       {/* Modals & Sheets */}
       <TopicEditorModal

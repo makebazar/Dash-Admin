@@ -49,6 +49,7 @@ export default function EmployeeLayout({
   const [hasManagerClubs, setHasManagerClubs] = useState(false);
   const [hasExpiredSubscription, setHasExpiredSubscription] = useState(false);
   const [expiredClubNames, setExpiredClubNames] = useState<string[]>([]);
+  const [unreadByClub, setUnreadByClub] = useState<Record<string, number>>({});
   const hideMobileHeader =
     pathname?.includes("/employee/clubs/") &&
     pathname?.includes("/evaluations/");
@@ -60,6 +61,7 @@ export default function EmployeeLayout({
     Boolean(pathname?.match(/^\/employee\/clubs\/[^/]+\/chat(\/|$)/));
   const activeClubMatch = pathname?.match(/^\/employee\/clubs\/([^/]+)/);
   const activeClubId = activeClubMatch?.[1] || null;
+  const activeClubUnread = activeClubId ? unreadByClub[activeClubId] || 0 : 0;
   const themeVars = {
     ["--background" as any]: "oklch(0.12 0.01 250)",
     ["--card" as any]: "oklch(0.22 0.01 250)",
@@ -80,6 +82,28 @@ export default function EmployeeLayout({
       fetchUserData();
     }
   }, [isTerminalRoute]);
+
+  useEffect(() => {
+    if (isTerminalRoute || isPosRoute) return;
+    let cancelled = false;
+    const loadUnread = () => {
+      if (document.visibilityState !== "visible") return;
+      fetch("/api/clubs/chat-unread", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!cancelled && data?.unreadByClub) {
+            setUnreadByClub(data.unreadByClub);
+          }
+        })
+        .catch(() => {});
+    };
+    loadUnread();
+    const timer = setInterval(loadUnread, 8000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isTerminalRoute, isPosRoute, pathname]);
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -386,7 +410,15 @@ export default function EmployeeLayout({
                                     : "text-muted-foreground group-hover:text-foreground",
                                 )}
                               />
-                              <span>{item.label}</span>
+                              <span className="flex-1">{item.label}</span>
+                              {item.label === "Чат" &&
+                                (unreadByClub[String(club.id)] || 0) > 0 && (
+                                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-[10.5px] font-semibold tabular-nums text-black">
+                                    {unreadByClub[String(club.id)] > 99
+                                      ? "99+"
+                                      : unreadByClub[String(club.id)]}
+                                  </span>
+                                )}
                             </Link>
                           );
                         })}
@@ -442,7 +474,14 @@ export default function EmployeeLayout({
             href={`/employee/clubs/${activeClubId}/chat`}
             className="flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium text-muted-foreground hover:text-white transition-colors"
           >
-            <MessageSquare className="h-5 w-5" />
+            <span className="relative">
+              <MessageSquare className="h-5 w-5" />
+              {activeClubUnread > 0 && (
+                <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9.5px] font-semibold tabular-nums text-black">
+                  {activeClubUnread > 99 ? "99+" : activeClubUnread}
+                </span>
+              )}
+            </span>
             <span>Чат</span>
           </Link>
           <button
