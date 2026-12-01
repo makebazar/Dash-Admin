@@ -341,9 +341,28 @@ export function TopicListPane({
                       </p>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        {topic.isPinned && topic.unreadCount === 0 && (
-                          <Pin className="h-3 w-3 text-muted-foreground/60 rotate-45" />
+                        {topic.unreadReactionsCount > 0 && (
+                          <span
+                            title="Новые реакции"
+                            className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white"
+                          >
+                            ♥
+                          </span>
                         )}
+                        {topic.unreadMentionsCount > 0 && (
+                          <span
+                            title="Вас упомянули"
+                            className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-500 text-[11px] font-bold text-white"
+                          >
+                            @
+                          </span>
+                        )}
+                        {topic.isPinned &&
+                          topic.unreadCount === 0 &&
+                          topic.unreadMentionsCount === 0 &&
+                          topic.unreadReactionsCount === 0 && (
+                            <Pin className="h-3 w-3 text-muted-foreground/60 rotate-45" />
+                          )}
                         {topic.unreadCount > 0 && (
                           <span
                             className={cn(

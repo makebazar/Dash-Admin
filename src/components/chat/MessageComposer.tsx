@@ -514,7 +514,7 @@ export function MessageComposer({
             exit={{ opacity: 0, height: 0 }}
             className="mb-2 overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-2 rounded-xl border-l-2 border-foreground bg-muted/60 px-2.5 py-1.5">
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/60 px-3 py-1.5">
               <div className="flex items-center gap-2 min-w-0">
                 {editingMessage ? (
                   <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

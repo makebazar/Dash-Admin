@@ -378,6 +378,32 @@ export async function listTopicsForMember(
            AND m.id > COALESCE(rs.last_read_message_id, 0)
            AND (m.sender_id IS NULL OR m.sender_id <> $2)
        ) AS unread_count,
+       (
+         SELECT COUNT(*)::int
+         FROM chat_messages m
+         WHERE m.topic_id = t.id
+           AND m.deleted_at IS NULL
+           AND m.id > COALESCE(rs.last_read_message_id, 0)
+           AND m.sender_id IS NOT NULL
+           AND m.sender_id <> $2
+           AND (
+             COALESCE(m.metadata->'mentions', '[]'::jsonb) ? $2::text
+             OR COALESCE(m.metadata->>'mentionAll', 'false') = 'true'
+             OR m.reply_to_id IN (
+               SELECT rm.id FROM chat_messages rm WHERE rm.topic_id = t.id AND rm.sender_id = $2
+             )
+           )
+       ) AS unread_mentions_count,
+       (
+         SELECT COUNT(*)::int
+         FROM chat_reactions r
+         JOIN chat_messages m ON m.id = r.message_id
+         WHERE m.topic_id = t.id
+           AND m.deleted_at IS NULL
+           AND m.sender_id = $2
+           AND r.user_id <> $2
+           AND r.created_at > COALESCE(rs.updated_at, '1970-01-01'::timestamptz)
+       ) AS unread_reactions_count,
        lm.id AS lm_id,
        lm.body AS lm_body,
        lm.message_type AS lm_type,
@@ -440,6 +466,8 @@ export async function listTopicsForMember(
       allowedRoles: Array.isArray(row.allowed_roles) ? row.allowed_roles : null,
       dmPeer,
       unreadCount: Number(row.unread_count || 0),
+      unreadMentionsCount: Number(row.unread_mentions_count || 0),
+      unreadReactionsCount: Number(row.unread_reactions_count || 0),
       isMuted: Boolean(row.is_muted),
       lastReadMessageId: Number(row.last_read_message_id || 0),
       lastMessageAt: row.last_message_at ? new Date(row.last_message_at).toISOString() : null,

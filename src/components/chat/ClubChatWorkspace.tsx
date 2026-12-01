@@ -149,7 +149,11 @@ export function ClubChatWorkspace({
           body: JSON.stringify({ messageId: lastMessageId || 0 }),
         });
         setTopics((prev) =>
-          prev.map((t) => (t.id === topicId ? { ...t, unreadCount: 0 } : t))
+          prev.map((t) =>
+            t.id === topicId
+              ? { ...t, unreadCount: 0, unreadMentionsCount: 0, unreadReactionsCount: 0 }
+              : t
+          )
         );
       } catch {
         // ignore transient read receipt failure
@@ -951,7 +955,7 @@ export function ClubChatWorkspace({
               <div
                 ref={messagesContainerRef}
                 onScroll={handleScroll}
-                className="relative flex-1 overflow-y-auto py-3"
+                className="relative flex-1 overflow-y-auto overflow-x-hidden py-3"
               >
                 {loadingOlder && (
                   <div className="flex justify-center py-2">

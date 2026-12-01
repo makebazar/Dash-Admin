@@ -71,6 +71,8 @@ export interface ChatTopicSummary {
   allowedRoles: string[] | null;
   dmPeer: ChatMember | null;
   unreadCount: number;
+  unreadMentionsCount: number;
+  unreadReactionsCount: number;
   isMuted: boolean;
   lastReadMessageId: number;
   lastMessageAt: string | null;
