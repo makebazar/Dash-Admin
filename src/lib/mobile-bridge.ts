@@ -11,17 +11,10 @@ type CapacitorWindow = Window & {
     Plugins?: {
       App?: {
         addListener?: (
-          eventName: "backButton" | "appStateChange",
-          listener: (event: any) => void
+          eventName: "backButton",
+          listener: (event: { canGoBack: boolean }) => void
         ) => Promise<CapacitorPluginHandle> | CapacitorPluginHandle;
         exitApp?: () => Promise<void> | void;
-      };
-      BiometricAuth?: {
-        isAvailable?: () => Promise<{ available: boolean; status?: number }>;
-        authenticate?: (options?: {
-          title?: string;
-          subtitle?: string;
-        }) => Promise<{ verified: boolean; errorCode?: number; errorMessage?: string }>;
       };
       PushNotifications?: {
         checkPermissions?: () => Promise<{ receive: string }>;
@@ -37,7 +30,6 @@ type CapacitorWindow = Window & {
 };
 
 const REGISTERED_TOKEN_KEY = "dashadmin_native_push_token";
-const BIOMETRIC_PREF_KEY = "dashadmin_biometric_enabled";
 
 export function isNativeCapacitor(): boolean {
   if (typeof window === "undefined") return false;
@@ -158,80 +150,5 @@ export async function unregisterNativePush(): Promise<void> {
   } catch {
     // ignore logout cleanup error
   }
-}
-
-export function getBiometricPreference(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const raw = localStorage.getItem(BIOMETRIC_PREF_KEY);
-    return raw === null ? true : raw === "1";
-  } catch {
-    return true;
-  }
-}
-
-export function setBiometricPreference(enabled: boolean): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(BIOMETRIC_PREF_KEY, enabled ? "1" : "0");
-  } catch {
-    // ignore
-  }
-}
-
-export async function isBiometricAvailable(): Promise<boolean> {
-  if (!isNativeCapacitor()) return false;
-  const plugin = (window as CapacitorWindow).Capacitor?.Plugins?.BiometricAuth;
-  if (!plugin?.isAvailable) return false;
-  try {
-    const res = await plugin.isAvailable();
-    return Boolean(res?.available);
-  } catch {
-    return false;
-  }
-}
-
-export async function authenticateBiometric(
-  title = "Вход в DashAdmin",
-  subtitle = "Подтвердите вход отпечатком пальца"
-): Promise<boolean> {
-  if (!isNativeCapacitor()) return true;
-  const plugin = (window as CapacitorWindow).Capacitor?.Plugins?.BiometricAuth;
-  if (!plugin?.authenticate) return true;
-  try {
-    const res = await plugin.authenticate({ title, subtitle });
-    return Boolean(res?.verified);
-  } catch {
-    return false;
-  }
-}
-
-export async function setupAppResumeListener(
-  minBackgroundMs: number,
-  onResume: () => void
-): Promise<() => void> {
-  if (!isNativeCapacitor()) return () => {};
-  const appPlugin = (window as CapacitorWindow).Capacitor?.Plugins?.App;
-  if (!appPlugin?.addListener) return () => {};
-
-  let wentBackgroundAt: number | null = null;
-  const handle = await appPlugin.addListener(
-    "appStateChange",
-    ({ isActive }: { isActive: boolean }) => {
-      if (!isActive) {
-        wentBackgroundAt = Date.now();
-      } else if (wentBackgroundAt !== null) {
-        const elapsed = Date.now() - wentBackgroundAt;
-        wentBackgroundAt = null;
-        if (elapsed >= minBackgroundMs) {
-          onResume();
-        }
-      }
-    }
-  );
-
-  return () => {
-    void handle?.remove?.();
-  };
 }
 

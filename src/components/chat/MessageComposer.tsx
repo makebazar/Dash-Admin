@@ -579,10 +579,10 @@ export function MessageComposer({
           </div>
 
           {/* Primary circular action button: Send when typing, Mic when empty */}
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.9 }}
             disabled={isSending || isUploading}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               if (canSend) {
                 void handleSubmit();
@@ -592,46 +592,20 @@ export function MessageComposer({
             }}
             aria-label={canSend ? "Отправить" : "Голосовое сообщение"}
             className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors",
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90",
               canSend
                 ? "bg-foreground text-background shadow-xs hover:opacity-90"
                 : "bg-muted text-foreground hover:bg-muted/80"
             )}
           >
-            <AnimatePresence mode="wait" initial={false}>
-              {isSending ? (
-                <motion.span
-                  key="loading"
-                  initial={{ scale: 0.7, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.7, opacity: 0 }}
-                  transition={{ duration: 0.12 }}
-                >
-                  <Loader2 className="h-[18px] w-[18px] animate-spin" />
-                </motion.span>
-              ) : canSend ? (
-                <motion.span
-                  key="send"
-                  initial={{ scale: 0.65, rotate: -20, opacity: 0 }}
-                  animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                  exit={{ scale: 0.65, opacity: 0 }}
-                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                >
-                  <ArrowUp className="h-5 w-5 stroke-[2.25]" />
-                </motion.span>
-              ) : (
-                <motion.span
-                  key="mic"
-                  initial={{ scale: 0.65, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.65, opacity: 0 }}
-                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                >
-                  <Mic className="h-[19px] w-[19px]" />
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </motion.button>
+            {isSending ? (
+              <Loader2 className="h-[18px] w-[18px] animate-spin" />
+            ) : canSend ? (
+              <ArrowUp className="h-5 w-5 stroke-[2.25]" />
+            ) : (
+              <Mic className="h-[19px] w-[19px]" />
+            )}
+          </button>
         </div>
       )}
     </div>

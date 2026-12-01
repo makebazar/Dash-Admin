@@ -13,11 +13,10 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(BiometricAuthPlugin.class);
         super.onCreate(savedInstanceState);
 
-        // Enforce proper insets on Android 15+ edge-to-edge so status bar,
-        // gesture navigation bar, and soft keyboard never overlap the WebView.
+        // Single source of truth for Android 15+ edge-to-edge + keyboard insets
+        // (Capacitor Keyboard resize is set to 'none' so nothing double-resizes or leaves a stuck gap).
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.parseColor("#050816"));
         getWindow().setNavigationBarColor(Color.parseColor("#050816"));
@@ -33,11 +32,12 @@ public class MainActivity extends BridgeActivity {
         if (content != null) {
             content.setBackgroundColor(Color.parseColor("#050816"));
             ViewCompat.setOnApplyWindowInsetsListener(content, (view, windowInsets) -> {
-                Insets bars = windowInsets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()
-                );
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                return WindowInsetsCompat.CONSUMED;
+                Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+                Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                int bottom = Math.max(bars.bottom, ime.bottom);
+                view.setPadding(bars.left, bars.top, bars.right, bottom);
+                view.requestLayout();
+                return windowInsets;
             });
             ViewCompat.requestApplyInsets(content);
         }
