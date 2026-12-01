@@ -57,7 +57,7 @@ export function MessageComposer({
   onSend,
   onSaveEdit,
 }: MessageComposerProps) {
-  const [text, setText] = useState("");
+  const [hasText, setHasText] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [requiresAck, setRequiresAck] = useState(false);
   const [ackTargetUserIds, setAckTargetUserIds] = useState<string[]>([]);
@@ -80,11 +80,19 @@ export function MessageComposer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const lastTypingSentRef = useRef<number>(0);
-  const isComposingRef = useRef(false);
+
+  const setTextareaValue = (val: string) => {
+    if (textareaRef.current) {
+      textareaRef.current.value = val;
+      textareaRef.current.style.height = "auto";
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 124)}px`;
+    }
+    setHasText(val.trim().length > 0);
+  };
 
   useEffect(() => {
     if (editingMessage) {
-      setText(editingMessage.body);
+      setTextareaValue(editingMessage.body);
       setAttachments([]);
       setAttachMenuOpen(false);
       textareaRef.current?.focus();
@@ -96,18 +104,6 @@ export function MessageComposer({
       textareaRef.current?.focus();
     }
   }, [replyTo]);
-
-  // Auto-resize textarea (skip during Android IME composition to prevent Gboard text wipe)
-  const resizeTextarea = () => {
-    const el = textareaRef.current;
-    if (!el || isComposingRef.current) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
-  };
-
-  useEffect(() => {
-    resizeTextarea();
-  }, [text]);
 
   useEffect(() => {
     return () => {
@@ -140,7 +136,7 @@ export function MessageComposer({
   }, [mentionQuery, members]);
 
   const handleTextChange = (val: string) => {
-    setText(val);
+    setHasText(val.trim().length > 0);
     const match = val.match(/(?:^|\s)@([А-Яа-яЁёA-Za-z0-9_.-]*)$/);
     setMentionQuery(match ? match[1] : null);
 
@@ -152,8 +148,9 @@ export function MessageComposer({
   };
 
   const insertMention = (candidate: { id: string; insert: string }) => {
-    const next = text.replace(/(^|\s)@[А-Яа-яЁёA-Za-z0-9_.-]*$/, `$1${candidate.insert}`);
-    setText(next);
+    const current = textareaRef.current?.value || "";
+    const next = current.replace(/(^|\s)@[А-Яа-яЁёA-Za-z0-9_.-]*$/, `$1${candidate.insert}`);
+    setTextareaValue(next);
     setMentionQuery(null);
     if (candidate.id !== "__all__" && !selectedMentions.includes(candidate.id)) {
       setSelectedMentions((prev) => [...prev, candidate.id]);
@@ -281,7 +278,7 @@ export function MessageComposer({
 
   const handleSubmit = async () => {
     if (disabled || isSending || isUploading) return;
-    const rawValue = textareaRef.current ? textareaRef.current.value : text;
+    const rawValue = textareaRef.current ? textareaRef.current.value : "";
     const trimmed = rawValue.trim();
 
     if (editingMessage) {
@@ -289,7 +286,7 @@ export function MessageComposer({
       setIsSending(true);
       try {
         await onSaveEdit(editingMessage.id, trimmed);
-        setText("");
+        setTextareaValue("");
         onCancelEdit();
       } finally {
         setIsSending(false);
@@ -309,7 +306,7 @@ export function MessageComposer({
         requiresAck,
         ackTargetUserIds: requiresAck ? ackTargetUserIds : [],
       });
-      setText("");
+      setTextareaValue("");
       setAttachments([]);
       setSelectedMentions([]);
       setRequiresAck(false);
@@ -330,7 +327,7 @@ export function MessageComposer({
     );
   }
 
-  const canSend = Boolean(text.trim() || attachments.length > 0 || editingMessage);
+  const canSend = Boolean(hasText || attachments.length > 0 || editingMessage);
 
   return (
     <div className="sticky bottom-0 z-20 shrink-0 border-t border-border/80 bg-background/95 backdrop-blur-md px-3 py-2">
@@ -636,15 +633,7 @@ export function MessageComposer({
             <textarea
               ref={textareaRef}
               rows={1}
-              value={text}
-              onCompositionStart={() => {
-                isComposingRef.current = true;
-              }}
-              onCompositionEnd={(e) => {
-                isComposingRef.current = false;
-                handleTextChange(e.currentTarget.value);
-                resizeTextarea();
-              }}
+              defaultValue=""
               onChange={(e) => handleTextChange(e.target.value)}
               onFocus={() => setAttachMenuOpen(false)}
               onKeyDown={(e) => {
