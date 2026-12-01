@@ -132,7 +132,7 @@ export function MessageComposer({
         });
       }
     }
-    return list.slice(0, 6);
+    return list;
   }, [mentionQuery, members]);
 
   const handleTextChange = (val: string) => {
@@ -339,7 +339,7 @@ export function MessageComposer({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
             transition={{ duration: 0.14 }}
-            className="absolute bottom-full left-3 right-3 mb-1.5 max-w-sm overflow-hidden rounded-xl border border-border bg-popover shadow-md z-30"
+            className="absolute bottom-full left-3 right-3 mb-1.5 max-w-sm max-h-60 overflow-y-auto rounded-xl border border-border bg-popover shadow-md z-30"
           >
             {mentionCandidates.map((c) => (
               <button
