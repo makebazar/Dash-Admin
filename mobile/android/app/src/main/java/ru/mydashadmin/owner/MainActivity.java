@@ -55,6 +55,12 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
+        try {
+            android.content.Intent refreshIntent = new android.content.Intent("ru.mydashadmin.owner.ACTION_REFRESH_WIDGET");
+            refreshIntent.setPackage(getPackageName());
+            sendBroadcast(refreshIntent);
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
