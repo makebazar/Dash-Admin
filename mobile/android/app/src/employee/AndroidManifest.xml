@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="ru.mydashadmin.owner.EmployeeScheduleWidgetProvider"
+            android:exported="true"
+            android:label="DashAdmin · График работы">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="ru.mydashadmin.owner.ACTION_REFRESH_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/employee_schedule_widget_info" />
+        </receiver>
+    </application>
+</manifest>
