@@ -28,6 +28,7 @@ import {
   User,
   Check,
   Menu,
+  MessageSquare,
 } from "lucide-react";
 import {
   Sheet,
@@ -609,6 +610,18 @@ export default function DashboardPage() {
                         </span>
                       )}
                     </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        router.push(`/clubs/${club.id}/chat`);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-900 hover:border-slate-900 hover:bg-slate-900 hover:text-white transition-colors"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      <span>Чат</span>
+                    </button>
                   </div>
                 </div>
               </CardContent>

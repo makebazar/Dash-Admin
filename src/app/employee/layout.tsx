@@ -56,6 +56,10 @@ export default function EmployeeLayout({
   const isPosRoute =
     pathname?.includes("/employee/clubs/") && pathname?.includes("/pos");
   const isTerminalRoute = pathname?.includes("/employee/terminal/");
+  const isChatRoute =
+    Boolean(pathname?.match(/^\/employee\/clubs\/[^/]+\/chat(\/|$)/));
+  const activeClubMatch = pathname?.match(/^\/employee\/clubs\/([^/]+)/);
+  const activeClubId = activeClubMatch?.[1] || null;
   const themeVars = {
     ["--background" as any]: "oklch(0.12 0.01 250)",
     ["--card" as any]: "oklch(0.22 0.01 250)",
@@ -148,8 +152,13 @@ export default function EmployeeLayout({
       className="dark flex min-h-dvh bg-background text-foreground relative flex-col selection:bg-white/10"
       style={themeVars}
     >
-      {/* Minimalist Dark Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 h-14 border-b border-border bg-background/80 backdrop-blur-md">
+      {/* Minimalist Dark Header (hidden on mobile full-screen chat to avoid double header) */}
+      <header
+        className={cn(
+          "fixed top-0 left-0 right-0 z-50 h-14 border-b border-border bg-background/80 backdrop-blur-md",
+          isChatRoute && "hidden md:block",
+        )}
+      >
         <div
           className={cn(
             "flex h-full items-center justify-between px-4 sm:px-6 w-full mx-auto",
@@ -228,7 +237,8 @@ export default function EmployeeLayout({
 
       <div
         className={cn(
-          "flex flex-1 relative pt-14",
+          "flex flex-1 relative",
+          isChatRoute ? "pt-0 md:pt-14" : "pt-14",
           hasExpiredSubscription && "mt-8",
         )}
       >
@@ -394,11 +404,57 @@ export default function EmployeeLayout({
           className={cn(
             "w-full min-w-0 flex-1 pointer-events-auto",
             pathname.includes("/employee/clubs/") ? "md:ml-64" : "ml-0",
+            activeClubId && !isChatRoute && "pb-16 md:pb-0",
           )}
         >
           {children}
         </main>
       </div>
+
+      {/* Employee Mobile Bottom Tab Bar */}
+      {activeClubId && !isChatRoute && (
+        <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 border-t border-border bg-background/95 backdrop-blur-md md:hidden">
+          <Link
+            href={`/employee/clubs/${activeClubId}`}
+            className={cn(
+              "flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors",
+              pathname === `/employee/clubs/${activeClubId}`
+                ? "text-white"
+                : "text-muted-foreground",
+            )}
+          >
+            <LayoutDashboard className="h-5 w-5" />
+            <span>Дашборд</span>
+          </Link>
+          <Link
+            href={`/employee/clubs/${activeClubId}/tasks`}
+            className={cn(
+              "flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors",
+              pathname?.includes(`/employee/clubs/${activeClubId}/tasks`)
+                ? "text-white"
+                : "text-muted-foreground",
+            )}
+          >
+            <Brush className="h-5 w-5" />
+            <span>Задачи</span>
+          </Link>
+          <Link
+            href={`/employee/clubs/${activeClubId}/chat`}
+            className="flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium text-muted-foreground hover:text-white transition-colors"
+          >
+            <MessageSquare className="h-5 w-5" />
+            <span>Чат</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium text-muted-foreground hover:text-white transition-colors"
+          >
+            <Menu className="h-5 w-5" />
+            <span>Меню</span>
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

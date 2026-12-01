@@ -45,12 +45,14 @@ import {
 
 interface ClubChatWorkspaceProps {
   clubId: string;
+  backHref?: string;
   heightClassName?: string;
 }
 
 export function ClubChatWorkspace({
   clubId,
-  heightClassName = "h-[calc(100dvh-3.5rem)] md:h-screen",
+  backHref,
+  heightClassName = "h-dvh md:h-screen",
 }: ClubChatWorkspaceProps) {
   const searchParams = useSearchParams();
   const initialTopicParam = Number(searchParams.get("topic") || 0);
@@ -677,6 +679,7 @@ export function ClubChatWorkspace({
       >
         <TopicListPane
           clubName={me?.clubName || "Клуб"}
+          backHref={backHref}
           topics={topics}
           activeTopicId={activeTopicId}
           isManager={Boolean(me?.isManager)}

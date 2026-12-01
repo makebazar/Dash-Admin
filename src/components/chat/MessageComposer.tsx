@@ -3,14 +3,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowUp,
   Camera,
   FileText,
+  Image as ImageIcon,
   Loader2,
   Mic,
   Paperclip,
   Pencil,
   Reply,
-  Send,
   ShieldCheck,
   Square,
   Trash2,
@@ -56,6 +57,7 @@ export function MessageComposer({
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [requiresAck, setRequiresAck] = useState(false);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export function MessageComposer({
     if (editingMessage) {
       setText(editingMessage.body);
       setAttachments([]);
+      setAttachMenuOpen(false);
       textareaRef.current?.focus();
     }
   }, [editingMessage]);
@@ -93,7 +96,7 @@ export function MessageComposer({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
   }, [text]);
 
   useEffect(() => {
@@ -128,8 +131,6 @@ export function MessageComposer({
 
   const handleTextChange = (val: string) => {
     setText(val);
-
-    // Detect @mention token at end of input
     const match = val.match(/(?:^|\s)@([А-Яа-яЁёA-Za-z0-9_.-]*)$/);
     setMentionQuery(match ? match[1] : null);
 
@@ -173,6 +174,7 @@ export function MessageComposer({
 
   const handleFilesSelected = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    setAttachMenuOpen(false);
     setIsUploading(true);
     try {
       const uploaded: ChatAttachment[] = [];
@@ -190,6 +192,7 @@ export function MessageComposer({
 
   const startVoiceRecording = async () => {
     if (disabled || isRecording) return;
+    setAttachMenuOpen(false);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
@@ -298,6 +301,7 @@ export function MessageComposer({
       setSelectedMentions([]);
       setRequiresAck(false);
       setMentionQuery(null);
+      setAttachMenuOpen(false);
     } finally {
       setIsSending(false);
     }
@@ -305,14 +309,16 @@ export function MessageComposer({
 
   if (disabled) {
     return (
-      <div className="shrink-0 border-t border-border bg-background px-4 py-3 text-center text-[12.5px] text-muted-foreground pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-0 z-20 shrink-0 border-t border-border bg-background px-4 py-3 text-center text-[12.5px] text-muted-foreground">
         {disabledReason || "Тема закрыта для новых сообщений"}
       </div>
     );
   }
 
+  const canSend = Boolean(text.trim() || attachments.length > 0 || editingMessage);
+
   return (
-    <div className="relative shrink-0 border-t border-border bg-background px-3 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
+    <div className="sticky bottom-0 z-20 shrink-0 border-t border-border/80 bg-background/95 backdrop-blur-md px-3 py-2">
       {/* @Mention autocomplete popover */}
       <AnimatePresence>
         {mentionCandidates.length > 0 && (
@@ -338,6 +344,78 @@ export function MessageComposer({
         )}
       </AnimatePresence>
 
+      {/* Attach Menu Popover (Camera, File, Mandatory Ack) */}
+      <AnimatePresence>
+        {attachMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 460, damping: 34 }}
+            className="absolute bottom-full right-3 mb-2 w-64 overflow-hidden rounded-2xl border border-border bg-popover p-1.5 shadow-lg z-30"
+          >
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13.5px] text-foreground hover:bg-muted transition-colors"
+            >
+              <Camera className="h-4 w-4 text-muted-foreground" />
+              <span>Сделать фото</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13.5px] text-foreground hover:bg-muted transition-colors"
+            >
+              <ImageIcon className="h-4 w-4 text-muted-foreground" />
+              <span>Фото или файл</span>
+            </button>
+            {isManager && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRequiresAck((v) => !v);
+                  setAttachMenuOpen(false);
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-[13.5px] text-foreground hover:bg-muted transition-colors"
+              >
+                <span className="flex items-center gap-3">
+                  <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+                  <span>С кнопкой «Ознакомлен»</span>
+                </span>
+                {requiresAck && (
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                )}
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Active "Ознакомлен" chip */}
+      <AnimatePresence>
+        {requiresAck && !editingMessage && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mb-1.5 overflow-hidden"
+          >
+            <div className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1 text-[11.5px] font-medium text-foreground">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+              <span>Важное объявление (с кнопкой «Ознакомлен»)</span>
+              <button
+                type="button"
+                onClick={() => setRequiresAck(false)}
+                className="ml-0.5 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Reply or Edit bar */}
       <AnimatePresence>
         {(replyTo || editingMessage) && (
@@ -347,7 +425,7 @@ export function MessageComposer({
             exit={{ opacity: 0, height: 0 }}
             className="mb-2 overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-2 rounded-lg border-l-2 border-foreground bg-muted/60 px-2.5 py-1.5">
+            <div className="flex items-center justify-between gap-2 rounded-xl border-l-2 border-foreground bg-muted/60 px-2.5 py-1.5">
               <div className="flex items-center gap-2 min-w-0">
                 {editingMessage ? (
                   <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -381,13 +459,13 @@ export function MessageComposer({
           {attachments.map((att, idx) => (
             <div
               key={`${att.url}-${idx}`}
-              className="relative flex items-center gap-2 rounded-lg border border-border bg-card px-2 py-1.5"
+              className="relative flex items-center gap-2 rounded-xl border border-border bg-card px-2 py-1.5"
             >
               {att.type === "image" ? (
                 <img
                   src={att.url}
                   alt={att.name}
-                  className="h-10 w-10 rounded object-cover"
+                  className="h-10 w-10 rounded-lg object-cover"
                 />
               ) : (
                 <FileText className="h-4 w-4 text-muted-foreground" />
@@ -430,21 +508,21 @@ export function MessageComposer({
         }}
       />
 
-      {/* Voice Recording Bar OR Standard Input Row */}
+      {/* Voice Recording Bar OR Telegram-style Pill Composer */}
       {isRecording ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/8 px-3 py-2">
+        <div className="flex items-center justify-between gap-3 rounded-full border border-rose-500/30 bg-rose-500/8 px-3.5 py-2">
           <div className="flex items-center gap-2.5">
             <span className="h-2.5 w-2.5 rounded-full bg-rose-500 animate-pulse" />
             <span className="text-[13px] font-medium tabular-nums text-foreground">
               {formatDuration(recordSeconds)}
             </span>
-            <span className="text-[12px] text-muted-foreground">Запись голосового...</span>
+            <span className="text-[12px] text-muted-foreground">Запись...</span>
           </div>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => stopVoiceRecording(false)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
               title="Отменить"
             >
               <Trash2 className="h-4 w-4" />
@@ -452,7 +530,7 @@ export function MessageComposer({
             <button
               type="button"
               onClick={() => stopVoiceRecording(true)}
-              className="flex h-8 items-center gap-1.5 rounded-lg bg-foreground px-3 text-[12.5px] font-medium text-background hover:opacity-90 active:scale-95 transition-all"
+              className="flex h-8 items-center gap-1.5 rounded-full bg-foreground px-3.5 text-[12.5px] font-medium text-background hover:opacity-90 active:scale-95 transition-all"
             >
               <Square className="h-3 w-3 fill-current" />
               <span>Отправить</span>
@@ -460,102 +538,100 @@ export function MessageComposer({
           </div>
         </div>
       ) : (
-        <div className="flex items-end gap-1.5">
-          {/* Attachment buttons */}
-          {!editingMessage && (
-            <div className="flex items-center gap-0.5 pb-0.5">
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={() => fileInputRef.current?.click()}
-                title="Прикрепить файл или фото"
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-              >
-                {isUploading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Paperclip className="h-4 w-4" />
-                )}
-              </button>
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={() => cameraInputRef.current?.click()}
-                title="Сделать фото"
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-              >
-                <Camera className="h-4 w-4" />
-              </button>
-              {isManager && (
-                <button
-                  type="button"
-                  onClick={() => setRequiresAck((v) => !v)}
-                  title="Требовать подтверждение «Ознакомлен»"
-                  className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-xl transition-colors",
-                    requiresAck
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  )}
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Textarea */}
-          <div className="flex-1 min-w-0">
+        <div className="flex items-end gap-2">
+          {/* Clean wide pill input with trailing paperclip like Telegram */}
+          <div className="flex flex-1 min-w-0 items-end rounded-[22px] border border-border bg-muted/45 pl-4 pr-1.5 py-1 focus-within:border-foreground/30 focus-within:bg-background transition-colors">
             <textarea
               ref={textareaRef}
               rows={1}
               value={text}
               onChange={(e) => handleTextChange(e.target.value)}
+              onFocus={() => setAttachMenuOpen(false)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   void handleSubmit();
                 }
               }}
-              placeholder={
-                requiresAck
-                  ? "Важное объявление (с кнопкой «Ознакомлен»)..."
-                  : "Сообщение..."
-              }
-              className="w-full resize-none rounded-xl border border-border bg-muted/40 px-3 py-2 text-[14px] leading-snug text-foreground placeholder:text-muted-foreground focus:border-foreground/30 focus:bg-background focus:outline-none transition-colors"
+              placeholder="Сообщение"
+              className="max-h-[124px] w-full resize-none bg-transparent py-1.5 text-[15px] leading-snug text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
-          </div>
-
-          {/* Send or Mic button */}
-          <div className="pb-0.5">
-            {text.trim() || attachments.length > 0 || editingMessage ? (
-              <motion.button
+            {!editingMessage && (
+              <button
                 type="button"
-                whileTap={{ scale: 0.92 }}
-                disabled={isSending || isUploading}
-                onClick={() => void handleSubmit()}
-                aria-label="Отправить"
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-foreground text-background hover:opacity-90 disabled:opacity-40 transition-opacity"
-              >
-                {isSending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
+                disabled={isUploading}
+                onClick={() => setAttachMenuOpen((v) => !v)}
+                aria-label="Прикрепить"
+                className={cn(
+                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors mb-0.5",
+                  attachMenuOpen
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 )}
-              </motion.button>
-            ) : (
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.92 }}
-                onClick={() => void startVoiceRecording()}
-                aria-label="Записать голосовое"
-                title="Записать голосовое сообщение"
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               >
-                <Mic className="h-4 w-4" />
-              </motion.button>
+                {isUploading ? (
+                  <Loader2 className="h-[18px] w-[18px] animate-spin" />
+                ) : (
+                  <Paperclip className="h-[18px] w-[18px]" />
+                )}
+              </button>
             )}
           </div>
+
+          {/* Primary circular action button: Send when typing, Mic when empty */}
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.9 }}
+            disabled={isSending || isUploading}
+            onClick={() => {
+              if (canSend) {
+                void handleSubmit();
+              } else {
+                void startVoiceRecording();
+              }
+            }}
+            aria-label={canSend ? "Отправить" : "Голосовое сообщение"}
+            className={cn(
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors",
+              canSend
+                ? "bg-foreground text-background shadow-xs hover:opacity-90"
+                : "bg-muted text-foreground hover:bg-muted/80"
+            )}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              {isSending ? (
+                <motion.span
+                  key="loading"
+                  initial={{ scale: 0.7, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.7, opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                >
+                  <Loader2 className="h-[18px] w-[18px] animate-spin" />
+                </motion.span>
+              ) : canSend ? (
+                <motion.span
+                  key="send"
+                  initial={{ scale: 0.65, rotate: -20, opacity: 0 }}
+                  animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                  exit={{ scale: 0.65, opacity: 0 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                >
+                  <ArrowUp className="h-5 w-5 stroke-[2.25]" />
+                </motion.span>
+              ) : (
+                <motion.span
+                  key="mic"
+                  initial={{ scale: 0.65, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.65, opacity: 0 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                >
+                  <Mic className="h-[19px] w-[19px]" />
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </motion.button>
         </div>
       )}
     </div>

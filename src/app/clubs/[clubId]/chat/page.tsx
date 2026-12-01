@@ -12,7 +12,8 @@ export default async function ClubChatPage({
     <Suspense fallback={null}>
       <ClubChatWorkspace
         clubId={clubId}
-        heightClassName="h-[calc(100dvh-3.5rem)] md:h-screen"
+        backHref={`/clubs/${clubId}`}
+        heightClassName="h-dvh md:h-screen"
       />
     </Suspense>
   );

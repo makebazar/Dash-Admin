@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import {
+  ArrowLeft,
   BellOff,
   Lock,
   MessageSquarePlus,
@@ -22,6 +24,7 @@ import {
 
 interface TopicListPaneProps {
   clubName: string;
+  backHref?: string;
   topics: ChatTopicSummary[];
   activeTopicId: number | null;
   isManager: boolean;
@@ -42,6 +45,7 @@ interface TopicListPaneProps {
 
 export function TopicListPane({
   clubName,
+  backHref,
   topics,
   activeTopicId,
   isManager,
@@ -90,15 +94,26 @@ export function TopicListPane({
   return (
     <div className="flex h-full flex-col bg-background border-r border-border">
       {/* Top Bar */}
-      <div className="shrink-0 px-4 pt-3.5 pb-2.5 border-b border-border/70">
+      <div className="shrink-0 px-3 sm:px-4 pt-3 pb-2.5 border-b border-border/70">
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="text-[15px] font-semibold tracking-tight text-foreground truncate">
-              Рабочий чат
-            </h1>
-            <p className="text-[11.5px] text-muted-foreground truncate">
-              {clubName}
-            </p>
+          <div className="flex items-center gap-2 min-w-0">
+            {backHref && (
+              <Link
+                href={backHref}
+                aria-label="Назад в клуб"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:hidden"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-[15px] font-semibold tracking-tight text-foreground truncate">
+                Рабочий чат
+              </h1>
+              <p className="text-[11.5px] text-muted-foreground truncate">
+                {clubName}
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-1">
             <button
