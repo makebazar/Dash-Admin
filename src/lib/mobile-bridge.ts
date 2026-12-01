@@ -107,6 +107,7 @@ export async function registerNativePush(): Promise<void> {
       try {
         await fetch("/api/push/register", {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token, appType: appMode, platform }),
         });

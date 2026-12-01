@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import { query } from "@/db";
 
 interface ServiceAccount {
@@ -10,14 +11,30 @@ interface ServiceAccount {
 let cachedAccessToken: { token: string; expiresAt: number } | null = null;
 
 function loadServiceAccount(): ServiceAccount | null {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  let raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  const filePath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
+
+  if (!raw && filePath) {
+    try {
+      raw = fs.readFileSync(filePath, "utf8");
+    } catch (err) {
+      console.error("[push-sender] Cannot read FIREBASE_SERVICE_ACCOUNT_PATH:", err);
+      return null;
+    }
+  }
+
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as ServiceAccount;
+    const trimmed = raw.trim().replace(/^['"]|['"]$/g, "");
+    const parsed = JSON.parse(trimmed) as ServiceAccount;
     if (!parsed.project_id || !parsed.client_email || !parsed.private_key) {
       return null;
     }
-    return parsed;
+    return {
+      project_id: parsed.project_id,
+      client_email: parsed.client_email,
+      private_key: parsed.private_key.replace(/\\n/g, "\n"),
+    };
   } catch (err) {
     console.error("[push-sender] Invalid FIREBASE_SERVICE_ACCOUNT_JSON:", err);
     return null;
@@ -92,13 +109,17 @@ export async function sendPushToUsers(
   userIds: string[],
   payload: PushNotificationPayload,
   appTypeFilter?: "owner" | "employee"
-): Promise<{ sent: number; tokensFound: number; configured: boolean }> {
-  if (userIds.length === 0) return { sent: 0, tokensFound: 0, configured: Boolean(loadServiceAccount()) };
+): Promise<{ sent: number; tokensFound: number; configured: boolean; errors?: string[] }> {
+  if (userIds.length === 0) {
+    return { sent: 0, tokensFound: 0, configured: Boolean(loadServiceAccount()) };
+  }
   const sa = loadServiceAccount();
   if (!sa) {
     if (!warnedMissingFcm) {
       warnedMissingFcm = true;
-      console.warn("[push-sender] FIREBASE_SERVICE_ACCOUNT_JSON is not configured; skipping FCM push.");
+      console.warn(
+        "[push-sender] Neither FIREBASE_SERVICE_ACCOUNT_JSON nor FIREBASE_SERVICE_ACCOUNT_PATH is configured; skipping FCM push."
+      );
     }
     return { sent: 0, tokensFound: 0, configured: false };
   }
@@ -118,10 +139,13 @@ export async function sendPushToUsers(
     if (tokensFound === 0) return { sent: 0, tokensFound: 0, configured: true };
 
     const accessToken = await getFcmAccessToken(sa);
-    if (!accessToken) return { sent: 0, tokensFound, configured: true };
+    if (!accessToken) {
+      return { sent: 0, tokensFound, configured: true, errors: ["OAuth token failed"] };
+    }
 
     const endpoint = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
     const staleTokens: string[] = [];
+    const errors: string[] = [];
     let sent = 0;
 
     await Promise.allSettled(
@@ -156,9 +180,14 @@ export async function sendPushToUsers(
 
         if (res.ok) {
           sent += 1;
-        } else if (res.status === 404 || res.status === 400) {
+        } else {
           const text = await res.text();
-          if (text.includes("UNREGISTERED") || text.includes("INVALID_ARGUMENT")) {
+          console.error("[push-sender] FCM send failed:", res.status, text);
+          errors.push(`HTTP ${res.status}: ${text.slice(0, 200)}`);
+          if (
+            (res.status === 404 || res.status === 400) &&
+            (text.includes("UNREGISTERED") || text.includes("INVALID_ARGUMENT"))
+          ) {
             staleTokens.push(row.token);
           }
         }
@@ -169,9 +198,9 @@ export async function sendPushToUsers(
       await query(`DELETE FROM push_tokens WHERE token = ANY($1::text[])`, [staleTokens]);
     }
 
-    return { sent, tokensFound, configured: true };
-  } catch (err) {
+    return { sent, tokensFound, configured: true, ...(errors.length > 0 ? { errors } : {}) };
+  } catch (err: any) {
     console.error("[push-sender] Failed to send push notifications:", err);
-    return { sent: 0, tokensFound: 0, configured: true };
+    return { sent: 0, tokensFound: 0, configured: true, errors: [String(err?.message || err)] };
   }
 }
