@@ -27,6 +27,13 @@ const SHIFT_REVENUE_SQL = `
   ), 0)
 `;
 
+function shortName(fullName: string | null | undefined): string | null {
+  if (!fullName) return null;
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return parts[0] || null;
+  return `${parts[0]} ${parts[1][0]}.`;
+}
+
 export async function GET(request: Request) {
   try {
     const signedCookie = (await cookies()).get("session_user_id")?.value;
@@ -43,6 +50,8 @@ export async function GET(request: Request) {
          c.id,
          c.name,
          COALESCE(c.timezone, 'Europe/Moscow') AS timezone,
+         COALESCE(c.day_start_hour, 9) AS day_start_hour,
+         COALESCE(c.night_start_hour, 21) AS night_start_hour,
          (c.owner_id = $1 OR ce.role = 'Владелец') AS is_owner,
          COALESCE(r_club.employee_access_settings, r_global.employee_access_settings, '{}'::jsonb) AS permissions,
          (
@@ -92,7 +101,6 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "No accessible clubs" }, { status: 404 });
     }
 
-    // Prefer requested clubId, otherwise pick club with active shift or highest recent revenue
     let club =
       requestedClubId > 0
         ? managedClubs.find((c: any) => Number(c.id) === requestedClubId)
@@ -109,12 +117,83 @@ export async function GET(request: Request) {
       })[0];
     }
 
+    // Fetch today's and tomorrow's work schedule (DAY & NIGHT) in club timezone
+    let dayShiftUser: string | null = null;
+    let nightShiftUser: string | null = null;
+    let nextShiftUser: string | null = null;
+    let nextShiftLabel: string | null = null;
+
+    try {
+      const tz = club.timezone || "Europe/Moscow";
+      const dayStart = Number(club.day_start_hour ?? 9);
+      const nightStart = Number(club.night_start_hour ?? 21);
+
+      const schedRes = await query(
+        `SELECT
+           (ws.date = (NOW() AT TIME ZONE $2)::date) AS is_today,
+           (ws.date = ((NOW() AT TIME ZONE $2)::date + INTERVAL '1 day')::date) AS is_tomorrow,
+           UPPER(ws.shift_type) AS shift_type,
+           u.full_name,
+           EXTRACT(HOUR FROM (NOW() AT TIME ZONE $2))::int AS current_hour
+         FROM work_schedules ws
+         JOIN users u ON u.id = ws.user_id
+         WHERE ws.club_id = $1
+           AND ws.date BETWEEN (NOW() AT TIME ZONE $2)::date
+                           AND ((NOW() AT TIME ZONE $2)::date + INTERVAL '1 day')::date
+         ORDER BY ws.date ASC, ws.id ASC`,
+        [club.id, tz]
+      );
+
+      let tomorrowDay: string | null = null;
+      let tomorrowNight: string | null = null;
+      let currentHour = new Date().getHours();
+
+      for (const row of schedRes.rows) {
+        if (typeof row.current_hour === "number") {
+          currentHour = row.current_hour;
+        }
+        const name = shortName(row.full_name);
+        if (row.is_today) {
+          if (row.shift_type === "DAY" && !dayShiftUser) dayShiftUser = name;
+          if (row.shift_type === "NIGHT" && !nightShiftUser) nightShiftUser = name;
+        } else if (row.is_tomorrow) {
+          if (row.shift_type === "DAY" && !tomorrowDay) tomorrowDay = name;
+          if (row.shift_type === "NIGHT" && !tomorrowNight) tomorrowNight = name;
+        }
+      }
+
+      if (currentHour < dayStart) {
+        // Currently in last night's shift -> next is today DAY
+        nextShiftUser = dayShiftUser;
+        nextShiftLabel = "день";
+      } else if (currentHour < nightStart) {
+        // Currently in today's DAY shift -> next is today NIGHT
+        nextShiftUser = nightShiftUser;
+        nextShiftLabel = "ночь";
+      } else {
+        // Currently in today's NIGHT shift -> next is tomorrow DAY (fallback tomorrow NIGHT)
+        if (tomorrowDay) {
+          nextShiftUser = tomorrowDay;
+          nextShiftLabel = "завтра день";
+        } else if (tomorrowNight) {
+          nextShiftUser = tomorrowNight;
+          nextShiftLabel = "завтра ночь";
+        }
+      }
+    } catch {
+      // work_schedules may not exist on fresh DB
+    }
+
     return NextResponse.json({
       clubId: Number(club.id),
       clubName: club.name,
       todayRevenue: Math.round(Number(club.today_revenue || 0)),
       yesterdayRevenue: Math.round(Number(club.yesterday_revenue || 0)),
       activeShiftUser: club.active_shift_user || null,
+      dayShiftUser,
+      nightShiftUser,
+      nextShiftUser,
+      nextShiftLabel,
       updatedAt: new Date().toISOString(),
     });
   } catch (err) {

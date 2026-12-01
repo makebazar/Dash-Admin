@@ -116,6 +116,16 @@ public class OwnerWidgetProvider extends AppWidgetProvider {
                 views.setTextViewText(R.id.widget_shift_text, "Смена не открыта");
             }
 
+            SharedPreferences p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String day = p.getString("dayShiftUser", null);
+            String night = p.getString("nightShiftUser", null);
+            String next = p.getString("nextShiftUser", null);
+            String nextLabel = p.getString("nextShiftLabel", null);
+            views.setTextViewText(R.id.widget_day_night_text,
+                "День: " + (day != null ? day : "—") + " · Ночь: " + (night != null ? night : "—"));
+            views.setTextViewText(R.id.widget_next_shift_text,
+                next != null ? "След.: " + next + (nextLabel != null ? " (" + nextLabel + ")" : "") : "");
+
             manager.updateAppWidget(widgetId, views);
         }
     }
@@ -178,6 +188,10 @@ public class OwnerWidgetProvider extends AppWidgetProvider {
                     .putLong("todayRevenue", today)
                     .putLong("yesterdayRevenue", yesterday)
                     .putString("activeShiftUser", activeUser)
+                    .putString("dayShiftUser", json.isNull("dayShiftUser") ? null : json.optString("dayShiftUser", null))
+                    .putString("nightShiftUser", json.isNull("nightShiftUser") ? null : json.optString("nightShiftUser", null))
+                    .putString("nextShiftUser", json.isNull("nextShiftUser") ? null : json.optString("nextShiftUser", null))
+                    .putString("nextShiftLabel", json.isNull("nextShiftLabel") ? null : json.optString("nextShiftLabel", null))
                     .putString("updatedTime", updatedTime)
                     .remove("errorText")
                     .apply();
