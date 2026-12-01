@@ -202,6 +202,23 @@ export default function EmployeeLayout({
           </div>
 
           <div className="flex items-center gap-1.5">
+            {activeClubId && !isChatRoute && (
+              <Link href={`/employee/clubs/${activeClubId}/chat`}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="relative h-8 w-8 px-0 text-muted-foreground hover:text-foreground hover:bg-white/5"
+                  title="Чат клуба"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  {activeClubUnread > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9.5px] font-semibold tabular-nums text-black">
+                      {activeClubUnread > 99 ? "99+" : activeClubUnread}
+                    </span>
+                  )}
+                </Button>
+              </Link>
+            )}
             {(hasOwnedClubs || hasManagerClubs) && (
               <Link href="/dashboard">
                 <Button
@@ -436,64 +453,11 @@ export default function EmployeeLayout({
           className={cn(
             "w-full min-w-0 flex-1 pointer-events-auto",
             pathname.includes("/employee/clubs/") ? "md:ml-64" : "ml-0",
-            activeClubId && !isChatRoute && "pb-16 md:pb-0",
           )}
         >
           {children}
         </main>
       </div>
-
-      {/* Employee Mobile Bottom Tab Bar */}
-      {activeClubId && !isChatRoute && (
-        <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-4 border-t border-border bg-background/95 backdrop-blur-md md:hidden">
-          <Link
-            href={`/employee/clubs/${activeClubId}`}
-            className={cn(
-              "flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors",
-              pathname === `/employee/clubs/${activeClubId}`
-                ? "text-white"
-                : "text-muted-foreground",
-            )}
-          >
-            <LayoutDashboard className="h-5 w-5" />
-            <span>Дашборд</span>
-          </Link>
-          <Link
-            href={`/employee/clubs/${activeClubId}/tasks`}
-            className={cn(
-              "flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors",
-              pathname?.includes(`/employee/clubs/${activeClubId}/tasks`)
-                ? "text-white"
-                : "text-muted-foreground",
-            )}
-          >
-            <Brush className="h-5 w-5" />
-            <span>Задачи</span>
-          </Link>
-          <Link
-            href={`/employee/clubs/${activeClubId}/chat`}
-            className="flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium text-muted-foreground hover:text-white transition-colors"
-          >
-            <span className="relative">
-              <MessageSquare className="h-5 w-5" />
-              {activeClubUnread > 0 && (
-                <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9.5px] font-semibold tabular-nums text-black">
-                  {activeClubUnread > 99 ? "99+" : activeClubUnread}
-                </span>
-              )}
-            </span>
-            <span>Чат</span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => setIsMobileMenuOpen(true)}
-            className="flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium text-muted-foreground hover:text-white transition-colors"
-          >
-            <Menu className="h-5 w-5" />
-            <span>Меню</span>
-          </button>
-        </nav>
-      )}
     </div>
   );
 }
