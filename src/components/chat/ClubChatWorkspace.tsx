@@ -283,26 +283,88 @@ export function ClubChatWorkspace({
         if (Array.isArray(data.pinnedMessages)) {
           setPinnedMessages(data.pinnedMessages);
         }
+        if (Array.isArray(data.typingUsers)) {
+          const nextTyping: Record<string, string> = {};
+          for (const t of data.typingUsers) {
+            if (t?.userId && t.userId !== meRef.current?.userId) {
+              nextTyping[t.userId] = t.fullName || "Сотрудник";
+            }
+          }
+          setTypingUsers((prev) => {
+            const prevKeys = Object.keys(prev);
+            const nextKeys = Object.keys(nextTyping);
+            if (
+              prevKeys.length === nextKeys.length &&
+              nextKeys.every((k) => prev[k] === nextTyping[k])
+            ) {
+              return prev;
+            }
+            return nextTyping;
+          });
+        }
 
-        if (incoming.length > 0) {
+        const acksMap = data.acksByMessage as Record<string, ChatMessageItem["ackUsers"]> | undefined;
+        const reactionsMap = data.reactionsByMessage as Record<string, ChatMessageItem["reactions"]> | undefined;
+        const myId = meRef.current?.userId;
+
+        if (incoming.length > 0 || acksMap || reactionsMap) {
           setMessages((prev) => {
-            const existingIds = new Set(prev.map((m) => m.id));
-            const fresh = incoming.filter((m) => !existingIds.has(m.id));
-            if (fresh.length === 0) return prev;
-            return [...prev, ...fresh];
+            let changed = false;
+            const updatedPrev = prev.map((m) => {
+              const mid = String(m.id);
+              let nextMsg = m;
+
+              if (acksMap && m.requiresAck) {
+                const nextAcks = acksMap[mid] || [];
+                const prevAckKey = m.ackUsers.map((u) => u.userId).join(",");
+                const nextAckKey = nextAcks.map((u) => u.userId).join(",");
+                if (prevAckKey !== nextAckKey) {
+                  changed = true;
+                  nextMsg = {
+                    ...nextMsg,
+                    ackUsers: nextAcks,
+                    acknowledgedByMe: Boolean(myId && nextAcks.some((u) => u.userId === myId)),
+                  };
+                }
+              }
+
+              if (reactionsMap) {
+                const nextReactions = reactionsMap[mid] || [];
+                const prevReactKey = m.reactions.map((r) => `${r.emoji}:${r.count}:${r.reactedByMe}`).join("|");
+                const nextReactKey = nextReactions.map((r) => `${r.emoji}:${r.count}:${r.reactedByMe}`).join("|");
+                if (prevReactKey !== nextReactKey) {
+                  changed = true;
+                  nextMsg = { ...nextMsg, reactions: nextReactions };
+                }
+              }
+
+              return nextMsg;
+            });
+
+            if (incoming.length > 0) {
+              const existingIds = new Set(updatedPrev.map((m) => m.id));
+              const fresh = incoming.filter((m) => !existingIds.has(m.id));
+              if (fresh.length > 0) {
+                return [...updatedPrev, ...fresh];
+              }
+            }
+
+            return changed ? updatedPrev : prev;
           });
 
-          const container = messagesContainerRef.current;
-          const nearBottom =
-            !container ||
-            container.scrollHeight - container.scrollTop - container.clientHeight < 220;
-          if (nearBottom) {
-            scrollToBottom(true);
-          }
+          if (incoming.length > 0) {
+            const container = messagesContainerRef.current;
+            const nearBottom =
+              !container ||
+              container.scrollHeight - container.scrollTop - container.clientHeight < 220;
+            if (nearBottom) {
+              scrollToBottom(true);
+            }
 
-          const newest = incoming[incoming.length - 1];
-          if (newest && newest.senderId !== meRef.current?.userId) {
-            void markTopicRead(topicId, newest.id);
+            const newest = incoming[incoming.length - 1];
+            if (newest && newest.senderId !== myId) {
+              void markTopicRead(topicId, newest.id);
+            }
           }
         }
       } catch {
@@ -312,7 +374,7 @@ export function ClubChatWorkspace({
 
     const msgTimer = setInterval(() => {
       void syncActiveTopic();
-    }, 2500);
+    }, 2000);
 
     const topicTimer = setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -512,6 +574,10 @@ export function ClubChatWorkspace({
 
   // Actions
   const handleSelectTopic = (topicId: number) => {
+    if (topicId === activeTopicIdRef.current && messagesRef.current.length > 0) {
+      const last = messagesRef.current[messagesRef.current.length - 1];
+      if (last) void markTopicRead(topicId, last.id);
+    }
     setActiveTopicId(topicId);
     setMobileView("chat");
   };
@@ -836,7 +902,14 @@ export function ClubChatWorkspace({
                       </h2>
                       <p className="text-[11.5px] text-muted-foreground truncate">
                         {typingText ? (
-                          <span className="text-foreground font-medium">{typingText}</span>
+                          <span className="inline-flex items-center gap-1.5 text-sky-500 dark:text-sky-400 font-medium">
+                            <span className="inline-flex gap-0.5">
+                              <span className="h-1 w-1 rounded-full bg-current animate-bounce [animation-delay:0ms]" />
+                              <span className="h-1 w-1 rounded-full bg-current animate-bounce [animation-delay:150ms]" />
+                              <span className="h-1 w-1 rounded-full bg-current animate-bounce [animation-delay:300ms]" />
+                            </span>
+                            <span>{typingText}</span>
+                          </span>
                         ) : activeTopic.kind === "dm" ? (
                           activeTopic.dmPeer?.roleLabel || "Личный чат"
                         ) : (
@@ -1067,6 +1140,18 @@ export function ClubChatWorkspace({
                 </AnimatePresence>
               </div>
 
+              {/* Typing indicator bar above composer */}
+              {typingText && (
+                <div className="shrink-0 px-4 py-1 text-[11.5px] font-medium text-sky-500 dark:text-sky-400 flex items-center gap-1.5 bg-background">
+                  <span className="inline-flex gap-0.5">
+                    <span className="h-1 w-1 rounded-full bg-current animate-bounce [animation-delay:0ms]" />
+                    <span className="h-1 w-1 rounded-full bg-current animate-bounce [animation-delay:150ms]" />
+                    <span className="h-1 w-1 rounded-full bg-current animate-bounce [animation-delay:300ms]" />
+                  </span>
+                  <span className="truncate">{typingText}</span>
+                </div>
+              )}
+
               {/* Composer */}
               <MessageComposer
                 disabled={Boolean(activeTopic.isClosed && !me?.isManager)}
@@ -1078,12 +1163,12 @@ export function ClubChatWorkspace({
                 editingMessage={editingMessage}
                 onCancelReply={() => setReplyTo(null)}
                 onCancelEdit={() => setEditingMessage(null)}
-                onTyping={() => {
+                onTyping={(isTyping = true) => {
                   if (!activeTopicId) return;
                   void fetch(`/api/clubs/${clubId}/chat/topics/${activeTopicId}/typing`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ isTyping: true }),
+                    body: JSON.stringify({ isTyping }),
                   });
                 }}
                 onSend={handleSendMessage}

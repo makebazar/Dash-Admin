@@ -31,7 +31,7 @@ interface MessageComposerProps {
   editingMessage: ChatMessageItem | null;
   onCancelReply: () => void;
   onCancelEdit: () => void;
-  onTyping: () => void;
+  onTyping: (isTyping?: boolean) => void;
   onSend: (payload: {
     body: string;
     attachments: ChatAttachment[];
@@ -80,6 +80,7 @@ export function MessageComposer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const lastTypingSentRef = useRef<number>(0);
+  const typingStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const setTextareaValue = (val: string) => {
     if (textareaRef.current) {
@@ -136,15 +137,34 @@ export function MessageComposer({
   }, [mentionQuery, members]);
 
   const handleTextChange = (val: string) => {
-    setHasText(val.trim().length > 0);
+    const trimmed = val.trim();
+    setHasText(trimmed.length > 0);
     const match = val.match(/(?:^|\s)@([А-Яа-яЁёA-Za-z0-9_.-]*)$/);
     setMentionQuery(match ? match[1] : null);
 
-    const now = Date.now();
-    if (val.trim() && now - lastTypingSentRef.current > 2500) {
-      lastTypingSentRef.current = now;
-      onTyping();
+    if (typingStopTimerRef.current) {
+      clearTimeout(typingStopTimerRef.current);
+      typingStopTimerRef.current = null;
     }
+
+    if (!trimmed) {
+      if (lastTypingSentRef.current > 0) {
+        lastTypingSentRef.current = 0;
+        onTyping(false);
+      }
+      return;
+    }
+
+    const now = Date.now();
+    if (now - lastTypingSentRef.current > 2200) {
+      lastTypingSentRef.current = now;
+      onTyping(true);
+    }
+
+    typingStopTimerRef.current = setTimeout(() => {
+      lastTypingSentRef.current = 0;
+      onTyping(false);
+    }, 4000);
   };
 
   const insertMention = (candidate: { id: string; insert: string }) => {

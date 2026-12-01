@@ -9,7 +9,9 @@ import {
   notifyClubChatPush,
   publishChatEvent,
 } from "@/lib/chat-server";
-import type { ChatAttachment, ChatMessageMetadata } from "@/lib/chat-types";
+import type { ChatAckUser, ChatAttachment, ChatMessageMetadata, ChatReactionGroup } from "@/lib/chat-types";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
   request: Request,
@@ -42,7 +44,7 @@ export async function GET(
 
     const members = await getClubChatMembers(ctx.clubId);
 
-    const [messagesRes, pinnedRes, readReceiptsRes] = await Promise.all([
+    const [messagesRes, pinnedRes, readReceiptsRes, typingRes] = await Promise.all([
       afterId > 0
         ? query(
             `SELECT m.*, u.full_name AS sender_name
@@ -88,6 +90,12 @@ export async function GET(
          WHERE rs.topic_id = $1 AND rs.last_read_message_id > 0`,
         [topicId]
       ),
+      query(
+        `SELECT user_id, full_name
+         FROM chat_typing_states
+         WHERE topic_id = $1 AND user_id <> $2 AND expires_at > NOW()`,
+        [topicId, ctx.userId]
+      ),
     ]);
 
     const orderedRows = afterId > 0 ? messagesRes.rows : [...messagesRes.rows].reverse();
@@ -103,10 +111,88 @@ export async function GET(
       updatedAt: new Date(r.updated_at).toISOString(),
     }));
 
+    const typingUsers = typingRes.rows.map((r: any) => ({
+      userId: r.user_id,
+      fullName: r.full_name,
+    }));
+
+    // For incremental sync (polling), also return up-to-date acks & reactions for recent messages
+    let acksByMessage: Record<string, ChatAckUser[]> | undefined;
+    let reactionsByMessage: Record<string, ChatReactionGroup[]> | undefined;
+
+    if (afterId > 0) {
+      const [acksRes, reactionsRes] = await Promise.all([
+        query(
+          `SELECT a.message_id, a.user_id, a.acknowledged_at, COALESCE(u.full_name, 'Пользователь') AS full_name
+           FROM chat_acknowledgements a
+           LEFT JOIN users u ON u.id = a.user_id
+           WHERE a.message_id IN (
+             SELECT id FROM chat_messages
+             WHERE topic_id = $1 AND deleted_at IS NULL AND requires_ack = TRUE
+             ORDER BY id DESC
+             LIMIT 60
+           )
+           ORDER BY a.acknowledged_at ASC`,
+          [topicId]
+        ),
+        query(
+          `SELECT r.message_id, r.emoji, r.user_id, COALESCE(u.full_name, 'Пользователь') AS full_name
+           FROM chat_reactions r
+           LEFT JOIN users u ON u.id = r.user_id
+           WHERE r.message_id IN (
+             SELECT id FROM chat_messages
+             WHERE topic_id = $1 AND deleted_at IS NULL
+             ORDER BY id DESC
+             LIMIT 60
+           )
+           ORDER BY r.created_at ASC`,
+          [topicId]
+        ),
+      ]);
+
+      acksByMessage = {};
+      for (const r of acksRes.rows) {
+        const mid = String(r.message_id);
+        if (!acksByMessage[mid]) acksByMessage[mid] = [];
+        acksByMessage[mid].push({
+          userId: r.user_id,
+          fullName: r.full_name,
+          acknowledgedAt: new Date(r.acknowledged_at).toISOString(),
+        });
+      }
+
+      reactionsByMessage = {};
+      const byMsgEmoji = new Map<string, Map<string, ChatReactionGroup>>();
+      for (const r of reactionsRes.rows) {
+        const mid = String(r.message_id);
+        if (!byMsgEmoji.has(mid)) byMsgEmoji.set(mid, new Map());
+        const emojiMap = byMsgEmoji.get(mid)!;
+        const existing = emojiMap.get(r.emoji);
+        if (existing) {
+          existing.count += 1;
+          existing.userNames.push(r.full_name);
+          if (r.user_id === ctx.userId) existing.reactedByMe = true;
+        } else {
+          emojiMap.set(r.emoji, {
+            emoji: r.emoji,
+            count: 1,
+            reactedByMe: r.user_id === ctx.userId,
+            userNames: [r.full_name],
+          });
+        }
+      }
+      for (const [mid, emojiMap] of byMsgEmoji.entries()) {
+        reactionsByMessage[mid] = Array.from(emojiMap.values());
+      }
+    }
+
     return NextResponse.json({
       messages,
       pinnedMessages,
       readReceipts,
+      typingUsers,
+      acksByMessage,
+      reactionsByMessage,
       hasMore: messagesRes.rows.length === limit,
     });
   } catch (err) {
@@ -248,6 +334,10 @@ export async function POST(
            updated_at = NOW()`,
         [topicId, ctx.userId, messageId]
       ),
+      query(
+        `DELETE FROM chat_typing_states WHERE topic_id = $1 AND user_id = $2`,
+        [topicId, ctx.userId]
+      ),
     ]);
 
     const members = await getClubChatMembers(ctx.clubId);
@@ -256,6 +346,14 @@ export async function POST(
       ctx.userId,
       members
     );
+
+    publishChatEvent(ctx.clubId, {
+      type: "typing",
+      topicId,
+      userId: ctx.userId,
+      fullName: ctx.fullName,
+      isTyping: false,
+    });
 
     publishChatEvent(ctx.clubId, {
       type: "message:new",

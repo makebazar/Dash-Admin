@@ -197,6 +197,15 @@ export async function ensureChatSchema(): Promise<void> {
           PRIMARY KEY (message_id, user_id)
         )
       `);
+      await query(`
+        CREATE TABLE IF NOT EXISTS chat_typing_states (
+          topic_id BIGINT NOT NULL REFERENCES chat_topics(id) ON DELETE CASCADE,
+          user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          full_name TEXT NOT NULL DEFAULT 'Пользователь',
+          expires_at TIMESTAMPTZ NOT NULL,
+          PRIMARY KEY (topic_id, user_id)
+        )
+      `);
     })().catch((err) => {
       globalThis.__dashadminChatSchemaReady = undefined;
       throw err;
