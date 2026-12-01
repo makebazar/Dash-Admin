@@ -92,7 +92,10 @@ export default function LoginPage() {
 
         const checkExistingSession = async () => {
             try {
-                const res = await fetch('/api/auth/me')
+                const res = await fetch('/api/auth/me', {
+                    credentials: 'include',
+                    cache: 'no-store',
+                })
                 if (!res.ok) return
                 const data = (await res.json()) as MeResponse
                 if (cancelled) return

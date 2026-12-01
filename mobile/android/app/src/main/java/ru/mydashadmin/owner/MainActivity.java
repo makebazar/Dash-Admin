@@ -3,6 +3,7 @@ package ru.mydashadmin.owner;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.CookieManager;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -14,6 +15,13 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Ensure WebView accepts and persists session cookies across app restarts
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            cookieManager.setAcceptThirdPartyCookies(getBridge().getWebView(), true);
+        }
 
         // Single source of truth for Android 15+ edge-to-edge + keyboard insets
         // (Capacitor Keyboard resize is set to 'none' so nothing double-resizes or leaves a stuck gap).
@@ -41,5 +49,17 @@ public class MainActivity extends BridgeActivity {
             });
             ViewCompat.requestApplyInsets(content);
         }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush();
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        CookieManager.getInstance().flush();
     }
 }
