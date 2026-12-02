@@ -3,6 +3,7 @@ import { query } from '@/db';
 import { cookies } from 'next/headers';
 import { hasColumn } from '@/lib/db-compat';
 import { hasActiveClubAccess } from '@/lib/maintenance-task-logic';
+import { notifyClubManagers } from '@/lib/push-notifications';
 
 // GET - List all issues for equipment in a club
 export async function GET(
@@ -179,7 +180,33 @@ export async function POST(
                 [equipment_id, userId, title, description || null, severity || 'MEDIUM', maintenance_task_id || null]
             );
 
-        return NextResponse.json(result.rows[0], { status: 201 });
+        const createdIssue = result.rows[0];
+        void (async () => {
+            try {
+                const [clubRes, eqRes, reporterRes] = await Promise.all([
+                    query(`SELECT name FROM clubs WHERE id = $1`, [clubId]),
+                    query(`SELECT name FROM equipment WHERE id = $1`, [equipment_id]),
+                    query(`SELECT full_name FROM users WHERE id = $1`, [userId]),
+                ]);
+                const clubName = clubRes.rows[0]?.name || 'Клуб';
+                const eqName = eqRes.rows[0]?.name || 'Оборудование';
+                const reporter = reporterRes.rows[0]?.full_name || 'Сотрудник';
+                await notifyClubManagers({
+                    clubId,
+                    eventKey: 'equipment_issue',
+                    excludeUserId: userId,
+                    title: `${clubName} · Поломка: ${eqName}`,
+                    body: `${title} (${reporter})`,
+                    url: `/clubs/${clubId}/equipment/issues`,
+                    tag: `issue-${clubId}-${createdIssue.id}`,
+                    channelId: 'dashadmin_alerts',
+                });
+            } catch {
+                // ignore push errors
+            }
+        })();
+
+        return NextResponse.json(createdIssue, { status: 201 });
     } catch (error) {
         console.error('Create Issue Error:', error);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

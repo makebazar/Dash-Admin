@@ -137,15 +137,37 @@ export async function registerNativePush(): Promise<void> {
   if (finalStatus.receive !== "granted") return;
 
   try {
-    await push.createChannel?.({
-      id: "dashadmin_chat",
-      name: "Рабочий чат",
-      description: "Уведомления о новых сообщениях в чате клуба",
-      importance: 4,
-      visibility: 1,
-      sound: "default",
-      vibration: true,
-    });
+    const channels = [
+      {
+        id: "dashadmin_chat",
+        name: "Рабочий чат",
+        description: "Уведомления о новых сообщениях в чате клуба",
+      },
+      {
+        id: "dashadmin_shifts",
+        name: "Смены и отчёты",
+        description: "Открытие и закрытие смен, отчёты по выручке",
+      },
+      {
+        id: "dashadmin_alerts",
+        name: "Поломки, найм и задачи",
+        description: "Поломки оборудования, новые кандидаты и задачи",
+      },
+      {
+        id: "dashadmin_work",
+        name: "График, задачи и зарплата",
+        description: "Изменения графика работы, новые задачи и выплаты",
+      },
+    ];
+    for (const ch of channels) {
+      await push.createChannel?.({
+        ...ch,
+        importance: 4,
+        visibility: 1,
+        sound: "default",
+        vibration: true,
+      });
+    }
   } catch {
     // ignore on platforms without channels
   }

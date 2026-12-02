@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
+  Bell,
   LayoutDashboard,
   Users,
   Settings,
@@ -340,6 +341,16 @@ export function ClubSidebarContent({
         />
       ),
       visible: !isExpiredForOwnerUi && hasModuleAccess("settings_checklists"),
+    },
+    {
+      href: `/clubs/${clubId}/settings/notifications`,
+      label: "Уведомления",
+      icon: (
+        <Bell
+          className={cn("shrink-0", isCollapsed ? "h-5 w-5" : "h-4 w-4")}
+        />
+      ),
+      visible: !isExpiredForOwnerUi && (isFullAccess || hasModuleAccess("settings_general")),
     },
     {
       href: `/clubs/${clubId}/settings/access`,

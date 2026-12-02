@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/db";
 import { cookies } from "next/headers";
 import { getEmployeeRoleAccess } from "@/lib/employee-role-access";
+import { notifyClubEmployee } from "@/lib/push-notifications";
 
 async function ensureEquipmentTable() {
   // 1. Create table if not exists
@@ -178,6 +179,27 @@ export async function POST(
         `INSERT INTO employee_task_equipment (task_id, equipment_id) VALUES ${placeholders}`,
         [task.id, ...equipment_ids],
       );
+    }
+
+    if (task.assigned_to) {
+      void (async () => {
+        try {
+          const clubRes = await query(`SELECT name FROM clubs WHERE id = $1`, [clubId]);
+          const clubName = clubRes.rows[0]?.name || "Клуб";
+          await notifyClubEmployee({
+            clubId,
+            userId: task.assigned_to,
+            eventKey: "emp_task_assigned",
+            title: `${clubName} · Новая задача`,
+            body: finalTitle,
+            url: `/employee/clubs/${clubId}/assignments`,
+            tag: `emp-task-${clubId}-${task.id}`,
+            channelId: "dashadmin_work",
+          });
+        } catch {
+          // ignore push errors
+        }
+      })();
     }
 
     return NextResponse.json({ task });

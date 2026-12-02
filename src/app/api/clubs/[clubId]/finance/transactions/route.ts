@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/db";
 import { requireModuleAccess } from "@/lib/club-api-access";
+import { notifyClubManagers } from "@/lib/push-notifications";
 
 // GET /api/clubs/[clubId]/finance/transactions
 export async function GET(
@@ -243,8 +244,32 @@ export async function POST(
       [result.rows[0].id],
     );
 
+    const createdTx = fullTransaction.rows[0];
+    if (type === "expense" && !is_transfer) {
+      void (async () => {
+        try {
+          const clubRes = await query(`SELECT name FROM clubs WHERE id = $1`, [clubId]);
+          const clubName = clubRes.rows[0]?.name || "Клуб";
+          const sum = Math.round(Number(amount || 0)).toLocaleString("ru-RU");
+          const cat = createdTx?.category_name || "Расход";
+          await notifyClubManagers({
+            clubId,
+            eventKey: "finance_expense",
+            excludeUserId: currentUserId,
+            title: `${clubName} · Расход ${sum} ₽`,
+            body: description ? `${cat}: ${description}` : cat,
+            url: `/clubs/${clubId}/finance`,
+            tag: `finance-${clubId}-${createdTx?.id || Date.now()}`,
+            channelId: "dashadmin_alerts",
+          });
+        } catch {
+          // ignore push errors
+        }
+      })();
+    }
+
     return NextResponse.json(
-      { transaction: fullTransaction.rows[0] },
+      { transaction: createdTx },
       { status: 201 },
     );
   } catch (error) {

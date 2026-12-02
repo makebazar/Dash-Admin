@@ -101,6 +101,7 @@ export interface PushNotificationPayload {
   body: string;
   url: string;
   tag?: string;
+  channelId?: string;
 }
 
 let warnedMissingFcm = false;
@@ -169,7 +170,7 @@ export async function sendPushToUsers(
               android: {
                 priority: "high",
                 notification: {
-                  channel_id: "dashadmin_chat",
+                  channel_id: payload.channelId || "dashadmin_chat",
                   tag: payload.tag || "dashadmin-chat",
                   sound: "default",
                 },

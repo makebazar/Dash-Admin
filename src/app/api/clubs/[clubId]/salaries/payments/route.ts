@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/db";
 import { cookies } from "next/headers";
 import { requireModuleAccess } from "@/lib/club-api-access";
+import { notifyClubEmployee } from "@/lib/push-notifications";
 
 export async function GET(
   request: Request,
@@ -75,6 +76,26 @@ export async function POST(
              RETURNING id`,
       [clubId, employee_id, amount, payment_type, comment, userId],
     );
+
+    void (async () => {
+      try {
+        const clubRes = await query(`SELECT name FROM clubs WHERE id = $1`, [clubId]);
+        const clubName = clubRes.rows[0]?.name || "Клуб";
+        const sum = Math.round(Number(amount || 0)).toLocaleString("ru-RU");
+        await notifyClubEmployee({
+          clubId,
+          userId: employee_id,
+          eventKey: "emp_salary_updated",
+          title: `${clubName} · Выплата ${sum} ₽`,
+          body: comment ? String(comment) : "Зафиксирована выплата зарплаты",
+          url: `/employee/clubs/${clubId}/salary`,
+          tag: `emp-salary-${clubId}-${result.rows[0].id}`,
+          channelId: "dashadmin_work",
+        });
+      } catch {
+        // ignore push errors
+      }
+    })();
 
     return NextResponse.json({ success: true, id: result.rows[0].id });
   } catch (error) {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/db";
 import { cookies } from "next/headers";
 import { getEmployeeRoleAccess } from "@/lib/employee-role-access";
+import { notifyClubEmployee, notifyClubManagers } from "@/lib/push-notifications";
 
 async function ensureEquipmentTable() {
   await query(`
@@ -201,6 +202,56 @@ export async function PATCH(
                  VALUES ($1, $2, TRUE)`,
         [taskId, `Статус изменен на: ${label}`],
       );
+    }
+
+    if (status === "REVIEW" && !isManager) {
+      void (async () => {
+        try {
+          const [clubRes, userRes, taskMetaRes] = await Promise.all([
+            query(`SELECT name FROM clubs WHERE id = $1`, [clubId]),
+            query(`SELECT full_name FROM users WHERE id = $1`, [roleAccess.userId]),
+            query(`SELECT title FROM employee_tasks WHERE id = $1`, [taskId]),
+          ]);
+          const clubName = clubRes.rows[0]?.name || "Клуб";
+          const empName = userRes.rows[0]?.full_name || "Сотрудник";
+          const taskTitle = taskMetaRes.rows[0]?.title || "Задача";
+          await notifyClubManagers({
+            clubId,
+            eventKey: "employee_task_done",
+            excludeUserId: roleAccess.userId,
+            title: `${clubName} · Задача на проверке`,
+            body: `${empName}: ${taskTitle}`,
+            url: `/clubs/${clubId}/employees`,
+            tag: `task-review-${clubId}-${taskId}`,
+            channelId: "dashadmin_alerts",
+          });
+        } catch {
+          // ignore push errors
+        }
+      })();
+    } else if (isManager && assigned_to && assigned_to !== "none") {
+      void (async () => {
+        try {
+          const [clubRes, taskMetaRes] = await Promise.all([
+            query(`SELECT name FROM clubs WHERE id = $1`, [clubId]),
+            query(`SELECT title FROM employee_tasks WHERE id = $1`, [taskId]),
+          ]);
+          const clubName = clubRes.rows[0]?.name || "Клуб";
+          const taskTitle = taskMetaRes.rows[0]?.title || "Задача";
+          await notifyClubEmployee({
+            clubId,
+            userId: assigned_to,
+            eventKey: "emp_task_assigned",
+            title: `${clubName} · Назначена задача`,
+            body: taskTitle,
+            url: `/employee/clubs/${clubId}/assignments`,
+            tag: `emp-task-${clubId}-${taskId}`,
+            channelId: "dashadmin_work",
+          });
+        } catch {
+          // ignore push errors
+        }
+      })();
     }
 
     return NextResponse.json({ success: true });

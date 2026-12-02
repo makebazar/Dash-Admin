@@ -9,6 +9,10 @@ import {
 } from "@/lib/utils";
 import { requireModuleAccess } from "@/lib/club-api-access";
 import { ensureClubSubscriptionActive } from "@/lib/club-subscription-guard";
+import {
+  notifyClubEmployee,
+  queueEmployeeScheduleChangePush,
+} from "@/lib/push-notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -245,13 +249,21 @@ export async function PATCH(
     const guard = await ensureClubSubscriptionActive(clubId);
     if (!guard.ok) return guard.response;
 
-    const clubRes = await query(
-      `SELECT COALESCE(timezone, 'Europe/Moscow') as timezone
-             FROM clubs
-             WHERE id = $1`,
-      [clubId],
-    );
+    const [clubRes, prevSchedRes] = await Promise.all([
+      query(
+        `SELECT name, COALESCE(timezone, 'Europe/Moscow') as timezone
+               FROM clubs
+               WHERE id = $1`,
+        [clubId],
+      ),
+      query(
+        `SELECT shift_type FROM work_schedules WHERE club_id = $1 AND user_id = $2 AND date = $3`,
+        [clubId, userId, date],
+      ),
+    ]);
+    const clubName = clubRes.rows[0]?.name || "График работы";
     const clubTimezone = clubRes.rows[0]?.timezone || "Europe/Moscow";
+    const prevShiftType: string | null = prevSchedRes.rows[0]?.shift_type || null;
 
     if (shiftType === null) {
       await query(
@@ -408,6 +420,15 @@ export async function PATCH(
       [clubId, userId, month, year, plannedShifts],
     );
 
+    queueEmployeeScheduleChangePush({
+      clubId,
+      clubName,
+      userId,
+      date: String(date),
+      prevShiftType,
+      nextShiftType: shiftType ?? null,
+    });
+
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error("Update Work Schedule Error:", error);
@@ -466,6 +487,41 @@ export async function POST(
              SET planned_shifts = EXCLUDED.planned_shifts, updated_at = NOW()`,
       [month, year, clubId],
     );
+
+    if ((copyRes.rowCount || 0) > 0) {
+      void (async () => {
+        try {
+          const MONTHS_ACC = [
+            "январь", "февраль", "март", "апрель", "май", "июнь",
+            "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь",
+          ];
+          const [clubMeta, usersRes] = await Promise.all([
+            query(`SELECT name FROM clubs WHERE id = $1`, [clubId]),
+            query(
+              `SELECT DISTINCT user_id FROM work_schedules
+               WHERE club_id = $1 AND EXTRACT(MONTH FROM date) = $2 AND EXTRACT(YEAR FROM date) = $3`,
+              [clubId, month, year],
+            ),
+          ]);
+          const clubName = clubMeta.rows[0]?.name || "График работы";
+          const monthName = MONTHS_ACC[Number(month) - 1] || `${month}.${year}`;
+          for (const row of usersRes.rows) {
+            await notifyClubEmployee({
+              clubId,
+              userId: row.user_id,
+              eventKey: "emp_schedule_changed",
+              title: `${clubName} · График на ${monthName}`,
+              body: `Выставлен график работы на ${monthName}`,
+              url: `/employee/clubs/${clubId}/schedule`,
+              tag: `emp-schedule-${clubId}`,
+              channelId: "dashadmin_work",
+            });
+          }
+        } catch {
+          // ignore push errors
+        }
+      })();
+    }
 
     return NextResponse.json({ success: true, count: copyRes.rowCount });
   } catch (error: any) {

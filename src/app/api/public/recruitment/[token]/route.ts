@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { query } from "@/db"
+import { notifyClubManagers } from "@/lib/push-notifications"
 
 export const dynamic = "force-dynamic"
 
@@ -134,6 +135,24 @@ export async function POST(
             `,
             [template.id]
         )
+
+        void (async () => {
+            try {
+                const clubRes = await query(`SELECT name FROM clubs WHERE id = $1`, [template.club_id])
+                const clubName = clubRes.rows[0]?.name || "Клуб"
+                await notifyClubManagers({
+                    clubId: template.club_id,
+                    eventKey: "recruitment_application",
+                    title: `${clubName} · Новый кандидат`,
+                    body: `${candidateName || "Кандидат"}${candidatePhone ? ` · ${candidatePhone}` : ""}`,
+                    url: `/clubs/${template.club_id}/recruitment`,
+                    tag: `recruit-${template.club_id}-${insert.rows[0].id}`,
+                    channelId: "dashadmin_alerts",
+                })
+            } catch {
+                // ignore push errors
+            }
+        })()
 
         return NextResponse.json({ success: true, id: insert.rows[0].id, tests: testsRes.rows })
     } catch (error) {
