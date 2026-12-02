@@ -1,14 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  AlertCircle,
-  ArrowRightLeft,
-  Loader2,
-  RefreshCw,
-  Shirt,
-  Wrench,
-} from "lucide-react";
+import { AlertCircle, ArrowRightLeft, Loader2, RefreshCw, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -70,7 +63,7 @@ const getMaintenanceActionLabel = (action: string) => {
 const getHistoryPresentation = (log: EquipmentHistoryLog) => {
   if (log.action_type === "MAINTENANCE") {
     return {
-      icon: <Wrench className="h-4 w-4" />,
+      icon: <Wrench className="h-3.5 w-3.5" />,
       badgeLabel: "Обслуживание",
       badgeClassName: "border-emerald-200 bg-emerald-50 text-emerald-700",
       title: getMaintenanceActionLabel(log.action),
@@ -82,7 +75,7 @@ const getHistoryPresentation = (log: EquipmentHistoryLog) => {
 
   if (log.action_type === "MOVE") {
     return {
-      icon: <ArrowRightLeft className="h-4 w-4" />,
+      icon: <ArrowRightLeft className="h-3.5 w-3.5" />,
       badgeLabel: "Перемещение",
       badgeClassName: "border-blue-200 bg-blue-50 text-blue-700",
       title: "Перемещение оборудования",
@@ -94,7 +87,7 @@ const getHistoryPresentation = (log: EquipmentHistoryLog) => {
 
   if (log.action_type === "REWORK") {
     return {
-      icon: <RefreshCw className="h-4 w-4" />,
+      icon: <RefreshCw className="h-3.5 w-3.5" />,
       badgeLabel: "Доработка",
       badgeClassName: "border-amber-200 bg-amber-50 text-amber-700",
       title: `Отправлено на доработку: ${getMaintenanceActionLabel(log.action)}`,
@@ -106,7 +99,7 @@ const getHistoryPresentation = (log: EquipmentHistoryLog) => {
 
   if (log.action_type === "LAUNDRY") {
     return {
-      icon: <Shirt className="h-4 w-4" />,
+      icon: null,
       badgeLabel: "Стирка",
       badgeClassName: "border-sky-200 bg-sky-50 text-sky-700",
       title: log.action,
@@ -117,7 +110,7 @@ const getHistoryPresentation = (log: EquipmentHistoryLog) => {
   }
 
   return {
-    icon: <AlertCircle className="h-4 w-4" />,
+    icon: <AlertCircle className="h-3.5 w-3.5" />,
     badgeLabel: "Инцидент",
     badgeClassName: "border-rose-200 bg-rose-50 text-rose-700",
     title: log.action,
@@ -328,31 +321,24 @@ export function EquipmentHistoryTimeline({
                 return (
                   <div
                     key={`${log.equipment_id || "eq"}-${log.id}-${log.date}`}
-                    className="relative pl-12"
+                    className="relative pl-6"
                   >
-                    <div className="absolute top-0 bottom-0 left-4.5 w-px bg-slate-200" />
-                    <div
-                      className={cn(
-                        "absolute left-0 top-5 flex h-9 w-9 items-center justify-center rounded-xl border bg-card",
-                        presentation.badgeClassName,
-                      )}
-                    >
-                      {presentation.icon}
-                    </div>
+                    <div className="absolute top-0 bottom-0 left-[4.5px] w-px bg-slate-200" />
+                    <div className="absolute left-0 top-5 h-2.5 w-2.5 rounded-full border-2 border-[#FAFAFA] bg-slate-400" />
 
-                    <div className="rounded-2xl border bg-card p-4">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge
-                              variant="outline"
+                            <span
                               className={cn(
-                                "rounded-full border text-[10px] font-semibold",
+                                "inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold",
                                 presentation.badgeClassName,
                               )}
                             >
+                              {presentation.icon}
                               {presentation.badgeLabel}
-                            </Badge>
+                            </span>
                             {log.equipment_name ? (
                               <Badge
                                 variant="secondary"

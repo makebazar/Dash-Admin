@@ -38,7 +38,7 @@ export function SummaryGrid({
   selectedMonth,
 }: SummaryGridProps) {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
       {/* 1. Revenue Card */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between h-full min-h-55">
         <div className="mb-6">
@@ -111,7 +111,7 @@ export function SummaryGrid({
           <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">
             Средний чек
           </p>
-          <p className="text-3xl lg:text-4xl font-bold text-blue-600 tracking-tight whitespace-nowrap">
+          <p className="text-3xl lg:text-4xl font-bold text-slate-900 tracking-tight whitespace-nowrap">
             {averageReceipt > 0 ? formatMoney(averageReceipt) : "—"}
           </p>
         </div>
@@ -180,7 +180,7 @@ export function SummaryGrid({
           <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">
             Прогноз (Месяц)
           </p>
-          <p className="text-3xl lg:text-4xl font-bold text-blue-600 tracking-tight whitespace-nowrap">
+          <p className="text-3xl lg:text-4xl font-bold text-slate-900 tracking-tight whitespace-nowrap">
             {monthlyForecast
               ? formatMoney(monthlyForecast.total)
               : formatMoney(totalRevenue)}

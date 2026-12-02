@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SignageStage } from "@/components/signage/SignageStage";
-import { PageShell } from "@/components/layout/PageShell";
+import { EmptyState, PageHeader, PageShell, PageSkeleton, StatCard } from "@/components/layout/PageShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,16 +23,11 @@ import {
 import { cn } from "@/lib/utils";
 import {
   LayoutGrid,
-  Link2,
   Loader2,
-  Monitor,
   MoreVertical,
   PencilLine,
-  PlaySquare,
   Plus,
-  Settings2,
-  Signal,
-  Tv,
+  RefreshCw,
   Unplug,
 } from "lucide-react";
 import {
@@ -279,66 +274,42 @@ export default function ClubSignagePage({
   }
 
   return (
-    <PageShell maxWidth="5xl">
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-12">
-        <div className="space-y-3">
-          <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900">
-            Экраны
-          </h1>
-          <p className="text-slate-500 text-lg">
-            Управление устройствами трансляции
-          </p>
-        </div>
+    <PageShell maxWidth="6xl">
+      <PageHeader
+        title="Экраны"
+        description="Управление устройствами трансляции"
+        hideMobileBar
+      >
+        <Button
+          variant="outline"
+          onClick={() => void fetchDevices(clubId)}
+          disabled={isRefreshing || isLoading}
+          className="h-10 rounded-xl px-3 border-slate-200 text-slate-600 hover:bg-slate-50"
+          title="Обновить список"
+        >
+          <RefreshCw className={cn("h-4 w-4", isRefreshing && "animate-spin")} />
+        </Button>
+      </PageHeader>
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        <StatCard label="Всего экранов" value={devices.length} />
+        <StatCard
+          label="В сети"
+          value={devices.filter((d) => d.is_online).length}
+          tone="success"
+        />
       </div>
 
-      <div className="space-y-8">
-        <div className="grid gap-4 sm:grid-cols-2 mb-12">
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">
-                Всего экранов
-              </p>
-              <p className="text-3xl font-semibold text-slate-900 mt-1">
-                {devices.length}
-              </p>
-            </div>
-            <div className="h-12 w-12 rounded-2xl bg-slate-50 flex items-center justify-center">
-              <Tv className="h-6 w-6 text-slate-400" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">В сети</p>
-              <p className="text-3xl font-semibold text-slate-900 mt-1">
-                {devices.filter((d) => d.is_online).length}
-              </p>
-            </div>
-            <div className="h-12 w-12 rounded-2xl bg-emerald-50 flex items-center justify-center">
-              <Signal className="h-6 w-6 text-emerald-500" />
-            </div>
-          </div>
-        </div>
-
-        {isLoading ? (
-          <div className="flex h-64 items-center justify-center rounded-3xl border border-slate-200 bg-white">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
-          </div>
-        ) : devices.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-4 rounded-3xl border border-slate-200 bg-white py-24 text-center">
-            <div className="h-16 w-16 rounded-full bg-slate-50 flex items-center justify-center mb-4">
-              <Monitor className="h-8 w-8 text-slate-300" strokeWidth={1.5} />
-            </div>
-            <h3 className="text-lg font-bold text-slate-900">
-              Нет подключенных экранов
-            </h3>
-            <p className="text-sm text-slate-500 max-w-sm mx-auto">
-              Откройте приложение плеера на устройстве и введите код привязки
-              ниже, чтобы добавить первый экран.
-            </p>
+      {isLoading ? (
+        <PageSkeleton />
+      ) : devices.length === 0 ? (
+        <EmptyState
+          title="Нет подключенных экранов"
+          description="Откройте приложение плеера на устройстве и введите код привязки ниже, чтобы добавить первый экран."
+          action={
             <Button
               variant="outline"
-              className="mt-4 rounded-xl border-slate-200"
+              className="rounded-xl border-slate-200"
               onClick={() =>
                 document
                   .getElementById("pairing-section")
@@ -347,121 +318,111 @@ export default function ClubSignagePage({
             >
               Перейти к привязке
             </Button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {devices.map((device) => (
-              <div
-                key={device.id}
-                className="group relative flex flex-col rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:border-slate-300 hover:shadow-md"
-              >
-                {/* Header: Status & Actions */}
-                <div className="mb-4 flex items-start justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1.5 rounded-full border border-slate-200/60 bg-slate-50/50 px-2.5 py-1 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-                      <div
-                        className={cn(
-                          "h-1.5 w-1.5 rounded-full",
-                          device.is_online
-                            ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]"
-                            : "bg-slate-300",
-                        )}
-                      />
-                      <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-600">
-                        {device.is_online ? "Online" : "Offline"}
-                      </span>
-                    </div>
-                  </div>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {devices.map((device) => (
+            <div
+              key={device.id}
+              className="group relative flex flex-col rounded-2xl border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300"
+            >
+              {/* Header: Status & Actions */}
+              <div className="mb-4 flex items-start justify-between">
+                <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1">
+                  <div
+                    className={cn(
+                      "h-1.5 w-1.5 rounded-full",
+                      device.is_online ? "bg-emerald-500" : "bg-slate-300",
+                    )}
+                  />
+                  <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-600">
+                    {device.is_online ? "Online" : "Offline"}
+                  </span>
+                </div>
 
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-slate-400 hover:text-slate-900"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="end"
-                      className="w-50 rounded-xl p-2"
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-slate-400 hover:text-slate-900"
                     >
-                      <DropdownMenuItem
-                        asChild
-                        className="gap-3 cursor-pointer rounded-lg px-3 py-2 text-[15px]"
-                      >
-                        <Link href={`/clubs/${clubId}/signage/${device.id}`}>
-                          <LayoutGrid
-                            className="h-4 w-4 text-[#64748B]"
-                            strokeWidth={1.5}
-                          />
-                          Настройка
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator className="my-1.5" />
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setRenameDevice(device);
-                          setRenameValue(
-                            device.name || device.screen_label || "",
-                          );
-                        }}
-                        className="gap-3 cursor-pointer rounded-lg px-3 py-2 text-[15px]"
-                      >
-                        <PencilLine
-                          className="h-4 w-4 text-[#64748B]"
+                      <MoreVertical className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    className="w-50 rounded-xl p-2"
+                  >
+                    <DropdownMenuItem
+                      asChild
+                      className="gap-3 cursor-pointer rounded-lg px-3 py-2 text-sm"
+                    >
+                      <Link href={`/clubs/${clubId}/signage/${device.id}`}>
+                        <LayoutGrid
+                          className="h-4 w-4 text-slate-500"
                           strokeWidth={1.5}
                         />
-                        Переименовать
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => setUnpairDevice(device)}
-                        className="gap-3 cursor-pointer rounded-lg px-3 py-2 text-[15px] text-[#EF4444] focus:bg-red-50 focus:text-[#EF4444]"
-                        disabled={unpairingDeviceId === device.id}
-                      >
-                        <Unplug className="h-4 w-4" strokeWidth={1.5} />
-                        <div className="flex flex-col leading-tight">
-                          <span>Отвязать</span>
-                          <span>устройство</span>
-                        </div>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
+                        Настройка
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator className="my-1.5" />
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setRenameDevice(device);
+                        setRenameValue(
+                          device.name || device.screen_label || "",
+                        );
+                      }}
+                      className="gap-3 cursor-pointer rounded-lg px-3 py-2 text-sm"
+                    >
+                      <PencilLine
+                        className="h-4 w-4 text-slate-500"
+                        strokeWidth={1.5}
+                      />
+                      Переименовать
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => setUnpairDevice(device)}
+                      className="gap-3 cursor-pointer rounded-lg px-3 py-2 text-sm text-rose-600 focus:bg-rose-50 focus:text-rose-600"
+                      disabled={unpairingDeviceId === device.id}
+                    >
+                      <Unplug className="h-4 w-4" strokeWidth={1.5} />
+                      <span>Отвязать устройство</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
 
-                {/* Title & IDs */}
-                <div className="mb-4 space-y-1.5">
-                  <h3 className="text-lg font-semibold text-slate-900 leading-tight">
-                    {device.name || device.screen_label || "Без названия"}
-                  </h3>
-                  <div className="flex items-center gap-2 text-sm text-slate-500">
-                    <span className="font-mono rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                      {device.pairing_code}
-                    </span>
-                    <span className="text-slate-300">•</span>
-                    <span className="truncate text-[13px]">
-                      {device.screen_label || "Монитор не выбран"}
-                    </span>
-                  </div>
+              {/* Title & IDs */}
+              <div className="space-y-1.5">
+                <h3 className="text-base font-bold text-slate-900 leading-tight">
+                  {device.name || device.screen_label || "Без названия"}
+                </h3>
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <span className="font-mono rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                    {device.pairing_code}
+                  </span>
+                  <span className="text-slate-300">•</span>
+                  <span className="truncate">
+                    {device.screen_label || "Монитор не выбран"}
+                  </span>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* 3. Secondary Section: Pairing */}
       <div
         id="pairing-section"
-        className="rounded-3xl bg-white border border-slate-200 p-8 sm:p-12 mb-12"
+        className="rounded-2xl bg-white border border-slate-200 p-6 sm:p-8"
       >
-        <div className="mx-auto max-w-2xl text-center space-y-8">
-          <div className="space-y-3">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50">
-              <Signal className="h-6 w-6 text-slate-700" />
-            </div>
-            <h2 className="text-2xl font-bold text-slate-900">
+        <div className="mx-auto max-w-2xl text-center space-y-6">
+          <div className="space-y-2">
+            <h2 className="text-xl font-bold text-slate-900">
               Привязать новое устройство
             </h2>
             <p className="text-slate-500 text-sm">
@@ -470,8 +431,8 @@ export default function ClubSignagePage({
             </p>
           </div>
 
-          <div className="mx-auto flex max-w-md flex-col gap-4 sm:flex-row">
-            <div className="flex-1 space-y-2 text-left">
+          <div className="mx-auto flex max-w-md flex-col gap-3 sm:flex-row">
+            <div className="flex-1 text-left">
               <Input
                 id="pairingCode"
                 value={pairingCode}
@@ -479,30 +440,30 @@ export default function ClubSignagePage({
                   setPairingCode(event.target.value.toUpperCase())
                 }
                 placeholder="Код: ABCD-1234"
-                className="h-12 rounded-xl border-slate-200 bg-slate-50/50 font-mono text-lg placeholder:text-slate-400 focus-visible:ring-slate-200"
+                className="h-11 rounded-xl border-slate-200 bg-slate-50/50 font-mono text-base placeholder:text-slate-400 focus-visible:ring-slate-200"
               />
             </div>
-            <div className="flex-1 space-y-2 text-left">
+            <div className="flex-1 text-left">
               <Input
                 id="deviceName"
                 value={deviceName}
                 onChange={(event) => setDeviceName(event.target.value)}
                 placeholder="Имя: ТВ у бара"
-                className="h-12 rounded-xl border-slate-200 bg-slate-50/50 text-base placeholder:text-slate-400 focus-visible:ring-slate-200"
+                className="h-11 rounded-xl border-slate-200 bg-slate-50/50 text-base placeholder:text-slate-400 focus-visible:ring-slate-200"
               />
             </div>
           </div>
 
           <Button
             size="lg"
-            className="h-12 rounded-xl bg-slate-900 text-white hover:bg-slate-800 min-w-50 font-medium"
+            className="h-11 rounded-xl bg-slate-900 text-white hover:bg-slate-800 px-6 font-medium"
             onClick={handlePairDevice}
             disabled={isPairing || !pairingCode.trim()}
           >
             {isPairing ? (
-              <Loader2 className="h-5 w-5 animate-spin mr-2" />
+              <Loader2 className="h-4 w-4 animate-spin mr-2" />
             ) : (
-              <Plus className="mr-2 h-5 w-5" />
+              <Plus className="mr-2 h-4 w-4" />
             )}
             Добавить в систему
           </Button>
@@ -513,21 +474,16 @@ export default function ClubSignagePage({
         open={Boolean(renameDevice)}
         onOpenChange={(open) => !open && setRenameDevice(null)}
       >
-        <DialogContent className="sm:max-w-106.25 rounded-3xl border border-slate-200 shadow-2xl bg-white p-6">
-          <DialogHeader className="space-y-3">
-            <div className="h-12 w-12 rounded-2xl bg-slate-100 flex items-center justify-center">
-              <PencilLine className="h-6 w-6 text-slate-700" />
-            </div>
-            <div>
-              <DialogTitle className="text-xl font-bold text-slate-900">
-                Переименовать экран
-              </DialogTitle>
-              <DialogDescription className="text-sm font-medium text-slate-500">
-                Задайте понятное название для удобного поиска в списке
-              </DialogDescription>
-            </div>
+        <DialogContent className="sm:max-w-md rounded-2xl border border-slate-200 bg-white shadow-none p-6">
+          <DialogHeader className="space-y-1.5">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Переименовать экран
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-500">
+              Задайте понятное название для удобного поиска в списке
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 pt-4">
+          <div className="space-y-4 pt-2">
             <div className="space-y-1.5">
               <Label
                 htmlFor="rename-device"
@@ -540,7 +496,7 @@ export default function ClubSignagePage({
                 value={renameValue}
                 onChange={(event) => setRenameValue(event.target.value)}
                 placeholder="Например: ТВ у входа"
-                className="bg-slate-50/50 border-slate-200 focus:border-slate-400 h-10 rounded-xl"
+                className="bg-slate-50/50 border-slate-200 focus:border-slate-400 h-11 text-base rounded-xl"
               />
             </div>
           </div>
@@ -572,35 +528,28 @@ export default function ClubSignagePage({
           }
         }}
       >
-        <DialogContent className="max-w-4xl rounded-3xl border border-slate-200 shadow-2xl bg-white p-0 overflow-hidden">
-          <div className="p-6 pb-4 border-b border-slate-100">
-            <DialogHeader className="space-y-3">
-              <div className="flex items-center gap-4">
-                <div className="h-12 w-12 shrink-0 rounded-2xl bg-slate-100 flex items-center justify-center">
-                  <PlaySquare className="h-6 w-6 text-slate-700" />
-                </div>
-                <div>
-                  <DialogTitle className="text-xl font-bold text-slate-900">
-                    Превью:{" "}
-                    {previewDevice?.name ||
-                      previewDevice?.screen_label ||
-                      "Экран"}
-                  </DialogTitle>
-                  <DialogDescription className="text-sm font-medium text-slate-500">
-                    Предварительный просмотр текущей сетки вещания
-                  </DialogDescription>
-                </div>
-              </div>
+        <DialogContent className="max-w-4xl rounded-2xl border border-slate-200 bg-white shadow-none p-0 overflow-hidden">
+          <div className="p-5 pb-4 border-b border-slate-100">
+            <DialogHeader className="space-y-1">
+              <DialogTitle className="text-lg font-bold text-slate-900">
+                Превью:{" "}
+                {previewDevice?.name ||
+                  previewDevice?.screen_label ||
+                  "Экран"}
+              </DialogTitle>
+              <DialogDescription className="text-sm text-slate-500">
+                Предварительный просмотр текущей сетки вещания
+              </DialogDescription>
             </DialogHeader>
           </div>
 
-          <div className="bg-slate-50/50 p-6 sm:p-10">
+          <div className="bg-slate-50/50 p-5 sm:p-8">
             {isPreviewLoading || !previewDevice || !previewLayout ? (
               <div className="flex h-72 items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
               </div>
             ) : (
-              <div className="rounded-2xl bg-[#0b0f14] p-4 shadow-xl ring-1 ring-slate-900/5">
+              <div className="rounded-2xl bg-[#0b0f14] p-4 border border-slate-900/10">
                 <div className="mx-auto max-w-180">
                   <div
                     className={cn(
@@ -635,42 +584,37 @@ export default function ClubSignagePage({
         open={Boolean(unpairDevice)}
         onOpenChange={(open) => !open && setUnpairDevice(null)}
       >
-        <DialogContent className="sm:max-w-100 rounded-3xl border border-slate-200 shadow-2xl bg-white p-6">
-          <DialogHeader className="space-y-3">
-            <div className="h-12 w-12 rounded-2xl bg-rose-50 flex items-center justify-center">
-              <Unplug className="h-6 w-6 text-rose-600" />
-            </div>
-            <div>
-              <DialogTitle className="text-xl font-bold text-slate-900">
-                Отвязать устройство
-              </DialogTitle>
-              <DialogDescription className="text-sm font-medium text-slate-500">
-                Вы собираетесь отвязать экран{" "}
-                <strong>
-                  {unpairDevice?.name ||
-                    unpairDevice?.screen_label ||
-                    "Без названия"}
-                </strong>{" "}
-                от клуба
-              </DialogDescription>
-            </div>
+        <DialogContent className="sm:max-w-md rounded-2xl border border-slate-200 bg-white shadow-none p-6">
+          <DialogHeader className="space-y-1.5">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Отвязать устройство
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-500">
+              Вы собираетесь отвязать экран{" "}
+              <strong>
+                {unpairDevice?.name ||
+                  unpairDevice?.screen_label ||
+                  "Без названия"}
+              </strong>{" "}
+              от клуба
+            </DialogDescription>
           </DialogHeader>
 
-          <div className="py-4">
-            <div className="bg-rose-50 border border-rose-100 p-4 rounded-xl space-y-2">
-              <p className="text-[11px] text-rose-700 leading-relaxed font-medium">
+          <div className="py-2">
+            <div className="bg-rose-50 border border-rose-200 p-3.5 rounded-xl">
+              <p className="text-xs text-rose-700 leading-relaxed">
                 После отвязки этот экран перестанет получать расписание
                 трансляций и перейдет в режим ожидания привязки.
               </p>
             </div>
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="gap-2 sm:gap-2">
             <Button
-              variant="ghost"
+              variant="outline"
               onClick={() => setUnpairDevice(null)}
               disabled={unpairingDeviceId !== null}
-              className="flex-1 text-xs font-bold uppercase tracking-widest rounded-xl h-11"
+              className="flex-1 rounded-xl h-10 border-slate-200"
             >
               Отмена
             </Button>
@@ -678,7 +622,7 @@ export default function ClubSignagePage({
               variant="destructive"
               onClick={handleUnpairDevice}
               disabled={unpairingDeviceId !== null}
-              className="flex-1 text-xs font-bold uppercase tracking-widest shadow-lg shadow-rose-200 rounded-xl h-11"
+              className="flex-1 rounded-xl h-10"
             >
               {unpairingDeviceId !== null ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

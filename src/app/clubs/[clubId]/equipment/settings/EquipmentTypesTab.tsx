@@ -189,7 +189,7 @@ export function EquipmentTypesTab() {
     return (
         <>
             <div className="space-y-6">
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-8">
                         <div>
                             <h2 className="text-xl font-bold text-slate-900">Типы оборудования</h2>
@@ -219,22 +219,15 @@ export function EquipmentTypesTab() {
                                     <div key={type.code} className="rounded-2xl border bg-white p-4">
                                         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                                             <div className="min-w-0">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-                                                        {renderEquipmentIcon(undefined, type.icon, "h-5 w-5")}
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="truncate text-base font-semibold text-slate-950">{type.name_ru}</div>
-                                                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                                                            <span>{type.code}</span>
-                                                            <span>·</span>
-                                                            <span>{type.default_cleaning_interval || 30} дн.{type.cleaning_time_minutes ? ` · ${type.cleaning_time_minutes} мин.` : ""}</span>
-                                                            <span>·</span>
-                                                            <Badge variant={type.is_active ? "secondary" : "outline"} className="h-5 px-1.5">
-                                                                {type.is_active ? "Активен" : "В архиве"}
-                                                            </Badge>
-                                                        </div>
-                                                    </div>
+                                                <div className="truncate text-base font-semibold text-slate-950">{type.name_ru}</div>
+                                                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                                    <span>{type.code}</span>
+                                                    <span>·</span>
+                                                    <span>{type.default_cleaning_interval || 30} дн.{type.cleaning_time_minutes ? ` · ${type.cleaning_time_minutes} мин.` : ""}</span>
+                                                    <span>·</span>
+                                                    <Badge variant={type.is_active ? "secondary" : "outline"} className="h-5 px-1.5">
+                                                        {type.is_active ? "Активен" : "В архиве"}
+                                                    </Badge>
                                                 </div>
                                             </div>
 
@@ -274,15 +267,8 @@ export function EquipmentTypesTab() {
                             {systemTypes.map(type => (
                                 <div key={type.code} className="flex items-center justify-between gap-3 rounded-2xl border bg-slate-50/60 px-4 py-3">
                                     <div className="min-w-0">
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-slate-700">
-                                                {renderEquipmentIcon(type.code, type.icon, "h-4 w-4")}
-                                            </div>
-                                            <div className="min-w-0">
-                                                <div className="truncate text-sm font-semibold text-slate-950">{type.name_ru}</div>
-                                                <div className="text-xs text-muted-foreground">{type.default_cleaning_interval || 30} дн. по умолчанию{type.cleaning_time_minutes ? ` · ${type.cleaning_time_minutes} мин.` : ""}</div>
-                                            </div>
-                                        </div>
+                                        <div className="truncate text-sm font-semibold text-slate-950">{type.name_ru}</div>
+                                        <div className="text-xs text-muted-foreground">{type.default_cleaning_interval || 30} дн. по умолчанию{type.cleaning_time_minutes ? ` · ${type.cleaning_time_minutes} мин.` : ""}</div>
                                     </div>
                                     <Badge variant="outline">Системный</Badge>
                                 </div>

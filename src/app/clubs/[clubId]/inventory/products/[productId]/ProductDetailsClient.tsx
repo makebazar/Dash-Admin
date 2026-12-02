@@ -276,98 +276,71 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
     }
 
     return (
-        <PageShell maxWidth="5xl" className="pb-24 md:pb-8">
+        <PageShell maxWidth="6xl">
             {Dialogs}
-            <div className="mb-6 hidden md:block">
-                <Link href={`/clubs/${clubId}/inventory`} className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors mb-4">
-                    <ArrowLeft className="mr-2 h-4 w-4" /> Назад к складу
-                </Link>
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-                                {isNew ? "Новый товар" : initialProduct?.name}
-                            </h1>
-                            {!isNew && initialProduct?.abc_category && (
-                                <Badge className={cn(
-                                    "px-2 py-0.5 text-xs font-black uppercase rounded-md",
-                                    initialProduct.abc_category === 'A' ? "bg-emerald-500 text-white" :
-                                    initialProduct.abc_category === 'B' ? "bg-amber-500 text-white" :
-                                    "bg-slate-400 text-white"
-                                )}>
-                                    {initialProduct.abc_category}
-                                </Badge>
-                            )}
-                            {!isNew && !initialProduct?.is_active && (
-                                <Badge variant="secondary" className="bg-slate-100 text-slate-500">Архив</Badge>
-                            )}
-                        </div>
-                        {!isNew && (
-                            <p className="text-sm text-slate-500">
-                                Артикул / Штрихкод: {initialProduct?.barcode || "—"}
-                            </p>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-2">
+            <div className="space-y-6">
+            <PageHeader
+                title={isNew ? "Новый товар" : (initialProduct?.name || "Товар")}
+                description={isNew ? "Создание новой позиции на складе" : `Артикул / Штрихкод: ${initialProduct?.barcode || "—"}`}
+                backHref={`/clubs/${clubId}/inventory`}
+                backLabel="Склад"
+                mobileActions={
+                    <>
                         {!isNew && (
                             <Button
                                 variant="outline"
+                                size="icon"
+                                title={isArchived ? "Восстановить" : canHardDelete ? "Удалить" : "В архив"}
+                                aria-label={isArchived ? "Восстановить" : canHardDelete ? "Удалить" : "В архив"}
                                 className={cn(
-                                    "border-slate-200",
+                                    "shrink-0",
                                     isArchived
-                                        ? "text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 border-emerald-200"
+                                        ? "text-emerald-700 hover:bg-emerald-50 border-emerald-200"
                                         : canHardDelete
-                                            ? "text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
-                                            : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                                            ? "text-rose-600 hover:bg-rose-50 border-rose-200"
+                                            : "text-slate-700"
                                 )}
                                 onClick={handleDelete}
                                 disabled={isPending}
                             >
-                                {isArchived ? <RefreshCw className="h-4 w-4 mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
-                                {isArchived ? "Восстановить" : canHardDelete ? "Удалить" : "Архив"}
+                                {isArchived ? <RefreshCw className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
                             </Button>
                         )}
-                        <Button onClick={handleSave} disabled={isPending} className="bg-slate-900 text-white hover:bg-slate-800">
-                            <Save className="h-4 w-4 mr-2" /> Сохранить
+                        <Button onClick={handleSave} disabled={isPending} className="flex-1 min-w-0">
+                            <Save className="h-4 w-4 mr-1.5 shrink-0" />
+                            <span className="truncate">Сохранить</span>
                         </Button>
-                    </div>
-                </div>
-            </div>
-
-            {/* Mobile Header */}
-            <div className="mb-6 md:hidden">
-                <div className="space-y-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                            {isNew ? "Новый товар" : initialProduct?.name}
-                        </h1>
-                        {!isNew && initialProduct?.abc_category && (
-                            <Badge className={cn(
-                                "px-2 py-0.5 text-xs font-black uppercase rounded-md",
-                                initialProduct.abc_category === 'A' ? "bg-emerald-500 text-white" :
-                                initialProduct.abc_category === 'B' ? "bg-amber-500 text-white" :
-                                "bg-slate-400 text-white"
-                            )}>
-                                {initialProduct.abc_category}
-                            </Badge>
+                    </>
+                }
+            >
+                {!isNew && (
+                    <Button
+                        variant="outline"
+                        className={cn(
+                            "border-slate-200",
+                            isArchived
+                                ? "text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 border-emerald-200"
+                                : canHardDelete
+                                    ? "text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
+                                    : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
                         )}
-                        {!isNew && !initialProduct?.is_active && (
-                            <Badge variant="secondary" className="bg-slate-100 text-slate-500">Архив</Badge>
-                        )}
-                    </div>
-                    {!isNew && (
-                        <p className="text-sm text-slate-500">
-                            Артикул: {initialProduct?.barcode || "—"}
-                        </p>
-                    )}
-                </div>
-            </div>
+                        onClick={handleDelete}
+                        disabled={isPending}
+                    >
+                        {isArchived ? <RefreshCw className="h-4 w-4 mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
+                        {isArchived ? "Восстановить" : canHardDelete ? "Удалить" : "Архив"}
+                    </Button>
+                )}
+                <Button onClick={handleSave} disabled={isPending}>
+                    <Save className="h-4 w-4 mr-2" /> Сохранить
+                </Button>
+            </PageHeader>
 
             <div className="grid md:grid-cols-3 gap-6">
                 {/* Left Column - Main Settings */}
                 <div className="md:col-span-2 space-y-6">
                     {/* Basic Info */}
-                    <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+                    <div className="bg-white rounded-2xl border border-slate-200 p-6">
                         <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
                             <Package className="h-5 w-5 text-slate-400" /> Основная информация
                         </h2>
@@ -451,7 +424,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                     </div>
 
                     {/* Pricing */}
-                    <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+                    <div className="bg-white rounded-2xl border border-slate-200 p-6">
                         <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
                             <TrendingUp className="h-5 w-5 text-slate-400" /> Ценообразование
                         </h2>
@@ -525,7 +498,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                     </div>
 
                     {/* Expiration Tracking */}
-                    <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+                    <div className="bg-white rounded-2xl border border-slate-200 p-6">
                         <div className="flex items-center justify-between mb-4">
                             <div>
                                 <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -563,7 +536,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
 
                     {/* History */}
                     {!isNew && (
-                        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-6">
                             <Tabs defaultValue="history">
                                 <TabsList className="mb-4 bg-slate-100/50 p-1">
                                     <TabsTrigger value="history" className="text-sm">Движение товара</TabsTrigger>
@@ -716,7 +689,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                 <div className="space-y-6">
                     {/* Current Stock */}
                     {!isNew && (
-                        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-6">
                             <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
                                 <Box className="h-5 w-5 text-slate-400" /> Остатки
                             </h2>
@@ -764,7 +737,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
 
                     {/* Replenishment */}
                     {!isNew && (
-                        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-6">
                             <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
                                 <RefreshCw className="h-5 w-5 text-slate-400" /> Правила пополнения
                             </h2>
@@ -842,15 +815,6 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                     )}
                 </div>
             </div>
-
-            {/* Mobile Bottom Actions (Sticky) */}
-            <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-slate-200 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] md:hidden z-50 flex items-center justify-between gap-3">
-                <Button variant="outline" className="flex-1 bg-slate-50 border-slate-200" onClick={() => router.push(`/clubs/${clubId}/inventory`)}>
-                    <ArrowLeft className="h-4 w-4 mr-2" /> Назад
-                </Button>
-                <Button onClick={handleSave} disabled={isPending} className="flex-1 bg-slate-900 text-white hover:bg-slate-800">
-                    <Save className="h-4 w-4 mr-2" /> Сохранить
-                </Button>
             </div>
         </PageShell>
     )

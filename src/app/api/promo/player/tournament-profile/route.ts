@@ -18,6 +18,7 @@ export async function POST(request: Request) {
     const {
       nickname,
       avatarUrl,
+      deleteAvatar,
       lftStatus,
       steamLink,
       faceitLink,
@@ -99,7 +100,11 @@ export async function POST(request: Request) {
       values.push(nickname ? nickname.trim() : null);
     }
 
-    if (avatarUrl !== undefined) {
+    const shouldDeleteAvatar = Boolean(deleteAvatar) || avatarUrl === null || avatarUrl === "";
+    if (shouldDeleteAvatar) {
+      updates.push(`avatar_url = NULL`);
+      updates.push(`faceit_avatar = NULL`);
+    } else if (avatarUrl !== undefined) {
       updates.push(`avatar_url = $${valIdx++}`);
       values.push(avatarUrl);
     }
@@ -144,7 +149,7 @@ export async function POST(request: Request) {
         updates.push(`faceit_matches = $${valIdx++}`);
         values.push(faceitStats.matches);
       }
-      if (faceitStats.avatar) {
+      if (faceitStats.avatar && !shouldDeleteAvatar) {
         updates.push(`faceit_avatar = $${valIdx++}`);
         values.push(faceitStats.avatar);
       }

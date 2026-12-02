@@ -1,14 +1,15 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
   Clock,
   Users,
   AlertCircle,
-  Coins,
   ShieldCheck,
   X,
+  Coins,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -24,165 +25,143 @@ export interface TournamentNotificationData {
 interface TournamentNotificationModalProps {
   data: TournamentNotificationData | null;
   onClose: () => void;
+  autoCloseMs?: number;
 }
 
 export function TournamentNotificationModal({
   data,
   onClose,
+  autoCloseMs = 4500,
 }: TournamentNotificationModalProps) {
-  if (!data) return null;
+  useEffect(() => {
+    if (!data) return;
+    const timer = setTimeout(() => {
+      onClose();
+    }, autoCloseMs);
+    return () => clearTimeout(timer);
+  }, [data, onClose, autoCloseMs]);
 
-  const isPending = data.type === "pending_payment";
-  const isSuccess = data.type === "success";
-  const isReserve = data.type === "reserve";
-  const isError = data.type === "error";
+  const isPending = data?.type === "pending_payment";
+  const isSuccess = data?.type === "success";
+  const isReserve = data?.type === "reserve";
+  const isError = data?.type === "error";
 
-  const getIcon = () => {
+  const getAccent = () => {
     if (isSuccess) {
-      return (
-        <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-lg shadow-emerald-500/10 mx-auto">
-          <CheckCircle2 className="w-8 h-8" />
-        </div>
-      );
+      return {
+        border: "border-emerald-500/30",
+        bgIcon: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+        icon: <CheckCircle2 className="w-5 h-5 shrink-0" />,
+        dot: "bg-emerald-400",
+      };
     }
     if (isPending) {
-      return (
-        <div className="w-16 h-16 rounded-3xl bg-orange-500/10 border border-orange-500/30 flex items-center justify-center text-orange-400 shadow-lg shadow-orange-500/10 mx-auto">
-          <Clock className="w-8 h-8" />
-        </div>
-      );
+      return {
+        border: "border-[#f5a623]/30",
+        bgIcon: "bg-[#f5a623]/10 text-[#f5a623] border-[#f5a623]/20",
+        icon: <Clock className="w-5 h-5 shrink-0" />,
+        dot: "bg-[#f5a623]",
+      };
     }
     if (isReserve) {
-      return (
-        <div className="w-16 h-16 rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shadow-lg shadow-amber-500/10 mx-auto">
-          <Users className="w-8 h-8" />
-        </div>
-      );
+      return {
+        border: "border-amber-500/30",
+        bgIcon: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+        icon: <Users className="w-5 h-5 shrink-0" />,
+        dot: "bg-amber-400",
+      };
     }
     if (isError) {
-      return (
-        <div className="w-16 h-16 rounded-3xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 shadow-lg shadow-rose-500/10 mx-auto">
-          <AlertCircle className="w-8 h-8" />
-        </div>
-      );
+      return {
+        border: "border-rose-500/30",
+        bgIcon: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+        icon: <AlertCircle className="w-5 h-5 shrink-0" />,
+        dot: "bg-rose-400",
+      };
     }
-    return (
-      <div className="w-16 h-16 rounded-3xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 shadow-lg shadow-blue-500/10 mx-auto">
-        <ShieldCheck className="w-8 h-8" />
-      </div>
-    );
+    return {
+      border: "border-blue-500/30",
+      bgIcon: "bg-blue-500/10 text-blue-400 border-blue-500/20",
+      icon: <ShieldCheck className="w-5 h-5 shrink-0" />,
+      dot: "bg-blue-400",
+    };
   };
 
-  const getBadge = () => {
-    if (isSuccess) {
-      return (
-        <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-          Слот подтвержден
-        </span>
-      );
-    }
-    if (isPending) {
-      return (
-        <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/20">
-          Ожидает оплаты
-        </span>
-      );
-    }
-    if (isReserve) {
-      return (
-        <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
-          Очередь резерва
-        </span>
-      );
-    }
-    if (isError) {
-      return (
-        <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20">
-          Ошибка
-        </span>
-      );
-    }
-    return null;
-  };
+  const accent = getAccent();
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-[#121620] border border-white/10 rounded-[2.5rem] p-7 sm:p-8 shadow-2xl space-y-6 text-center text-white overflow-hidden">
-        {/* Glow ambient background effect */}
-        <div
-          className={cn(
-            "absolute -top-24 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full blur-3xl pointer-events-none opacity-20",
-            isSuccess && "bg-emerald-500",
-            isPending && "bg-orange-500",
-            isReserve && "bg-amber-500",
-            isError && "bg-rose-500"
-          )}
-        />
-
-        {/* Close icon in top corner */}
-        <button
-          onClick={onClose}
-          className="absolute top-5 right-5 text-gray-500 hover:text-white p-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        {/* Status Icon */}
-        <div className="pt-2">{getIcon()}</div>
-
-        {/* Header & Badges */}
-        <div className="space-y-2">
-          {getBadge()}
-          <h3 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-white mt-2">
-            {data.title}
-          </h3>
-          <p className="text-xs sm:text-sm text-gray-300 font-medium leading-relaxed">
-            {data.message}
-          </p>
-        </div>
-
-        {/* Info card (if tournamentName or fee provided) */}
-        {(data.tournamentName || data.entryFee) && (
-          <div className="bg-black/40 border border-white/10 rounded-2xl p-4 text-left space-y-2 text-xs">
-            {data.tournamentName && (
-              <div className="flex justify-between items-center text-gray-400">
-                <span>Турнир:</span>
-                <span className="font-bold text-white truncate max-w-[200px]">
-                  {data.tournamentName}
-                </span>
-              </div>
+    <div className="fixed top-4 sm:top-6 inset-x-0 z-[200] flex justify-center px-4 pointer-events-none">
+      <AnimatePresence>
+        {data && (
+          <motion.div
+            initial={{ opacity: 0, y: -24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -16, scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 450, damping: 30 }}
+            className={cn(
+              "pointer-events-auto w-full max-w-lg bg-[#141416]/95 backdrop-blur-xl border rounded-2xl p-4 sm:p-4.5 shadow-2xl shadow-black/80 flex items-start gap-3.5 relative overflow-hidden",
+              accent.border
             )}
-            {data.entryFee !== undefined && Number(data.entryFee) > 0 && (
-              <div className="flex justify-between items-center text-gray-400 border-t border-white/5 pt-2">
-                <span>Взнос к оплате:</span>
-                <span className="font-black text-orange-400 flex items-center gap-1 font-mono text-sm">
-                  <Coins className="w-3.5 h-3.5" />
-                  {data.entryFee} ₽
-                </span>
-              </div>
-            )}
-            {isPending && (
-              <div className="pt-2 border-t border-white/5 text-[11px] text-amber-300/90 font-medium flex items-center gap-1.5">
-                <span>💡</span>
-                <span>
-                  Администратор подтвердит заявку сразу после оплаты на кассе.
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Action Button */}
-        <div className="pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full bg-orange-500 hover:bg-orange-600 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-orange-500/20 transition-all active:scale-[0.98] cursor-pointer"
           >
-            {data.actionText || "Понятно, спасибо"}
-          </button>
-        </div>
-      </div>
+            {/* Ambient subtle glow */}
+            <div
+              className={cn(
+                "absolute -top-12 -left-12 w-28 h-28 rounded-full blur-2xl pointer-events-none opacity-20",
+                accent.dot
+              )}
+            />
+
+            {/* Icon */}
+            <div
+              className={cn(
+                "w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5",
+                accent.bgIcon
+              )}
+            >
+              {accent.icon}
+            </div>
+
+            {/* Text content */}
+            <div className="flex-1 min-w-0 pr-1">
+              <div className="flex items-center gap-2">
+                <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", accent.dot)} />
+                <h4 className="text-xs sm:text-sm font-black uppercase italic tracking-tight text-white truncate">
+                  {data.title}
+                </h4>
+              </div>
+              <p className="text-[11px] sm:text-xs text-neutral-300 font-medium leading-relaxed mt-1">
+                {data.message}
+              </p>
+
+              {/* Optional inline meta */}
+              {(data.tournamentName || data.entryFee) && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-bold text-neutral-400 mt-2 pt-2 border-t border-white/5">
+                  {data.tournamentName && (
+                    <span className="truncate max-w-[220px]">
+                      Турнир: <strong className="text-white">{data.tournamentName}</strong>
+                    </span>
+                  )}
+                  {data.entryFee !== undefined && Number(data.entryFee) > 0 && (
+                    <span className="flex items-center gap-1 text-[#f5a623] font-mono">
+                      <Coins className="w-3 h-3" />
+                      {data.entryFee} ₽
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Close button */}
+            <button
+              onClick={onClose}
+              className="text-neutral-500 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors cursor-pointer shrink-0 -mr-1 -mt-1"
+              title="Закрыть"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

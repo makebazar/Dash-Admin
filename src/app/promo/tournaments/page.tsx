@@ -278,7 +278,7 @@ export default function TournamentsPortal() {
       <TournamentsHeader player={player} />
 
       {/* Main Container */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3.5 sm:py-6">
         {/* Navigation Tabs */}
         <TournamentsNavTabs
           activeTab={activeTab}

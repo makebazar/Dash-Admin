@@ -62,16 +62,14 @@ export default async function ClubLayout({
     const club = result.rows[0] || null
 
     return (
-        <div className="flex min-h-dvh bg-background flex-col md:h-screen md:flex-row md:overflow-hidden">
+        <div className="flex min-h-dvh bg-[#FAFAFA] flex-col md:h-dvh md:flex-row md:overflow-hidden">
             <ClubSidebar clubId={clubId} club={club} />
             
-            <div className="md:hidden">
-                <MobileNav>
-                    <ClubSidebarContent club={club} clubId={clubId} />
-                </MobileNav>
-            </div>
+            <MobileNav clubName={club?.name}>
+                <ClubSidebarContent club={club} clubId={clubId} />
+            </MobileNav>
 
-            <main className="flex-1 overflow-y-auto overflow-x-hidden w-full max-w-full">{children}</main>
+            <main className="flex-1 overflow-y-auto overflow-x-hidden w-full max-w-full bg-[#FAFAFA]">{children}</main>
         </div>
     )
 }

@@ -227,10 +227,166 @@ export async function getClubSettings(clubId: string) {
   };
 }
 
-export async function getAbcAnalysisData(clubId: string) {
+export interface AbcAnalysisPeriod {
+  month?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  days?: number;
+}
+
+export interface InventoryPeriodSummary {
+  start_stock_units: number;
+  end_stock_units: number;
+  end_stock_cost: number;
+  end_stock_value: number;
+  supplied_units: number;
+  supplied_cost: number;
+  loss_units: number;
+}
+
+function buildPeriodBoundsSql(
+  period: AbcAnalysisPeriod | undefined,
+  params: Array<string | number>,
+): { startExpr: string; endExpr: string; movementFilterSql: string } {
+  if (period?.month && /^\d{4}-\d{2}$/.test(period.month)) {
+    params.push(`${period.month}-01`);
+    const idx = params.length;
+    const startExpr = `$${idx}::date`;
+    const endExpr = `($${idx}::date + INTERVAL '1 month')`;
+    return {
+      startExpr,
+      endExpr,
+      movementFilterSql: `m.created_at >= ${startExpr} AND m.created_at < ${endExpr}`,
+    };
+  }
+
+  if (period?.dateFrom && period?.dateTo) {
+    params.push(period.dateFrom);
+    const fromIdx = params.length;
+    params.push(period.dateTo);
+    const toIdx = params.length;
+    const startExpr = `$${fromIdx}::date`;
+    const endExpr = `($${toIdx}::date + INTERVAL '1 day')`;
+    return {
+      startExpr,
+      endExpr,
+      movementFilterSql: `m.created_at >= ${startExpr} AND m.created_at < ${endExpr}`,
+    };
+  }
+
+  const days =
+    period?.days && Number.isFinite(period.days) && period.days > 0
+      ? Math.floor(period.days)
+      : 30;
+  params.push(days);
+  const idx = params.length;
+  const startExpr = `(NOW() - ($${idx}::text || ' days')::interval)`;
+  const endExpr = `NOW()`;
+  return {
+    startExpr,
+    endExpr,
+    movementFilterSql: `m.created_at >= ${startExpr} AND m.created_at <= ${endExpr}`,
+  };
+}
+
+export async function getInventoryPeriodSummary(
+  clubId: string,
+  period?: AbcAnalysisPeriod,
+): Promise<InventoryPeriodSummary> {
   await requireClubAccess(clubId);
   const client = await getClient();
   try {
+    const queryParams: Array<string | number> = [clubId];
+    const { startExpr, endExpr, movementFilterSql } = buildPeriodBoundsSql(
+      period,
+      queryParams,
+    );
+
+    const res = await client.query(
+      `
+      WITH ProductDeltaSinceStart AS (
+        SELECT
+          m.product_id,
+          COALESCE(SUM(CASE WHEN m.created_at >= ${startExpr} THEN m.change_amount ELSE 0 END), 0) as delta_since_start,
+          COALESCE(SUM(CASE WHEN m.created_at >= ${endExpr} THEN m.change_amount ELSE 0 END), 0) as delta_since_end
+        FROM warehouse_stock_movements m
+        JOIN warehouse_products p ON p.id = m.product_id
+        WHERE p.club_id = $1 AND p.is_active = true
+        GROUP BY m.product_id
+      ),
+      StockAtBoundaries AS (
+        SELECT
+          COALESCE(SUM(GREATEST(0, COALESCE(p.current_stock, 0) - COALESCE(d.delta_since_start, 0))), 0) as start_stock_units,
+          COALESCE(SUM(GREATEST(0, COALESCE(p.current_stock, 0) - COALESCE(d.delta_since_end, 0))), 0) as end_stock_units,
+          COALESCE(SUM(GREATEST(0, COALESCE(p.current_stock, 0) - COALESCE(d.delta_since_end, 0)) * COALESCE(p.cost_price, 0)), 0) as end_stock_cost,
+          COALESCE(SUM(GREATEST(0, COALESCE(p.current_stock, 0) - COALESCE(d.delta_since_end, 0)) * COALESCE(p.selling_price, 0)), 0) as end_stock_value
+        FROM warehouse_products p
+        LEFT JOIN ProductDeltaSinceStart d ON d.product_id = p.id
+        WHERE p.club_id = $1 AND p.is_active = true
+      ),
+      PeriodMovements AS (
+        SELECT
+          COALESCE(SUM(CASE WHEN m.type = 'SUPPLY' OR m.related_entity_type = 'SUPPLY' THEN ABS(m.change_amount) ELSE 0 END), 0) as supplied_units,
+          COALESCE(SUM(CASE WHEN m.type = 'SUPPLY' OR m.related_entity_type = 'SUPPLY' THEN ABS(m.change_amount) * COALESCE(p.cost_price, 0) ELSE 0 END), 0) as supplied_cost,
+          COALESCE(SUM(CASE WHEN m.type = 'INVENTORY_LOSS' THEN ABS(m.change_amount) ELSE 0 END), 0) as loss_units
+        FROM warehouse_stock_movements m
+        JOIN warehouse_products p ON p.id = m.product_id
+        WHERE p.club_id = $1 AND p.is_active = true
+          AND ${movementFilterSql}
+      )
+      SELECT
+        s.start_stock_units,
+        s.end_stock_units,
+        s.end_stock_cost,
+        s.end_stock_value,
+        pm.supplied_units,
+        pm.supplied_cost,
+        pm.loss_units
+      FROM StockAtBoundaries s
+      CROSS JOIN PeriodMovements pm
+      `,
+      queryParams,
+    );
+
+    const row = res.rows[0] || {};
+    return {
+      start_stock_units: Number(row.start_stock_units || 0),
+      end_stock_units: Number(row.end_stock_units || 0),
+      end_stock_cost: Number(row.end_stock_cost || 0),
+      end_stock_value: Number(row.end_stock_value || 0),
+      supplied_units: Number(row.supplied_units || 0),
+      supplied_cost: Number(row.supplied_cost || 0),
+      loss_units: Number(row.loss_units || 0),
+    };
+  } catch (err) {
+    console.error("getInventoryPeriodSummary error:", err);
+    return {
+      start_stock_units: 0,
+      end_stock_units: 0,
+      end_stock_cost: 0,
+      end_stock_value: 0,
+      supplied_units: 0,
+      supplied_cost: 0,
+      loss_units: 0,
+    };
+  } finally {
+    client.release();
+  }
+}
+
+export async function getAbcAnalysisData(
+  clubId: string,
+  period?: AbcAnalysisPeriod,
+) {
+  await requireClubAccess(clubId);
+  const client = await getClient();
+  try {
+    const queryParams: Array<string | number> = [clubId];
+    const { movementFilterSql: dateFilterSql } = buildPeriodBoundsSql(
+      period,
+      queryParams,
+    );
+
     const res = await client.query(
       `
             WITH ReceiptCosts AS (
@@ -278,7 +434,7 @@ export async function getAbcAnalysisData(clubId: string) {
                 FROM warehouse_products p
                 LEFT JOIN warehouse_stock_movements m ON p.id = m.product_id
                     AND m.type IN ('SALE', 'RETURN')
-                    AND m.created_at > NOW() - INTERVAL '30 days'
+                    AND ${dateFilterSql}
                 LEFT JOIN shift_receipts sr ON m.related_entity_type = 'SHIFT_RECEIPT' AND m.related_entity_id = sr.id
                 LEFT JOIN ReceiptCosts rc ON rc.receipt_id = m.related_entity_id AND rc.product_id = p.id
                 WHERE p.club_id = $1 AND p.is_active = true
@@ -331,7 +487,7 @@ export async function getAbcAnalysisData(clubId: string) {
             WHERE total_revenue > 0
             ORDER BY total_revenue DESC
         `,
-      [clubId],
+      queryParams,
     );
 
     return res.rows as {

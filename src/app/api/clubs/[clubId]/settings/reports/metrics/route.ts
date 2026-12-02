@@ -3,14 +3,28 @@ import { cookies } from 'next/headers'
 import { query } from '@/db'
 import { ensureOwnerSubscriptionActive } from '@/lib/club-subscription-guard'
 
+import { NON_METRIC_REPORT_KEYS } from '@/lib/shift-metrics'
+
 const ALLOWED_TYPES = new Set(['MONEY', 'NUMBER', 'TEXT', 'BOOLEAN'])
 const ALLOWED_CATEGORIES = new Set(['FINANCE', 'OPERATIONS', 'MARKETING'])
 
+const CYRILLIC_TO_LATIN: Record<string, string> = {
+    а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh',
+    з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o',
+    п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts',
+    ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+}
+
 function slugifyMetricKey(value: string) {
-    return value
+    const transliterated = value
         .toLowerCase()
         .trim()
-        .replace(/[^a-z0-9а-яё]+/gi, '_')
+        .split('')
+        .map((ch) => CYRILLIC_TO_LATIN[ch] ?? ch)
+        .join('')
+
+    return transliterated
+        .replace(/[^a-z0-9]+/g, '_')
         .replace(/^_+|_+$/g, '')
         .replace(/_+/g, '_')
 }
@@ -49,11 +63,12 @@ export async function POST(
             return NextResponse.json({ error: 'Некорректная категория метрики' }, { status: 400 })
         }
 
-        const baseKey = slugifyMetricKey(safeLabel)
-        if (!baseKey) {
+        const rawKey = slugifyMetricKey(safeLabel)
+        if (!rawKey) {
             return NextResponse.json({ error: 'Не удалось сгенерировать ключ метрики' }, { status: 400 })
         }
 
+        const baseKey = NON_METRIC_REPORT_KEYS.has(rawKey) ? `custom_${rawKey}` : rawKey
         let metricKey = baseKey
         let suffix = 2
 
@@ -70,7 +85,7 @@ export async function POST(
                 [metricKey, clubId]
             )
 
-            if ((existing.rowCount || 0) === 0) break
+            if ((existing.rowCount || 0) === 0 && !NON_METRIC_REPORT_KEYS.has(metricKey)) break
             metricKey = `${baseKey}_${suffix}`
             suffix += 1
         }

@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { EmptyState, PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +14,6 @@ import {
 } from "@/lib/signage-layout";
 import { cn } from "@/lib/utils";
 import {
-  ArrowLeft,
   ArrowUp,
   ArrowDown,
   ImagePlus,
@@ -24,7 +23,6 @@ import {
   Save,
   Trash2,
   Globe,
-  Zap as ZapIcon,
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 
@@ -609,15 +607,15 @@ export default function ClubSignageDeviceEditorPage({
   }
 
   return (
-    <div className="flex h-dvh w-full flex-col bg-white overflow-hidden text-slate-900 font-sans">
+    <PageShell maxWidth="6xl">
       {notice && (
         <div className="fixed left-1/2 top-4 z-50 w-[90vw] max-w-sm -translate-x-1/2">
           <div
             className={cn(
-              "rounded-lg border px-3 py-2 text-xs font-medium shadow-md backdrop-blur bg-white/90 text-center",
+              "rounded-xl border px-3.5 py-2 text-xs font-medium bg-white text-center",
               notice.type === "success"
-                ? "border-emerald-200 text-emerald-900"
-                : "border-rose-200 text-rose-900",
+                ? "border-emerald-200 text-emerald-800"
+                : "border-rose-200 text-rose-800",
             )}
           >
             {notice.message}
@@ -625,118 +623,100 @@ export default function ClubSignageDeviceEditorPage({
         </div>
       )}
 
-      {/* Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 px-4">
-        <div className="flex items-center gap-3">
-          <Button
-            asChild
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-slate-500 hover:text-slate-900"
-          >
-            <Link href={`/clubs/${clubId}/signage`}>
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <div className="h-4 w-px bg-slate-200" />
-          <div>
-            <h1 className="text-sm font-semibold leading-none text-slate-900">
-              {device?.name || device?.screen_label || "Настройка экрана"}
-            </h1>
-            <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-500">
-              {device && (
-                <>
-                  <span className="flex items-center gap-1">
-                    <span
-                      className={cn(
-                        "h-1.5 w-1.5 rounded-full",
-                        device.is_online ? "bg-emerald-500" : "bg-slate-300",
-                      )}
-                    />
-                    {device.is_online ? "Online" : "Offline"}
-                  </span>
-                  <span>•</span>
-                  <span>
-                    {device.screen_label ||
-                      device.selected_display_id ||
-                      "Монитор не выбран"}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            className="h-8 bg-slate-900 px-4 text-xs font-medium text-white hover:bg-slate-800"
-            onClick={handleSaveLayout}
-            disabled={isSaving || !layoutDraft}
-          >
-            {isSaving ? (
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Save className="mr-1.5 h-3.5 w-3.5" />
-            )}
-            Сохранить
-          </Button>
-        </div>
-      </header>
-
-      {/* Main Workspace */}
-      <main className="flex flex-1 overflow-hidden">
-        <section className="mx-auto flex h-full w-full max-w-245 flex-col border-x border-slate-200 bg-slate-50/50">
-          {isLoading || !layoutDraft || !device ? (
-            <div className="flex flex-1 items-center justify-center">
-              <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-            </div>
+      <PageHeader
+        title={device?.name || device?.screen_label || "Настройка экрана"}
+        description={
+          device ? (
+            <span className="inline-flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    device.is_online ? "bg-emerald-500" : "bg-slate-300",
+                  )}
+                />
+                {device.is_online ? "Online" : "Offline"}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span>
+                {device.screen_label ||
+                  device.selected_display_id ||
+                  "Монитор не выбран"}
+              </span>
+            </span>
           ) : (
-            <>
-              {/* Settings Group */}
-              <div className="grid grid-cols-1 gap-4 border-b border-slate-200 p-4">
-                {/* Orientation */}
-                <div className="space-y-1.5">
-                  <Label className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-                    Ориентация
-                  </Label>
-                  <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm">
-                    <button
-                      type="button"
-                      onClick={() => void handleOrientationChange("landscape")}
-                      disabled={isUpdatingOrientation}
-                      className={cn(
-                        "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
-                        device.orientation === "landscape"
-                          ? "bg-slate-100 text-slate-900"
-                          : "text-slate-500 hover:text-slate-900",
-                      )}
-                    >
-                      <RectangleHorizontal className="h-3.5 w-3.5" />
-                      Гор.
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleOrientationChange("portrait")}
-                      disabled={isUpdatingOrientation}
-                      className={cn(
-                        "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
-                        device.orientation === "portrait"
-                          ? "bg-slate-100 text-slate-900"
-                          : "text-slate-500 hover:text-slate-900",
-                      )}
-                    >
-                      <RectangleVertical className="h-3.5 w-3.5" />
-                      Верт.
-                    </button>
-                  </div>
-                </div>
+            "Загрузка параметров экрана"
+          )
+        }
+        backHref={clubId ? `/clubs/${clubId}/signage` : undefined}
+        backLabel="К экранам"
+      >
+        <Button
+          size="sm"
+          className="h-10 rounded-xl bg-slate-900 px-5 text-sm font-medium text-white hover:bg-slate-800"
+          onClick={handleSaveLayout}
+          disabled={isSaving || !layoutDraft}
+        >
+          {isSaving ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : (
+            <Save className="mr-2 h-4 w-4" />
+          )}
+          Сохранить
+        </Button>
+      </PageHeader>
 
-                {/* Background Color */}
-                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-2 shadow-sm">
-                  <Label className="text-[11px] font-medium uppercase tracking-wider text-slate-500 pl-1">
-                    Фон экрана
-                  </Label>
+      {isLoading || !layoutDraft || !device ? (
+        <PageSkeleton />
+      ) : (
+        <div className="space-y-6">
+          {/* Settings & Media Actions */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Orientation */}
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Ориентация
+                </Label>
+                <div className="flex rounded-xl border border-slate-200 bg-slate-50/60 p-1">
+                  <button
+                    type="button"
+                    onClick={() => void handleOrientationChange("landscape")}
+                    disabled={isUpdatingOrientation}
+                    className={cn(
+                      "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors",
+                      device.orientation === "landscape"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    <RectangleHorizontal className="h-3.5 w-3.5" />
+                    Горизонтальная
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleOrientationChange("portrait")}
+                    disabled={isUpdatingOrientation}
+                    className={cn(
+                      "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors",
+                      device.orientation === "portrait"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    <RectangleVertical className="h-3.5 w-3.5" />
+                    Вертикальная
+                  </button>
+                </div>
+              </div>
+
+              {/* Background Color */}
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Фон экрана
+                </Label>
+                <div className="flex h-10.5 items-center justify-between rounded-xl border border-slate-200 bg-slate-50/60 px-3">
+                  <span className="text-xs font-medium text-slate-500">Цвет заливки</span>
                   <div className="flex items-center gap-2">
                     <div className="relative h-6 w-10 overflow-hidden rounded border border-slate-200">
                       <input
@@ -764,354 +744,310 @@ export default function ClubSignageDeviceEditorPage({
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Upload & Playlist Header */}
-              <div className="flex flex-col gap-3 border-b border-slate-200 p-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-400 hover:bg-slate-50">
-                    {isUploading ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <ImagePlus className="h-4 w-4" />
-                    )}
-                    Загрузить медиа
-                    <input
-                      type="file"
-                      accept="image/*,video/*,.mp4,.webm,.mov,.m4v,.ogv,.ogg"
-                      multiple
-                      className="hidden"
-                      onChange={handleMediaUpload}
-                      disabled={isUploading}
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={handleAddPromoBoard}
-                    className="flex items-center justify-center gap-2 rounded-lg border border-orange-200 bg-orange-50/50 px-4 py-2.5 text-xs font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-100/50"
-                  >
-                    <ZapIcon className="h-4 w-4 fill-orange-500" />
-                    Promo Board
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleAddCustomUrl}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-slate-600 transition hover:bg-slate-50"
-                >
-                  <Globe className="h-3.5 w-3.5" />
-                  Добавить сайт по ссылке
-                </button>
-
-                {deviceContentSize ? (
-                  <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 shadow-sm">
-                    Рекомендуемый размер контента:{" "}
-                    <span className="font-semibold text-slate-900">
-                      {deviceContentSize.width} x {deviceContentSize.height} px
-                    </span>
-                  </div>
-                ) : null}
-
-                <div className="flex items-center justify-between pt-1">
-                  <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-                    Плейлист
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <span>{layoutDraft.slides.length} файлов</span>
-                    <span>•</span>
-                    <span>Видео до конца, фото по таймеру</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Playlist Items */}
-              <div className="flex-1 overflow-y-auto p-2">
-                {layoutDraft.slides.length === 0 ? (
-                  <div className="flex h-32 items-center justify-center text-xs text-slate-400">
-                    Нет добавленных медиафайлов
-                  </div>
+            <div className="pt-2 border-t border-slate-100">
+              <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-2.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100">
+                {isUploading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <div className="space-y-2">
-                    {layoutDraft.slides
-                      .slice()
-                      .sort((a, b) => a.order - b.order)
-                      .map((slide, index) => (
-                        <div
-                          key={slide.id}
-                          className={cn(
-                            "group rounded-2xl border px-3 py-3 shadow-[0_10px_24px_-20px_rgba(15,23,42,0.28)] transition-all",
-                            slide.enabled
-                              ? "border-slate-200 bg-white hover:border-slate-300"
-                              : "border-slate-200/70 bg-slate-50/90 opacity-75",
-                          )}
-                        >
-                          <div className="flex gap-3">
-                            <div className="flex w-28 shrink-0 flex-col gap-2">
-                              <div className="relative flex min-h-33 flex-1 items-center justify-center overflow-hidden rounded-xl bg-slate-950 ring-1 ring-black/5">
-                                {slide.mediaType === "video" ? (
-                                  <video
-                                    src={slide.imageUrl}
-                                    className="h-full w-full object-contain"
-                                    autoPlay
-                                    loop
-                                    muted
-                                    playsInline
-                                    preload="metadata"
-                                    disablePictureInPicture
-                                  />
-                                ) : slide.mediaType === "website" ? (
-                                  <div className="flex flex-col items-center gap-2 text-white/20">
-                                    <Globe className="h-10 w-10" />
-                                    <span className="text-[8px] font-black uppercase tracking-widest text-center px-2 line-clamp-2">
-                                      {slide.imageUrl.replace(
-                                        /^https?:\/\//,
-                                        "",
-                                      )}
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <img
-                                    src={slide.imageUrl}
-                                    alt={slide.title || ""}
-                                    className="h-full w-full object-contain"
-                                  />
-                                )}
-                                <div className="absolute inset-x-0 top-0 h-10 bg-linear-to-b from-black/45 via-black/15 to-transparent" />
-                                <div className="absolute left-1.5 top-1.5 rounded-full bg-white/90 px-1.5 py-0.5 text-[9px] font-semibold text-slate-700 shadow-sm">
-                                  #{index + 1}
-                                </div>
+                  <ImagePlus className="h-4 w-4 text-slate-500" />
+                )}
+                Загрузить медиа
+                <input
+                  type="file"
+                  accept="image/*,video/*,.mp4,.webm,.mov,.m4v,.ogv,.ogg"
+                  multiple
+                  className="hidden"
+                  onChange={handleMediaUpload}
+                  disabled={isUploading}
+                />
+              </label>
+            </div>
+
+            {deviceContentSize ? (
+              <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2 text-xs text-slate-500">
+                <span>Рекомендуемое разрешение контента</span>
+                <span className="font-semibold text-slate-900 tabular-nums">
+                  {deviceContentSize.width} × {deviceContentSize.height} px
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Playlist Header */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                Плейлист
+              </h2>
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                <span className="font-medium text-slate-700">
+                  {layoutDraft.slides.length} файлов
+                </span>
+                <span className="text-slate-300">•</span>
+                <span>Видео до конца, фото по таймеру</span>
+              </div>
+            </div>
+
+            {layoutDraft.slides.length === 0 ? (
+              <EmptyState
+                title="Нет добавленных медиафайлов"
+                description="Загрузите фото или видео, либо добавьте Promo Board или сайт по ссылке"
+              />
+            ) : (
+              <div className="space-y-3">
+                {layoutDraft.slides
+                  .slice()
+                  .sort((a, b) => a.order - b.order)
+                  .map((slide, index) => (
+                    <div
+                      key={slide.id}
+                      className={cn(
+                        "rounded-2xl border p-4 transition-colors",
+                        slide.enabled
+                          ? "border-slate-200 bg-white hover:border-slate-300"
+                          : "border-slate-200/70 bg-slate-50/80 opacity-75",
+                      )}
+                    >
+                      <div className="flex flex-col sm:flex-row gap-4">
+                        {/* Preview + Order controls */}
+                        <div className="flex sm:flex-col items-center sm:items-stretch gap-2 sm:w-32 shrink-0">
+                          <div className="relative flex h-24 w-32 sm:h-32 sm:w-full items-center justify-center overflow-hidden rounded-xl bg-slate-950 border border-slate-200">
+                            {slide.mediaType === "video" ? (
+                              <video
+                                src={slide.imageUrl}
+                                className="h-full w-full object-contain"
+                                autoPlay
+                                loop
+                                muted
+                                playsInline
+                                preload="metadata"
+                                disablePictureInPicture
+                              />
+                            ) : slide.mediaType === "website" ? (
+                              <div className="flex flex-col items-center gap-1.5 text-white/30 px-2">
+                                <Globe className="h-8 w-8" />
+                                <span className="text-[9px] font-semibold uppercase tracking-wider text-center line-clamp-2">
+                                  {slide.imageUrl.replace(/^https?:\/\//, "")}
+                                </span>
                               </div>
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => moveSlide(slide.id, -1)}
-                                  disabled={index === 0}
-                                  className="flex h-8 flex-1 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-slate-300 hover:text-slate-700 disabled:opacity-30"
-                                >
-                                  <ArrowUp className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => moveSlide(slide.id, 1)}
-                                  disabled={
-                                    index === layoutDraft.slides.length - 1
+                            ) : (
+                              <img
+                                src={slide.imageUrl}
+                                alt={slide.title || ""}
+                                className="h-full w-full object-contain"
+                              />
+                            )}
+                            <div className="absolute left-1.5 top-1.5 rounded-md bg-white/95 px-1.5 py-0.5 text-[10px] font-semibold text-slate-800">
+                              #{index + 1}
+                            </div>
+                          </div>
+                          <div className="flex flex-col sm:flex-row items-center gap-1 flex-1 sm:flex-none">
+                            <button
+                              type="button"
+                              onClick={() => moveSlide(slide.id, -1)}
+                              disabled={index === 0}
+                              aria-label="Переместить выше"
+                              className="flex h-8 w-8 sm:flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-900 disabled:opacity-30"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveSlide(slide.id, 1)}
+                              disabled={index === layoutDraft.slides.length - 1}
+                              aria-label="Переместить ниже"
+                              className="flex h-8 w-8 sm:flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-900 disabled:opacity-30"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Slide Fields */}
+                        <div className="min-w-0 flex-1 space-y-3">
+                          <div className="flex items-center gap-2">
+                            <Input
+                              value={slide.title || ""}
+                              onChange={(e) =>
+                                updateSlide(slide.id, {
+                                  title: e.target.value,
+                                })
+                              }
+                              placeholder="Название слайда"
+                              className="h-10 rounded-xl border-slate-200 bg-slate-50/60 px-3 text-sm font-semibold text-slate-900 shadow-none focus-visible:bg-white focus-visible:ring-0"
+                            />
+                            <Switch
+                              checked={slide.enabled}
+                              onCheckedChange={(checked) =>
+                                updateSlide(slide.id, {
+                                  enabled: checked,
+                                })
+                              }
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeSlide(slide.id)}
+                              aria-label="Удалить слайд"
+                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={1.6} />
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700">
+                              {slide.mediaType === "video"
+                                ? "Видео"
+                                : slide.mediaType === "website"
+                                  ? "Сайт"
+                                  : "Изображение"}
+                            </span>
+                            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5">
+                              {slide.mediaType === "video"
+                                ? "До конца файла"
+                                : `${slide.durationSec} сек`}
+                            </span>
+                            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5">
+                              {getTimeRangeSummary(slide)}
+                            </span>
+                            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5">
+                              {getWeekdaysSummary(slide.weekdays)}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 pt-1">
+                            {/* Duration & Time */}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-1.5 min-h-10">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  Показ
+                                </span>
+                                {slide.mediaType === "video" ? (
+                                  <span className="rounded-md bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200">
+                                    Авто
+                                  </span>
+                                ) : (
+                                  <>
+                                    <Input
+                                      type="number"
+                                      min={3}
+                                      value={slide.durationSec || ""}
+                                      onChange={(e) =>
+                                        updateSlide(slide.id, {
+                                          durationSec: e.target.value
+                                            ? Number(e.target.value)
+                                            : 0,
+                                        })
+                                      }
+                                      className="h-7 w-14 rounded-lg border-slate-200 bg-white px-2 text-center text-xs font-semibold text-slate-900 focus-visible:ring-0"
+                                    />
+                                    <span className="text-xs font-medium text-slate-500">
+                                      сек
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-1.5 min-h-10">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
+                                  Время
+                                </span>
+                                <TimeTextInput
+                                  value={formatTimeValue(
+                                    slide.startHour,
+                                    slide.startMinute,
+                                  )}
+                                  onCommit={(value) =>
+                                    updateSlideTime(slide.id, "start", value)
                                   }
-                                  className="flex h-8 flex-1 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-slate-300 hover:text-slate-700 disabled:opacity-30"
-                                >
-                                  <ArrowDown className="h-3.5 w-3.5" />
-                                </button>
+                                  className="h-7 w-16 rounded-lg border-slate-200 bg-white px-1.5 text-center font-mono text-xs font-semibold text-slate-900 focus-visible:ring-0"
+                                />
+                                <span className="text-xs text-slate-400">–</span>
+                                <TimeTextInput
+                                  value={formatTimeValue(
+                                    slide.endHour,
+                                    slide.endMinute,
+                                  )}
+                                  onCommit={(value) =>
+                                    updateSlideTime(slide.id, "end", value)
+                                  }
+                                  className="h-7 w-16 rounded-lg border-slate-200 bg-white px-1.5 text-center font-mono text-xs font-semibold text-slate-900 focus-visible:ring-0"
+                                />
                               </div>
                             </div>
 
-                            <div className="min-w-0 flex-1 space-y-3">
-                              <div className="flex items-start gap-3">
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-2">
-                                    <Input
-                                      value={slide.title || ""}
-                                      onChange={(e) =>
-                                        updateSlide(slide.id, {
-                                          title: e.target.value,
-                                        })
-                                      }
-                                      placeholder="Название слайда"
-                                      className="h-10 rounded-xl border-slate-200 bg-slate-50/80 px-3 text-sm font-semibold text-slate-900 shadow-none focus-visible:bg-white focus-visible:ring-0"
-                                    />
-                                    <Switch
-                                      checked={slide.enabled}
-                                      onCheckedChange={(checked) =>
-                                        updateSlide(slide.id, {
-                                          enabled: checked,
-                                        })
-                                      }
-                                    />
+                            {/* Transition & Weekdays */}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-1.5 min-h-10">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
+                                  Переход
+                                </span>
+                                <div className="flex flex-wrap gap-1">
+                                  {SLIDE_TRANSITION_OPTIONS.map((transition) => (
                                     <button
+                                      key={transition}
                                       type="button"
-                                      onClick={() => removeSlide(slide.id)}
-                                      className="rounded-xl border border-rose-200 p-2 text-rose-500 transition hover:bg-rose-50"
+                                      onClick={() =>
+                                        updateSlide(slide.id, { transition })
+                                      }
+                                      className={cn(
+                                        "rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                                        slide.transition === transition
+                                          ? "bg-slate-900 text-white"
+                                          : "bg-white border border-slate-200 text-slate-500 hover:text-slate-900",
+                                      )}
                                     >
-                                      <Trash2
-                                        className="h-4 w-4"
-                                        strokeWidth={1.6}
-                                      />
+                                      {getSlideTransitionLabel(transition)}
                                     </button>
-                                  </div>
-                                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-medium text-slate-500">
-                                    <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1 uppercase tracking-wide">
-                                      {slide.mediaType === "video"
-                                        ? "Видео"
-                                        : slide.mediaType === "website"
-                                          ? "Сайт"
-                                          : "Изображение"}
-                                    </span>
-                                    <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1">
-                                      {slide.mediaType === "video"
-                                        ? "Видео до конца файла"
-                                        : `Показ ${slide.durationSec} сек`}
-                                    </span>
-                                    <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1">
-                                      {getTimeRangeSummary(slide)}
-                                    </span>
-                                    <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1">
-                                      {getWeekdaysSummary(slide.weekdays)}
-                                    </span>
-                                  </div>
+                                  ))}
                                 </div>
                               </div>
 
-                              <div className="flex flex-wrap items-start gap-2">
-                                <div
-                                  className={cn(
-                                    "flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 py-2",
-                                    index === 1 && slide.mediaType === "video"
-                                      ? "h-13.5"
-                                      : "",
-                                  )}
-                                >
-                                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                                    Показ
-                                  </span>
-                                  {slide.mediaType === "video" ? (
-                                    <span
-                                      className={cn(
-                                        "rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200",
-                                        index === 1
-                                          ? "block text-center leading-6.25"
-                                          : "",
-                                      )}
-                                    >
-                                      Авто
-                                    </span>
-                                  ) : (
-                                    <>
-                                      <Input
-                                        type="number"
-                                        min={3}
-                                        value={slide.durationSec || ""}
-                                        onChange={(e) =>
-                                          updateSlide(slide.id, {
-                                            durationSec: e.target.value
-                                              ? Number(e.target.value)
-                                              : 0,
-                                          })
+                              <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-1.5 min-h-10">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
+                                  Дни
+                                </span>
+                                <div className="flex flex-wrap gap-1">
+                                  {WEEKDAY_OPTIONS.map((weekday) => {
+                                    const isActive = slide.weekdays.includes(
+                                      weekday.value,
+                                    );
+                                    return (
+                                      <button
+                                        key={weekday.value}
+                                        type="button"
+                                        onClick={() =>
+                                          toggleSlideWeekday(
+                                            slide.id,
+                                            weekday.value,
+                                          )
                                         }
-                                        className="h-8 w-12.5 rounded-lg border-slate-200 bg-white px-2 text-center text-xs font-semibold text-slate-900 focus-visible:ring-0"
-                                      />
-                                      <span className="text-[11px] font-medium text-slate-500">
-                                        сек
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 py-2">
-                                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                                    Время
-                                  </span>
-                                  <TimeTextInput
-                                    value={formatTimeValue(
-                                      slide.startHour,
-                                      slide.startMinute,
-                                    )}
-                                    onCommit={(value) =>
-                                      updateSlideTime(slide.id, "start", value)
-                                    }
-                                    className="h-8 w-17.5 rounded-lg border-slate-200 bg-white px-2 text-center font-mono text-xs font-semibold text-slate-900 focus-visible:ring-0"
-                                  />
-                                  <span className="text-xs font-medium text-slate-400">
-                                    -
-                                  </span>
-                                  <TimeTextInput
-                                    value={formatTimeValue(
-                                      slide.endHour,
-                                      slide.endMinute,
-                                    )}
-                                    onCommit={(value) =>
-                                      updateSlideTime(slide.id, "end", value)
-                                    }
-                                    className="h-8 w-19.75 rounded-lg border-slate-200 bg-white px-2 text-center font-mono text-xs font-semibold text-slate-900 focus-visible:ring-0"
-                                  />
-                                </div>
-
-                                <div className="flex h-11.25 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-2 py-2">
-                                  <span className="px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                                    Переход
-                                  </span>
-                                  <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1">
-                                    {SLIDE_TRANSITION_OPTIONS.map(
-                                      (transition) => (
-                                        <button
-                                          key={transition}
-                                          type="button"
-                                          onClick={() =>
-                                            updateSlide(slide.id, {
-                                              transition,
-                                            })
-                                          }
-                                          className={cn(
-                                            "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
-                                            slide.transition === transition
-                                              ? "bg-slate-900 text-white shadow-sm"
-                                              : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
-                                          )}
-                                        >
-                                          {getSlideTransitionLabel(transition)}
-                                        </button>
-                                      ),
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div
-                                  className={cn(
-                                    "flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-2 py-2",
-                                    index === 1 ? "h-13.5" : "h-13.25",
-                                  )}
-                                >
-                                  <span className="px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-                                    Дни
-                                  </span>
-                                  <div className="flex flex-wrap gap-1">
-                                    {WEEKDAY_OPTIONS.map((weekday) => {
-                                      const isActive = slide.weekdays.includes(
-                                        weekday.value,
-                                      );
-                                      return (
-                                        <button
-                                          key={weekday.value}
-                                          type="button"
-                                          onClick={() =>
-                                            toggleSlideWeekday(
-                                              slide.id,
-                                              weekday.value,
-                                            )
-                                          }
-                                          className={cn(
-                                            "min-w-8 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors",
-                                            isActive
-                                              ? "border-slate-900 bg-slate-900 text-white"
-                                              : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-900",
-                                          )}
-                                        >
-                                          {weekday.label}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
+                                        className={cn(
+                                          "min-w-7 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold transition-colors",
+                                          isActive
+                                            ? "border-slate-900 bg-slate-900 text-white"
+                                            : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-900",
+                                        )}
+                                      >
+                                        {weekday.label}
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               </div>
                             </div>
                           </div>
                         </div>
-                      ))}
-                  </div>
-                )}
+                      </div>
+                    </div>
+                  ))}
               </div>
-            </>
-          )}
-        </section>
-      </main>
-    </div>
+            )}
+          </div>
+        </div>
+      )}
+    </PageShell>
   );
 }

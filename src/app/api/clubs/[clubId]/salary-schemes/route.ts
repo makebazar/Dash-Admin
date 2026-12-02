@@ -28,7 +28,7 @@ export async function GET(
     );
     if (!guard.ok) return guard.response;
 
-    // Get schemes with latest version formula and employee count
+    // Get schemes with latest version formula
     const result = await query(
       `SELECT
                 s.id,
@@ -40,8 +40,7 @@ export async function GET(
                 s.created_at,
                 v.version,
                 v.formula,
-                v.id as version_id,
-                (SELECT COUNT(*) FROM employee_salary_assignments WHERE scheme_id = s.id) as employee_count
+                v.id as version_id
              FROM salary_schemes s
              LEFT JOIN LATERAL (
                  SELECT * FROM salary_scheme_versions
@@ -55,7 +54,56 @@ export async function GET(
       [clubId, desiredActive],
     );
 
-    return NextResponse.json({ schemes: result.rows });
+    const schemeEmployeesMap = new Map<number, Set<string>>();
+    const addAssignee = (schemeId: unknown, userIdValue: unknown) => {
+      const sid = Number(schemeId);
+      if (!Number.isFinite(sid) || !userIdValue) return;
+      let set = schemeEmployeesMap.get(sid);
+      if (!set) {
+        set = new Set<string>();
+        schemeEmployeesMap.set(sid, set);
+      }
+      set.add(String(userIdValue));
+    };
+
+    const directRes = await query(
+      `SELECT esa.scheme_id, esa.user_id
+       FROM employee_salary_assignments esa
+       JOIN club_employees ce ON ce.club_id = esa.club_id AND ce.user_id = esa.user_id
+       WHERE esa.club_id = $1
+         AND ce.is_active = true
+         AND ce.dismissed_at IS NULL
+         AND esa.scheme_id IS NOT NULL`,
+      [clubId],
+    );
+    for (const row of directRes.rows) {
+      addAssignee(row.scheme_id, row.user_id);
+    }
+
+    try {
+      const roleRes = await query(
+        `SELECT ersa.scheme_id, ersa.user_id
+         FROM employee_role_salary_assignments ersa
+         JOIN club_employees ce ON ce.club_id = ersa.club_id AND ce.user_id = ersa.user_id
+         WHERE ersa.club_id = $1
+           AND ce.is_active = true
+           AND ce.dismissed_at IS NULL
+           AND ersa.scheme_id IS NOT NULL`,
+        [clubId],
+      );
+      for (const row of roleRes.rows) {
+        addAssignee(row.scheme_id, row.user_id);
+      }
+    } catch {
+      // employee_role_salary_assignments table may not exist in older schemas
+    }
+
+    const schemes = result.rows.map((row) => ({
+      ...row,
+      employee_count: schemeEmployeesMap.get(Number(row.id))?.size ?? 0,
+    }));
+
+    return NextResponse.json({ schemes });
   } catch (error: any) {
     console.error("Get Salary Schemes Error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

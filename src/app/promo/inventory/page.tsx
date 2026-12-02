@@ -447,7 +447,7 @@ export default function PromoInventoryPage() {
                           ? "Активирует буст для следующего пополнения"
                           : item.reward_type === "bonus_limitless" || item.reward_type === "bonus_standard"
                           ? "Моментальное зачисление на баланс"
-                          : "Покажите код администратору на кассе"}
+                          : "Обратитесь к администратору на кассе"}
                       </div>
 
                       <button
@@ -477,12 +477,9 @@ export default function PromoInventoryPage() {
                   )}
 
                   {isActivated && (
-                    <div className="mt-3 pt-2.5 border-t border-white/5 bg-amber-500/5 -mx-1 px-3 py-2 rounded-xl text-center space-y-1">
-                      <p className="text-[10px] text-amber-300 font-medium">
-                        Покажите этот экран администратору на кассе
-                      </p>
-                      <p className="text-[11px] text-gray-300 font-mono tracking-wider">
-                        Код приза: <span className="text-white font-bold">{item.id.slice(0, 8).toUpperCase()}</span>
+                    <div className="mt-3 pt-2.5 border-t border-white/5 bg-amber-500/5 -mx-1 px-3 py-2 rounded-xl text-center">
+                      <p className="text-[11px] text-amber-300 font-medium">
+                        Ожидает выдачи администратором на кассе
                       </p>
                     </div>
                   )}

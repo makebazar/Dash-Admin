@@ -226,14 +226,14 @@ function BracketGrid({
 
       <div ref={gridCanvasRef} className="relative min-w-max pb-6 pt-2">
         {/* Columns Grid */}
-        <div className="flex items-stretch gap-14 min-w-max px-2 relative z-10">
+        <div className="flex items-stretch gap-8 sm:gap-14 min-w-max px-2 relative z-10">
           {roundNumbers.map((roundNum, rIdx) => {
             const rMatches = roundsMap[roundNum] || [];
             const title = getLabel(roundNum);
             const isLastCol = rIdx === roundNumbers.length - 1;
 
             return (
-              <div key={roundNum} className="flex flex-col w-[285px] shrink-0">
+              <div key={roundNum} className="flex flex-col w-[250px] sm:w-[285px] shrink-0">
                 {/* Round Header - Clean typography without container */}
                 <div className="text-center mb-5 shrink-0">
                   <div className="flex items-center justify-center gap-2">
@@ -515,182 +515,154 @@ export function TournamentBracket({
         key={match.id}
         data-my-match={isMyMatch ? "true" : "false"}
         className={cn(
-          "relative group transition-all duration-300 w-full select-none",
+          "relative group transition-all duration-200 w-full select-none",
           isFaded && "opacity-25 hover:opacity-100"
         )}
       >
         <div
           className={cn(
-            "relative rounded-2xl border transition-all duration-300 overflow-hidden bg-[#111114] shadow-xl",
+            "relative rounded-xl border transition-all duration-200 overflow-hidden bg-[#121214]",
             isMyMatch
-              ? "border-orange-500 shadow-[0_0_25px_rgba(249,115,22,0.25)] ring-1 ring-orange-500/50"
+              ? "border-[#f5a623]/70 shadow-[0_0_18px_rgba(245,166,35,0.15)] ring-1 ring-[#f5a623]/30"
               : isLive
-              ? "border-red-500/80 shadow-[0_0_20px_rgba(239,68,68,0.2)] ring-1 ring-red-500/40"
-              : "border-white/10 hover:border-white/25 hover:bg-[#141418]"
+              ? "border-rose-500/60 shadow-[0_0_15px_rgba(244,63,94,0.15)]"
+              : "border-white/[0.08] hover:border-white/20"
           )}
         >
-          {/* Match Card Top Header - Pure Typography */}
-          <div className="flex items-center justify-between px-4 pt-3.5 pb-2 text-[11px] font-black uppercase tracking-wider">
+          {/* Match Card Top Header - Clean, minimal typography */}
+          <div className="flex items-center justify-between px-3 py-2 text-[10px] font-black uppercase tracking-wider text-neutral-400 bg-white/[0.01]">
             <div className="flex items-center gap-1.5 truncate pr-1">
-              <span className="text-gray-400 font-black">
-                Матч {matchNumber}
-              </span>
+              <span>Матч {matchNumber}</span>
               {matchFormat !== "bo1" && (
-                <span className="bg-orange-500/15 text-orange-400 border border-orange-500/30 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider">
-                  {matchFormat.toUpperCase()}
-                </span>
+                <span className="text-neutral-500 font-bold">· {matchFormat.toUpperCase()}</span>
               )}
               {(match.result?.isThirdPlace || match.result?.stage === "bronze") && (
-                <span className="bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider">
-                  🥉 За 3 место
-                </span>
+                <span className="text-amber-400 font-bold">· 🥉 3 место</span>
+              )}
+              {isMyMatch && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#f5a623] shrink-0" title="Ваш матч" />
               )}
             </div>
 
             {isLive ? (
-              <span className="flex items-center gap-1.5 text-red-400 font-black tracking-wider">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
+              <span className="flex items-center gap-1.5 text-rose-400 font-black tracking-wider text-[10px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
                 LIVE
               </span>
             ) : match.result?.isTechWin ? (
-              <span className="text-amber-400 font-black tracking-wider">
-                ТП (Победа)
-              </span>
+              <span className="text-amber-400 font-bold text-[10px]">ТП</span>
             ) : isBye ? (
-              <span className="text-blue-400 font-black tracking-wider">
-                Автопроход (BYE)
-              </span>
+              <span className="text-blue-400 font-bold text-[10px]">Автопроход</span>
             ) : isFinished ? (
-              <span className="text-emerald-400 font-black tracking-wider flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+              <span className="text-emerald-400 font-bold flex items-center gap-1 text-[10px]">
+                <CheckCircle2 className="w-3 h-3" />
                 Завершен
               </span>
             ) : match.status === "WAITING_SERVER" ? (
-              <span className="text-amber-400 font-black tracking-wider flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+              <span className="text-amber-400 font-bold flex items-center gap-1 text-[10px]">
+                <Clock className="w-3 h-3 text-amber-400 animate-pulse" />
                 В очереди
               </span>
             ) : match.status === "STARTING" ? (
-              <span className="text-orange-400 font-black tracking-wider flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
+              <span className="text-[#f5a623] font-bold flex items-center gap-1 text-[10px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#f5a623] animate-pulse" />
                 Запуск
               </span>
             ) : match.scheduled_at ? (
-              <span className="text-orange-400 font-bold flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-orange-400" />
+              <span className="text-neutral-400 font-bold flex items-center gap-1 text-[10px]">
+                <Clock className="w-3 h-3 text-[#f5a623]" />
                 {formatScheduleTime(match.scheduled_at)}
               </span>
             ) : (
-              <span className="text-gray-500 font-bold tracking-wider">
-                Ожидание
-              </span>
+              <span className="text-neutral-600 font-bold text-[10px]">Ожидание</span>
             )}
           </div>
 
-          {/* Competitors List - Spacious and comfortable proportions */}
-          <div className="px-3.5 pb-3.5 space-y-2">
+          {/* Competitors List - Clean scoreboard rows without nested boxed containers */}
+          <div className="border-t border-white/[0.06] divide-y divide-white/[0.06]">
             {/* Competitor A */}
             <div
               className={cn(
-                "flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors border text-[13px]",
-                isWinnerA
-                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300 font-bold"
-                  : isUserInCompetitor(match.competitor_a_id)
-                  ? "bg-orange-500/10 border-orange-500/30 text-orange-200 font-bold"
-                  : "bg-white/[0.02] border-white/5 text-gray-200"
+                "flex items-center justify-between px-3 py-2 text-xs transition-colors",
+                isWinnerA && "bg-white/[0.02]"
               )}
             >
               <div className="min-w-0 flex items-center gap-2 flex-1 pr-2">
-                <span className="truncate block font-bold leading-tight text-[13px]">
+                {isWinnerA && <Crown className="w-3 h-3 text-[#f5a623] fill-[#f5a623] shrink-0" />}
+                <span
+                  className={cn(
+                    "truncate block text-xs leading-tight",
+                    isWinnerA
+                      ? "font-extrabold text-white"
+                      : isUserInCompetitor(match.competitor_a_id)
+                      ? "font-bold text-[#f5a623]"
+                      : "font-medium text-neutral-400"
+                  )}
+                >
                   {compA?.display_name || (isByeA ? "—" : "Ожидает пару...")}
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                {isWinnerA && <Crown className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400 shrink-0" />}
-                <span
-                  className={cn(
-                    "text-sm font-black px-2.5 py-1 rounded-lg min-w-[28px] text-center",
-                    isWinnerA
-                      ? "bg-emerald-500/20 text-emerald-300"
-                      : "bg-black/50 text-gray-300"
-                  )}
-                >
-                  {isBye ? "—" : (match.score1 ?? 0)}
-                </span>
-              </div>
+              <span
+                className={cn(
+                  "text-xs font-mono font-black tabular-nums min-w-[20px] text-right shrink-0",
+                  isWinnerA ? "text-white" : "text-neutral-500"
+                )}
+              >
+                {isBye ? "—" : (match.score1 ?? 0)}
+              </span>
             </div>
 
             {/* Competitor B */}
             <div
               className={cn(
-                "flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors border text-[13px]",
-                isWinnerB
-                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300 font-bold"
-                  : isUserInCompetitor(match.competitor_b_id)
-                  ? "bg-orange-500/10 border-orange-500/30 text-orange-200 font-bold"
-                  : "bg-white/[0.02] border-white/5 text-gray-200"
+                "flex items-center justify-between px-3 py-2 text-xs transition-colors",
+                isWinnerB && "bg-white/[0.02]"
               )}
             >
               <div className="min-w-0 flex items-center gap-2 flex-1 pr-2">
+                {isWinnerB && <Crown className="w-3 h-3 text-[#f5a623] fill-[#f5a623] shrink-0" />}
                 <span
                   className={cn(
-                    "truncate block font-bold leading-tight text-[13px]",
-                    (isBye || isByeB) ? "text-blue-400/80 italic text-xs" : "text-gray-200"
+                    "truncate block text-xs leading-tight",
+                    (isBye || isByeB)
+                      ? "text-blue-400/80 italic text-[11px]"
+                      : isWinnerB
+                      ? "font-extrabold text-white"
+                      : isUserInCompetitor(match.competitor_b_id)
+                      ? "font-bold text-[#f5a623]"
+                      : "font-medium text-neutral-400"
                   )}
                 >
                   {isBye || isByeB ? "BYE (Автопроход)" : compB?.display_name || "Ожидает пару..."}
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                {isWinnerB && <Crown className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400 shrink-0" />}
-                <span
-                  className={cn(
-                    "text-sm font-black px-2.5 py-1 rounded-lg min-w-[28px] text-center",
-                    isWinnerB
-                      ? "bg-emerald-500/20 text-emerald-300"
-                      : "bg-black/50 text-gray-300"
-                  )}
-                >
-                  {isBye || isByeB ? "—" : (match.score2 ?? 0)}
-                </span>
-              </div>
+              <span
+                className={cn(
+                  "text-xs font-mono font-black tabular-nums min-w-[20px] text-right shrink-0",
+                  isWinnerB ? "text-white" : "text-neutral-500"
+                )}
+              >
+                {isBye || isByeB ? "—" : (match.score2 ?? 0)}
+              </span>
             </div>
           </div>
 
-          {/* Action footer */}
+          {/* Action footer - Flush link bar, no inner boxed button */}
           {(isMyMatch || isLive || isFinished) && (
-            <div className="px-3.5 pb-3.5 pt-0.5">
-              <Link
-                href={matchLobbyHref}
-                className={cn(
-                  "w-full py-2.5 px-4 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all",
-                  isFinished
-                    ? "bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white"
-                    : isMyMatch
-                    ? "bg-orange-500 hover:bg-orange-600 text-white shadow-md shadow-orange-500/20"
-                    : "bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white"
-                )}
-              >
-                {isFinished ? (
-                  <>
-                    <span>Итоги матча</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </>
-                ) : isMyMatch ? (
-                  <>
-                    <span>Войти в лобби матча</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </>
-                ) : (
-                  <>
-                    <span>Смотреть лобби</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </Link>
-            </div>
+            <Link
+              href={matchLobbyHref}
+              className={cn(
+                "flex items-center justify-between px-3 py-1.5 border-t border-white/[0.06] text-[10px] font-black uppercase tracking-wider transition-colors",
+                isMyMatch
+                  ? "bg-[#f5a623]/10 text-[#f5a623] hover:bg-[#f5a623]/20"
+                  : "text-neutral-400 hover:text-white hover:bg-white/[0.03]"
+              )}
+            >
+              <span>{isFinished ? "Итоги матча" : isMyMatch ? "Войти в лобби" : "Смотреть лобби"}</span>
+              {isMyMatch ? <ExternalLink className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+            </Link>
           )}
         </div>
       </div>
@@ -700,12 +672,12 @@ export function TournamentBracket({
   // If no playoff matches exist yet
   if (playoffMatches.length === 0) {
     return (
-      <div className="bg-[#0c0c0e]/80 border border-white/5 rounded-[2.5rem] p-12 text-center space-y-6 shadow-2xl">
-        <div className="w-20 h-20 mx-auto rounded-3xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500 shadow-[0_0_30px_rgba(249,115,22,0.1)]">
-          <Swords className="w-10 h-10" />
+      <div className="bg-[#0c0c0e]/80 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-6 sm:p-12 text-center space-y-4 sm:space-y-6 shadow-2xl">
+        <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-2xl sm:rounded-3xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500 shadow-[0_0_30px_rgba(249,115,22,0.1)]">
+          <Swords className="w-8 h-8 sm:w-10 sm:h-10" />
         </div>
         <div className="max-w-md mx-auto space-y-2">
-          <h3 className="text-xl font-black uppercase italic tracking-tight text-white">
+          <h3 className="text-lg sm:text-xl font-black uppercase italic tracking-tight text-white">
             Турнирная сетка формируется
           </h3>
           <p className="text-xs text-gray-400 font-medium leading-relaxed">
@@ -713,7 +685,7 @@ export function TournamentBracket({
             Зарегистрированные участники будут распределены по турнирным парам.
           </p>
         </div>
-        <div className="inline-flex items-center gap-3 bg-white/5 border border-white/10 px-5 py-2.5 rounded-full text-xs font-bold text-gray-300">
+        <div className="inline-flex items-center gap-2.5 bg-white/5 border border-white/10 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs font-bold text-gray-300">
           <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
           Зарегистрировано участников: {competitors.length}
         </div>
@@ -722,38 +694,38 @@ export function TournamentBracket({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Top Toolbar: Format Badge and Legend */}
-      <div className="flex items-center justify-between flex-wrap gap-4 px-2">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-white">
-            <Trophy className="w-4 h-4 text-yellow-500" />
+      <div className="flex items-center justify-between flex-wrap gap-3 px-1 sm:px-2">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-black uppercase tracking-wider sm:tracking-widest text-white">
+            <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-yellow-500 shrink-0" />
             <span>
-              {isDoubleElim ? "Сетка Double Elimination (с нижней сеткой)" : "Олимпийская сетка (Single Elimination)"}
+              {isDoubleElim ? "Сетка Double Elimination" : "Олимпийская сетка"}
             </span>
           </div>
         </div>
 
         {/* Legend */}
-        <div className="flex items-center gap-4 text-[9px] font-black uppercase tracking-widest text-gray-400 flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-            <span className="text-red-400">LIVE МАТЧ</span>
+        <div className="flex items-center gap-2.5 sm:gap-4 text-[8px] sm:text-[9px] font-black uppercase tracking-wider sm:tracking-widest text-gray-400 flex-wrap">
+          <div className="flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
+            <span className="text-red-400">LIVE</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-orange-500" />
+          <div className="flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
             <span className="text-orange-400">Ваш матч</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="text-emerald-400">Победитель</span>
+          <div className="flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span className="text-emerald-400">Победа</span>
           </div>
         </div>
       </div>
 
       {/* Double Elimination Sub-Tabs Switcher */}
       {isDoubleElim && (
-        <div className="flex gap-2 p-1.5 bg-[#0c0c0e] border border-white/5 rounded-2xl w-full sm:w-fit overflow-x-auto">
+        <div className="flex gap-1.5 sm:gap-2 p-1 sm:p-1.5 bg-[#0c0c0e] border border-white/5 rounded-xl sm:rounded-2xl w-full sm:w-fit overflow-x-auto scrollbar-none">
           {[
             { id: "all", label: "Вся сетка" },
             { id: "upper", label: "Верхняя сетка (Winners)" },
@@ -766,7 +738,7 @@ export function TournamentBracket({
                 key={tab.id}
                 onClick={() => setDoubleElimTab(tab.id as any)}
                 className={cn(
-                  "px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0",
+                  "px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wider transition-all shrink-0 whitespace-nowrap",
                   active
                     ? "bg-orange-500 text-white shadow-lg shadow-orange-500/20"
                     : "text-gray-400 hover:text-white"
@@ -782,21 +754,21 @@ export function TournamentBracket({
       {/* Main Bracket Interactive Container with Pan & Zoom */}
       <div
         ref={containerRef}
-        className="bg-[#0c0c0e]/95 border border-white/5 rounded-[2.5rem] p-4 sm:p-6 lg:p-8 shadow-2xl space-y-8 relative overflow-hidden group/bracket"
+        className="bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-3 sm:p-6 lg:p-8 shadow-2xl space-y-4 sm:space-y-8 relative overflow-hidden group/bracket"
       >
         {/* Floating Pan & Zoom Controls */}
-        <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-30 flex items-center gap-1.5 bg-[#141418]/90 backdrop-blur-md border border-white/10 p-1.5 rounded-2xl shadow-2xl">
+        <div className="absolute top-3 right-3 sm:top-6 sm:right-6 z-30 flex items-center gap-1 sm:gap-1.5 bg-[#141418]/95 backdrop-blur-md border border-white/10 p-1 sm:p-1.5 rounded-xl sm:rounded-2xl shadow-2xl">
           <button
             onClick={handleZoomOut}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-xl transition-all"
+            className="p-1.5 sm:p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg sm:rounded-xl transition-all"
             title="Уменьшить масштаб"
           >
-            <ZoomOut className="w-3.5 h-3.5" />
+            <ZoomOut className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </button>
 
           <button
             onClick={handleResetZoom}
-            className="px-2.5 py-1 text-[10px] font-black text-gray-300 hover:text-white hover:bg-white/10 rounded-xl transition-all font-mono"
+            className="px-1.5 sm:px-2.5 py-0.5 sm:py-1 text-[9px] sm:text-[10px] font-black text-gray-300 hover:text-white hover:bg-white/10 rounded-lg sm:rounded-xl transition-all font-mono"
             title="Сбросить масштаб (100%)"
           >
             {Math.round(zoom * 100)}%
@@ -804,36 +776,44 @@ export function TournamentBracket({
 
           <button
             onClick={handleZoomIn}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-xl transition-all"
+            className="p-1.5 sm:p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg sm:rounded-xl transition-all"
             title="Увеличить масштаб"
           >
-            <ZoomIn className="w-3.5 h-3.5" />
+            <ZoomIn className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </button>
 
           {currentPlayer && userHasMatches && (
             <button
               onClick={() => setOnlyMyPath(!onlyMyPath)}
               className={cn(
-                "ml-1 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border",
+                "ml-0.5 sm:ml-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all border",
                 onlyMyPath
                   ? "bg-orange-500 text-white border-orange-500 shadow-md shadow-orange-500/20"
                   : "bg-white/5 text-gray-300 border-white/10 hover:text-white hover:bg-white/10"
               )}
               title="Показать только мой путь в сетке"
             >
-              <span>Мой путь</span>
+              <span className="sm:hidden">Путь</span>
+              <span className="hidden sm:inline">Мой путь</span>
             </button>
           )}
 
           {userHasMatches && (
             <button
               onClick={handleFocusMyMatch}
-              className="ml-1 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shadow-md shadow-orange-500/20"
+              className="ml-0.5 sm:ml-1 px-2 sm:px-3 py-1 sm:py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg sm:rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all shadow-md shadow-orange-500/20"
               title="Перейти к моему матчу"
             >
-              <span>Мой матч</span>
+              <span className="sm:hidden">Матч</span>
+              <span className="hidden sm:inline">Мой матч</span>
             </button>
           )}
+        </div>
+
+        {/* Mobile Swipe Hint */}
+        <div className="sm:hidden flex items-center justify-between text-[10px] text-gray-500 font-bold uppercase tracking-wider px-1 pt-0.5">
+          <span>Сетка турнира (свайпайте вбок)</span>
+          <span className="text-orange-500">↔</span>
         </div>
 
         {/* Scroll & Pan Viewport Container */}

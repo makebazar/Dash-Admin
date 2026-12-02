@@ -20,7 +20,7 @@ export async function GET(
     await requireClubApiAccess(clubId);
 
     const result = await query(
-      `SELECT id, name, address, timezone, day_start_hour, night_start_hour, inventory_required, inventory_settings, lateness_settings, ip_address, promo_settings FROM clubs WHERE id = $1`,
+      `SELECT id, name, address, city, timezone, day_start_hour, night_start_hour, inventory_required, inventory_settings, lateness_settings, ip_address, promo_settings FROM clubs WHERE id = $1`,
       [clubId],
     );
 
@@ -91,6 +91,10 @@ export async function PATCH(
       updates.push(`address = $${idx++}`);
       values.push(body.address);
     }
+    if (body.city !== undefined) {
+      updates.push(`city = $${idx++}`);
+      values.push(body.city || null);
+    }
     if (body.timezone !== undefined) {
       updates.push(`timezone = $${idx++}`);
       values.push(body.timezone);
@@ -126,7 +130,7 @@ export async function PATCH(
     values.push(clubId);
 
     const result = await query(
-      `UPDATE clubs SET ${updates.join(", ")} WHERE id = $${idx} RETURNING id, name, address, timezone, day_start_hour, night_start_hour, inventory_required, inventory_settings, lateness_settings, ip_address, promo_settings`,
+      `UPDATE clubs SET ${updates.join(", ")} WHERE id = $${idx} RETURNING id, name, address, city, timezone, day_start_hour, night_start_hour, inventory_required, inventory_settings, lateness_settings, ip_address, promo_settings`,
       values,
     );
 

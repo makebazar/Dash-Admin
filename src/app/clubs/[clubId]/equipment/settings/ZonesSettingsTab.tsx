@@ -184,7 +184,7 @@ export function ZonesSettingsTab({ clubId }: ZonesSettingsTabProps) {
     }
 
     return (
-        <Card className="shadow-sm">
+        <Card className="">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                     <CardTitle>Зоны клуба</CardTitle>

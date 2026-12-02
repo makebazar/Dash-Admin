@@ -115,22 +115,11 @@ export async function POST(
     const validAccountIds = new Set(
       validAccountsRes.rows.map((row: any) => Number(row.id)),
     );
-    const sanitizedSchema = normalizedSchema.map((field: any) => {
-      const nextField =
-        field && typeof field === "object" ? { ...field } : field;
-      if (!nextField || typeof nextField !== "object") return nextField;
-      if (
-        nextField.account_id === undefined ||
-        nextField.account_id === null ||
-        nextField.account_id === ""
-      ) {
-        nextField.account_id = null;
-        return nextField;
-      }
-      const id = Number(nextField.account_id);
-      nextField.account_id = validAccountIds.has(id) ? id : null;
-      return nextField;
-    });
+    const { sanitizeReportTemplateSchema } = await import("@/lib/shift-metrics");
+    const sanitizedSchema = sanitizeReportTemplateSchema(
+      normalizedSchema,
+      validAccountIds,
+    );
 
     if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

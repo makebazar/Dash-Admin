@@ -195,11 +195,20 @@ export async function GET(
     });
 
     // Calculate Bar Sales and True COGS (Cost of Goods Sold)
-    const barSalesRes = await query(
-      `SELECT COALESCE(SUM((report_data->>'Bar')::numeric), 0) as total_bar_sales FROM shifts WHERE club_id = $1 ${dateCondition.replace(/transaction_date/g, 'check_out')}`,
-      values
+    const { getReportMetricMeta, calculateShiftBarSales } = await import(
+      "@/app/clubs/[clubId]/_queries/shiftStats"
     );
-    const barSales = parseFloat(barSalesRes.rows[0]?.total_bar_sales || 0);
+    const [metricMeta, barShiftsRes] = await Promise.all([
+      getReportMetricMeta(clubId),
+      query(
+        `SELECT report_data FROM shifts WHERE club_id = $1 ${dateCondition.replace(/transaction_date/g, 'check_out')}`,
+        values
+      ),
+    ]);
+    const barSales = barShiftsRes.rows.reduce(
+      (sum, row) => sum + calculateShiftBarSales(row, metricMeta),
+      0
+    );
 
     const costRatioRes = await query(
       `SELECT COALESCE(AVG(CASE WHEN selling_price > 0 THEN cost_price / selling_price ELSE NULL END), 0.46) as cost_ratio

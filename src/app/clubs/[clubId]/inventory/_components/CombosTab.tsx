@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { FilterBar, SearchInput } from "@/components/layout/PageShell";
 import {
   Table,
   TableBody,
@@ -156,56 +157,54 @@ export function CombosTab({
   return (
     <div className="space-y-6">
       {/* Controls Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-1 max-w-md">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
+      <FilterBar>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="flex-1 sm:max-w-md">
+            <SearchInput
               placeholder="Поиск комбо-наборов или товаров в составе..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 bg-white"
             />
           </div>
-        </div>
 
-        <div className="flex items-center gap-2">
-          {smartshellEnabled && (
-            <>
-              <Button
-                variant="outline"
-                onClick={handleImportFromSmartShell}
-                disabled={isPending}
-                className="gap-1.5 bg-white"
-                title="Загрузить существующие комбо-наборы из SmartShell"
-              >
-                <RefreshCw className={cn("h-4 w-4", isPending && "animate-spin")} />
-                Импорт из SmartShell
-              </Button>
-              <Button
-                variant="outline"
-                onClick={handleExportToSmartShell}
-                disabled={isPending}
-                className="gap-1.5 bg-white"
-                title="Выгрузить все локальные комбо-наборы в SmartShell"
-              >
-                <Upload className={cn("h-4 w-4", isPending && "animate-spin")} />
-                Выгрузить в SmartShell
-              </Button>
-            </>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {smartshellEnabled && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={handleImportFromSmartShell}
+                  disabled={isPending}
+                  className="gap-1.5"
+                  title="Загрузить существующие комбо-наборы из SmartShell"
+                >
+                  <RefreshCw className={cn("h-4 w-4", isPending && "animate-spin")} />
+                  Импорт из SmartShell
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleExportToSmartShell}
+                  disabled={isPending}
+                  className="gap-1.5"
+                  title="Выгрузить все локальные комбо-наборы в SmartShell"
+                >
+                  <Upload className={cn("h-4 w-4", isPending && "animate-spin")} />
+                  Выгрузить в SmartShell
+                </Button>
+              </>
+            )}
 
-          <Link href={`/clubs/${clubId}/inventory/combos/new`}>
-            <Button className="gap-1.5 shadow-sm">
-              <Plus className="h-4 w-4" />
-              Создать комбо-набор
-            </Button>
-          </Link>
+            <Link href={`/clubs/${clubId}/inventory/combos/new`}>
+              <Button className="gap-1.5">
+                <Plus className="h-4 w-4" />
+                Создать комбо-набор
+              </Button>
+            </Link>
+          </div>
         </div>
-      </div>
+      </FilterBar>
 
       {/* Combos Table */}
-      <div className="border rounded-xl bg-card overflow-hidden shadow-xs">
+      <div className="border border-slate-200 rounded-2xl bg-white overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/30">
@@ -215,14 +214,16 @@ export function CombosTab({
               <TableHead className="text-right font-semibold">Цена продажи</TableHead>
               <TableHead className="text-right font-semibold">Маржа</TableHead>
               <TableHead className="text-center font-semibold">Доступно на Баре</TableHead>
-              <TableHead className="text-center font-semibold">SmartShell</TableHead>
+              {smartshellEnabled && (
+                <TableHead className="text-center font-semibold">SmartShell</TableHead>
+              )}
               <TableHead className="w-[50px]"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredCombos.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-40 text-center text-muted-foreground">
+                <TableCell colSpan={smartshellEnabled ? 8 : 7} className="h-40 text-center text-muted-foreground">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <div>Комбо-наборы не найдены</div>
                     <Link href={`/clubs/${clubId}/inventory/combos/new`}>
@@ -308,12 +309,13 @@ export function CombosTab({
                   </TableCell>
 
                   {/* SmartShell Status */}
+                  {smartshellEnabled && (
                   <TableCell className="text-center">
                     {combo.smartshell_combo_id ? (
                       <Badge variant="outline" className="bg-blue-500/10 text-blue-600 border-blue-200 dark:border-blue-800 text-[11px]">
                         ID #{combo.smartshell_combo_id}
                       </Badge>
-                    ) : smartshellEnabled ? (
+                    ) : (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -325,12 +327,9 @@ export function CombosTab({
                         <Upload className="h-3 w-3 mr-1" />
                         Выгрузить
                       </Button>
-                    ) : (
-                      <Badge variant="outline" className="text-muted-foreground border-dashed text-[11px]">
-                        Локально
-                      </Badge>
                     )}
                   </TableCell>
+                  )}
 
                   {/* Actions Dropdown */}
                   <TableCell>

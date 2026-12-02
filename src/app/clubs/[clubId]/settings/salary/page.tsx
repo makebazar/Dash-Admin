@@ -4,9 +4,9 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Loader2, Plus, Wallet, Edit, Trash2, Users, Coins, Calculator, TrendingUp, Info, ArrowRight, Clock, ShieldAlert, ClipboardCheck, Wrench, Trophy, ArchiveRestore } from "lucide-react"
-import { SalaryScheme, Formula, PeriodBonus } from "@/components/salary/SalarySchemeForm"
-import { PageShell } from "@/components/layout/PageShell"
+import { Plus, Wallet, Edit, Trash2, Users, Coins, Calculator, TrendingUp, ShieldAlert, ClipboardCheck, Wrench, ArchiveRestore } from "lucide-react"
+import { SalaryScheme, Formula } from "@/components/salary/SalarySchemeForm"
+import { EmptyState, PageHeader, PageShell, PageSkeleton, PillTabs } from "@/components/layout/PageShell"
 
 export default function SalarySettingsPage({ params }: { params: Promise<{ clubId: string }> }) {
     const [clubId, setClubId] = useState('')
@@ -72,207 +72,187 @@ export default function SalarySettingsPage({ params }: { params: Promise<{ clubI
     const formatFormulaSummary = (f: Formula) => {
         const parts: { label: string, value: string, icon?: any }[] = []
 
-        f.bonuses.forEach(b => {
+        ;(f?.bonuses || []).forEach(b => {
             const sourceMap: Record<string, string> = { cash: 'нала', card: 'безнала', total: 'выручки' }
-            const name = b.name || (b.type === 'percent_revenue' ? `% от ${sourceMap[b.source || 'total']}` : 'Бонус')
-            
-            if (b.type === 'percent_revenue') {
-                parts.push({ label: name, value: `${b.percent}%`, icon: TrendingUp })
-            } else if (b.type === 'fixed') {
-                parts.push({ label: name, value: `${b.amount}₽`, icon: Coins })
+            const name = b.name || (b.type === 'percent_revenue' ? `% от ${sourceMap[b.source || 'total'] || 'выручки'}` : 'Бонус')
 
+            if (b.type === 'percent_revenue') {
+                parts.push({ label: name, value: `${b.percent ?? 0}%`, icon: TrendingUp })
+            } else if (b.type === 'fixed') {
+                parts.push({ label: name, value: `${b.amount ?? 0} ₽`, icon: Coins })
             } else if (b.type === 'progressive_percent') {
                 parts.push({ label: name, value: `${b.thresholds?.length || 0} пор.`, icon: TrendingUp })
             } else if (b.type === 'checklist') {
-                parts.push({ label: 'Чек-лист', value: `+${b.amount}₽ (> ${b.min_score}%)`, icon: ClipboardCheck })
+                parts.push({ label: b.name || 'Чек-лист', value: `+${b.amount ?? 0} ₽ (> ${b.min_score ?? 0}%)`, icon: ClipboardCheck })
             } else if (b.type === 'maintenance_kpi') {
-                parts.push({ label: 'Обслуживание', value: b.calculation_mode === 'PER_TASK' ? `${b.amount}₽/зад.` : 'Месячный', icon: Wrench })
-            } else if (b.type === 'leaderboard_rank') {
-                const rankFrom = b.rank_from || 1
-                const rankTo = b.rank_to || rankFrom
-                parts.push({ label: b.name || 'Рейтинг', value: `${rankFrom}-${rankTo} место`, icon: Trophy })
+                parts.push({ label: b.name || 'Обслуживание', value: b.calculation_mode === 'PER_TASK' ? `${b.amount ?? 0} ₽/зад.` : 'Месячный', icon: Wrench })
             } else if (b.type === 'personal_overplan') {
                 parts.push({ label: b.name || 'Личный бонус', value: 'план/смена', icon: ShieldAlert })
+            } else if (b.type === 'per_unit') {
+                parts.push({ label: b.name || 'Бонус за акции', value: b.rules?.length ? `${b.rules.length} прав.` : `${b.amount_per_unit ?? 0} ₽`, icon: Calculator })
             }
         })
 
         return parts
     }
 
+    const formatBaseRate = (f: Formula) => {
+        const base = f?.base || {}
+        const unit = base.type === 'hourly' ? '₽/ч' : '₽/смена'
+        if (base.day_rate !== undefined || base.night_rate !== undefined) {
+            const day = Number(base.day_rate ?? 0)
+            const night = Number(base.night_rate ?? 0)
+            if (day === night) {
+                return `${day.toLocaleString('ru-RU')} ${unit}`
+            }
+            return `День ${day.toLocaleString('ru-RU')} / Ночь ${night.toLocaleString('ru-RU')} ${unit}`
+        }
+        const tiers = base.rate_tiers?.tiers
+        if (Array.isArray(tiers) && tiers.length > 0) {
+            const sorted = [...tiers].sort((a, b) => (Number(a?.from) || 0) - (Number(b?.from) || 0))
+            const firstRate = Number(sorted[0]?.rate)
+            return `от ${(Number.isFinite(firstRate) ? firstRate : 0).toLocaleString('ru-RU')} ${unit} (пороги)`
+        }
+        return `${Number(base.amount ?? 0).toLocaleString('ru-RU')} ${unit}`
+    }
+
     if (isLoading) {
         return (
-            <div className="flex h-96 items-center justify-center">
-                <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
-            </div>
+            <PageShell maxWidth="6xl">
+                <PageSkeleton />
+            </PageShell>
         )
     }
 
     return (
-        <PageShell maxWidth="5xl">
-            <div className="space-y-8 pb-28 sm:pb-12">
-            <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-8">
-                    <div className="min-w-0">
-                        <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 truncate">Схемы оплаты</h1>
-                        <p className="text-slate-500 text-lg mt-2">Настройте правила расчёта зарплаты для различных должностей</p>
-                    </div>
-                    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
-                        <Button asChild className="w-full bg-slate-900 text-white hover:bg-slate-800 sm:w-auto rounded-xl h-11 px-6 font-medium shadow-sm">
-                            <Link href={`/clubs/${clubId}/settings/salary/scheme/new`}>
-                                <Plus className="mr-2 h-4 w-4" />
-                                Создать схему
-                            </Link>
-                        </Button>
-                    </div>
-                </div>
+        <PageShell maxWidth="6xl">
+            <PageHeader
+                title="Схемы оплаты"
+                description="Правила расчёта зарплаты, ставок и бонусов для должностей"
+            >
+                <Button asChild className="w-full sm:w-auto bg-slate-900 text-white hover:bg-slate-800 rounded-xl h-10 px-5 font-medium">
+                    <Link href={`/clubs/${clubId}/settings/salary/scheme/new`}>
+                        <Plus className="mr-2 h-4 w-4" />
+                        Создать схему
+                    </Link>
+                </Button>
+            </PageHeader>
+
+            <div className="mb-6">
+                <PillTabs
+                    items={[
+                        { value: 'active', label: 'Активные' },
+                        { value: 'archived', label: 'Архив' },
+                    ]}
+                    value={view}
+                    onChange={(next) => {
+                        const v = next as 'active' | 'archived'
+                        setView(v)
+                        fetchSchemes(clubId, v)
+                    }}
+                />
             </div>
 
-            <div className="flex items-center gap-2">
-                <Button
-                    type="button"
-                    variant={view === 'active' ? 'default' : 'outline'}
-                    className={view === 'active'
-                        ? 'rounded-xl h-10 px-4 bg-slate-900 text-white hover:bg-slate-800'
-                        : 'rounded-xl h-10 px-4 border-slate-200 text-slate-700 hover:bg-slate-50'}
-                    onClick={() => {
-                        setView('active')
-                        fetchSchemes(clubId, 'active')
-                    }}
-                >
-                    Активные
-                </Button>
-                <Button
-                    type="button"
-                    variant={view === 'archived' ? 'default' : 'outline'}
-                    className={view === 'archived'
-                        ? 'rounded-xl h-10 px-4 bg-slate-900 text-white hover:bg-slate-800'
-                        : 'rounded-xl h-10 px-4 border-slate-200 text-slate-700 hover:bg-slate-50'}
-                    onClick={() => {
-                        setView('archived')
-                        fetchSchemes(clubId, 'archived')
-                    }}
-                >
-                    Архив
-                </Button>
-            </div>
-
-            {/* Empty State */}
             {schemes.length === 0 ? (
-                <div className="rounded-3xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 text-center text-slate-500">
-                    <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-slate-100 mb-6">
-                        <Wallet className="h-10 w-10 text-slate-400" />
-                    </div>
-                    <h3 className="text-xl font-bold text-slate-900 mb-2">
-                        {view === 'archived' ? 'Архив пуст' : 'Схемы пока не созданы'}
-                    </h3>
-                    <p className="text-slate-500 text-sm max-w-md mx-auto mb-8">
-                        {view === 'archived'
-                            ? 'Переместите схемы в архив, чтобы они появлялись здесь.'
-                            : 'Создайте первую схему оплаты, чтобы система могла автоматически рассчитывать зарплаты ваших сотрудников.'}
-                    </p>
-                    {view !== 'archived' && (
-                        <Button asChild className="rounded-xl h-11 px-6 font-medium bg-slate-900 text-white hover:bg-slate-800">
-                            <Link href={`/clubs/${clubId}/settings/salary/scheme/new`}>
-                                <Plus className="mr-2 h-4 w-4" />
-                                Добавить схему
-                            </Link>
-                        </Button>
-                    )}
-                </div>
+                <EmptyState
+                    title={view === 'archived' ? 'Архив пуст' : 'Схемы пока не созданы'}
+                    description={
+                        view === 'archived'
+                            ? 'Архивированные схемы оплаты появятся здесь.'
+                            : 'Создайте первую схему оплаты: задайте базовую ставку, выплаты за смену или месяц и бонусы за выручку.'
+                    }
+                    action={
+                        view !== 'archived' ? (
+                            <Button asChild className="rounded-xl h-10 px-5 font-medium bg-slate-900 text-white hover:bg-slate-800">
+                                <Link href={`/clubs/${clubId}/settings/salary/scheme/new`}>
+                                    <Plus className="mr-2 h-4 w-4" />
+                                    Добавить схему
+                                </Link>
+                            </Button>
+                        ) : undefined
+                    }
+                />
             ) : (
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
+                <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                     {schemes.map(scheme => {
                         const formulaParts = formatFormulaSummary(scheme.formula)
-                        const base = scheme.formula?.base || {}
-                        const baseType = base.type
-                        const baseAmount = base.amount || base.day_rate
-                        let displayRate = baseAmount || 0
-                        const tiers = base.rate_tiers?.tiers
-                        if ((displayRate === 0 || displayRate === null || displayRate === undefined) && Array.isArray(tiers) && tiers.length > 0) {
-                            const sorted = [...tiers].sort((a, b) => (Number(a?.from) || 0) - (Number(b?.from) || 0))
-                            const tier = sorted[0]
-                            const r = Number(tier?.rate)
-                            if (Number.isFinite(r)) displayRate = r
-                        }
+                        const payoutTiming = scheme.formula?.base?.payout_timing === 'SHIFT' ? 'В конце смены' : 'В конце месяца'
+
                         return (
-                            <div key={scheme.id} className={`bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col justify-between transition-all hover:shadow-md ${view === 'archived' ? 'opacity-70' : ''}`}>
-                                <div>
-                                    <div className="flex items-start justify-between mb-6">
-                                        <div className="space-y-1 min-w-0 pr-4">
-                                            <div className="flex items-center gap-3">
-                                                <div className="h-12 w-12 rounded-2xl bg-slate-50 flex items-center justify-center shrink-0 border border-slate-100">
-                                                    <Wallet className="h-6 w-6 text-slate-600" />
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <h3 className="text-xl font-bold text-slate-900 truncate">{scheme.name}</h3>
-                                                    {scheme.description && (
-                                                        <p className="text-sm text-slate-500 truncate mt-0.5">{scheme.description}</p>
-                                                    )}
-                                                </div>
-                                            </div>
+                            <div
+                                key={scheme.id}
+                                className={`bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col justify-between gap-5 ${view === 'archived' ? 'opacity-75' : ''}`}
+                            >
+                                <div className="space-y-4">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <h3 className="text-lg font-bold text-slate-900 truncate">{scheme.name}</h3>
+                                            {scheme.description && (
+                                                <p className="text-sm text-slate-500 line-clamp-2 mt-0.5">{scheme.description}</p>
+                                            )}
                                         </div>
-                                        <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200 shrink-0 font-medium px-2.5 py-0.5 rounded-lg">
+                                        <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200 shrink-0 font-medium px-2 py-0.5 rounded-lg">
                                             v{scheme.version || 1}
                                         </Badge>
                                     </div>
-                                    {/* Stats Summary */}
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div className="bg-muted/20 rounded-2xl p-3 border border-muted-foreground/5">
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1">Ставка</p>
-                                            <p className="text-sm font-bold flex items-center gap-1.5">
-                                                <Coins className="h-3.5 w-3.5 text-purple-400" />
-                                                {baseType === 'hourly'
-                                                    ? `${displayRate || 0} ₽/ч`
-                                                    : `${displayRate || 0} ₽/с`}
-                                            </p>
+
+                                    <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 text-sm">
+                                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                                            <span className="text-slate-500 flex items-center gap-2">
+                                                <Coins className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                                Ставка
+                                            </span>
+                                            <span className="font-semibold text-slate-900 text-right">{formatBaseRate(scheme.formula)}</span>
                                         </div>
-                                        <div className="bg-muted/20 rounded-2xl p-3 border border-muted-foreground/5">
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-1">Сотрудники</p>
-                                            <p className="text-sm font-bold flex items-center gap-1.5">
-                                                <Users className="h-3.5 w-3.5 text-blue-400" />
-                                                {scheme.employee_count || 0} <span className="text-[11px] text-muted-foreground font-medium">чел.</span>
-                                            </p>
+                                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                                            <span className="text-slate-500">Выплата базы</span>
+                                            <span className="font-medium text-slate-700 text-right">{payoutTiming}</span>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                                            <span className="text-slate-500 flex items-center gap-2">
+                                                <Users className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                                Сотрудники
+                                            </span>
+                                            <span className="font-semibold text-slate-900">{scheme.employee_count || 0} чел.</span>
                                         </div>
                                     </div>
 
-                                    {/* KPI Breakdown */}
                                     <div className="space-y-2">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground px-1">Активные KPI и бонусы</p>
-                                        <div className="bg-white rounded-2xl border border-muted-foreground/5 divide-y divide-muted-foreground/5 overflow-hidden">
+                                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Бонусы и KPI</p>
+                                        <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
                                             {formulaParts.map((part, idx) => (
-                                                <div key={idx} className="flex items-center justify-between p-3 hover:bg-muted/10 transition-colors">
-                                                    <div className="flex items-center gap-2.5">
-                                                        <div className="p-1.5 rounded-lg bg-slate-50 text-slate-400 group-hover:bg-white group-hover:text-purple-500 transition-colors">
-                                                            {part.icon && <part.icon className="h-3.5 w-3.5" />}
-                                                        </div>
-                                                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-tight">{part.label}</span>
+                                                <div key={idx} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        {part.icon && <part.icon className="h-3.5 w-3.5 text-slate-500 shrink-0" />}
+                                                        <span className="font-medium text-slate-700 truncate">{part.label}</span>
                                                     </div>
+                                                    <span className="font-semibold text-slate-900 shrink-0">{part.value}</span>
                                                 </div>
                                             ))}
                                             {scheme.period_bonuses && scheme.period_bonuses.length > 0 && scheme.period_bonuses.map((pb, idx) => (
-                                                <div key={`pb-${idx}`} className="flex items-center justify-between p-3 hover:bg-muted/10 transition-colors">
-                                                    <div className="flex items-center gap-2.5">
-                                                        <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-400 group-hover:bg-white group-hover:text-emerald-500 transition-colors">
-                                                            <TrendingUp className="h-3.5 w-3.5" />
-                                                        </div>
-                                                        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-tight">{pb.name}</span>
+                                                <div key={`pb-${idx}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <TrendingUp className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                                                        <span className="font-medium text-slate-700 truncate">{pb.name}</span>
                                                     </div>
+                                                    <span className="font-semibold text-slate-900 shrink-0">
+                                                        {pb.reward_type === 'PERCENT' ? `${pb.reward_value}%` : `${pb.reward_value} ₽`}
+                                                    </span>
                                                 </div>
                                             ))}
-                                            {(formulaParts.length === 0 && (!scheme.period_bonuses || scheme.period_bonuses.length === 0)) && (
-                                                <div className="p-4 text-center text-xs text-muted-foreground italic font-medium">
-                                                    KPI не настроены
+                                            {formulaParts.length === 0 && (!scheme.period_bonuses || scheme.period_bonuses.length === 0) && (
+                                                <div className="px-3 py-3 text-center text-xs text-slate-400">
+                                                    Только базовая ставка (без бонусов)
                                                 </div>
                                             )}
                                         </div>
                                     </div>
+                                </div>
 
-                                    {/* Actions */}
-                                    </div>
-                                <div className="flex items-center gap-2 pt-6 border-t border-slate-100 mt-auto">
+                                <div className="flex items-center gap-2 pt-4 border-t border-slate-100">
                                     {view !== 'archived' ? (
                                         <>
-                                            <Button asChild variant="outline" className="flex-1 rounded-xl h-11 font-medium border-slate-200 text-slate-700 hover:bg-slate-50">
+                                            <Button asChild variant="outline" className="flex-1 rounded-xl h-10 font-medium border-slate-200 text-slate-700 hover:bg-slate-50">
                                                 <Link href={`/clubs/${clubId}/settings/salary/scheme/${scheme.id}`}>
                                                     <Edit className="mr-2 h-4 w-4" />
                                                     Настроить
@@ -281,7 +261,7 @@ export default function SalarySettingsPage({ params }: { params: Promise<{ clubI
                                             <Button
                                                 variant="outline"
                                                 size="icon"
-                                                className="h-11 w-11 shrink-0 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                                className="h-10 w-10 shrink-0 rounded-xl border-slate-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                                                 onClick={() => handleArchive(scheme)}
                                                 title="В архив"
                                             >
@@ -292,7 +272,7 @@ export default function SalarySettingsPage({ params }: { params: Promise<{ clubI
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            className="flex-1 rounded-xl h-11 font-medium border-slate-200 text-slate-700 hover:bg-slate-50"
+                                            className="flex-1 rounded-xl h-10 font-medium border-slate-200 text-slate-700 hover:bg-slate-50"
                                             onClick={() => handleRestore(scheme)}
                                         >
                                             <ArchiveRestore className="mr-2 h-4 w-4" />
@@ -305,7 +285,7 @@ export default function SalarySettingsPage({ params }: { params: Promise<{ clubI
                     })}
                 </div>
             )}
-            </div>
         </PageShell>
     )
 }
+

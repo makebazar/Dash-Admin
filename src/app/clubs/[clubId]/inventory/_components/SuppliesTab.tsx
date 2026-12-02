@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Check, ChevronsUpDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useUiDialogs } from "./useUiDialogs"
+import { EmptyState } from "@/components/layout/PageShell"
 
 interface SuppliesTabProps {
     supplies: Supply[]
@@ -35,16 +36,16 @@ export function SuppliesTab({ supplies, products, warehouses, suppliers, current
 
     return (
         <div className="space-y-4">
-            <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                <h3 className="text-xl font-bold text-slate-900">Поставки</h3>
-                <Button onClick={() => router.push(`/clubs/${clubId}/inventory/supplies/new`)} className="bg-blue-600 hover:bg-blue-700">
+            <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-200">
+                <h3 className="text-lg font-bold text-slate-900">Поставки</h3>
+                <Button onClick={() => router.push(`/clubs/${clubId}/inventory/supplies/new`)}>
                     <Plus className="mr-2 h-4 w-4" />
                     Оформить поставку
                 </Button>
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden md:block rounded-xl border bg-card overflow-hidden shadow-sm">
+            <div className="hidden md:block rounded-2xl border border-slate-200 bg-white overflow-hidden">
                 <Table>
                     <TableHeader className="bg-muted/50">
                         <TableRow className="hover:bg-transparent">
@@ -89,7 +90,7 @@ export function SuppliesTab({ supplies, products, warehouses, suppliers, current
                                     <span className="text-sm font-black text-foreground">{Number(supply.total_cost).toLocaleString('ru-RU')} ₽</span>
                                 </TableCell>
                                 <TableCell>
-                                    <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-blue-500 transition-colors" />
+                                    <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-slate-900 transition-colors" />
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -100,14 +101,14 @@ export function SuppliesTab({ supplies, products, warehouses, suppliers, current
             {/* Mobile Cards */}
             <div className="md:hidden space-y-3">
                 {supplies.length === 0 ? (
-                    <div className="h-32 flex flex-col items-center justify-center text-muted-foreground bg-card rounded-xl border border-dashed">
-                        <Package className="h-8 w-8 opacity-10 mb-2" />
-                        <p className="italic text-sm">История поставок пуста</p>
-                    </div>
+                    <EmptyState
+                        title="История поставок пуста"
+                        description="Оформите первую поставку, чтобы пополнить остатки на складе"
+                    />
                 ) : supplies.map(supply => (
                     <div 
                         key={supply.id} 
-                        className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm active:bg-slate-50 transition-colors cursor-pointer"
+                        className="bg-white rounded-2xl border border-slate-200 p-4 active:bg-slate-50 transition-colors cursor-pointer"
                         onClick={() => router.push(`/clubs/${clubId}/inventory/supplies/${supply.id}`)}
                     >
                         <div className="flex justify-between items-start mb-3">

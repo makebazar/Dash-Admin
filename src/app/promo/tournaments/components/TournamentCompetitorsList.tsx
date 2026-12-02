@@ -112,22 +112,22 @@ export function TournamentCompetitorsList({
     switch (status) {
       case "PAID":
         return (
-          <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1 shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5 shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             Подтвержден
           </span>
         );
       case "RESERVE":
         return (
-          <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20 flex items-center gap-1 shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+          <span className="text-[10px] font-black uppercase tracking-wider text-purple-400 flex items-center gap-1.5 shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
             В резерве
           </span>
         );
       default:
         return (
-          <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1 shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+          <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5 shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
             Ожидает
           </span>
         );
@@ -199,11 +199,11 @@ export function TournamentCompetitorsList({
       </div>
 
       {filteredCompetitors.length === 0 ? (
-        <div className="bg-[#0c0c0e]/80 border border-white/5 rounded-[2rem] p-12 text-center text-gray-500 text-xs font-bold uppercase tracking-widest">
+        <div className="bg-[#0c0c0e]/80 border border-white/5 rounded-2xl sm:rounded-[2rem] p-6 sm:p-12 text-center text-gray-500 text-xs font-bold uppercase tracking-widest">
           {search ? "Участники по вашему запросу не найдены" : "На этот турнир пока нет зарегистрированных участников"}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
           {filteredCompetitors.map((comp) => {
             const isMyComp = isUserCompetitor(comp);
             const isExpanded = expandedTeams[comp.id] ?? true;
@@ -217,14 +217,14 @@ export function TournamentCompetitorsList({
               <div
                 key={comp.id}
                 className={cn(
-                  "bg-[#0c0c0e]/95 border rounded-[2rem] p-5 transition-all space-y-4 shadow-lg",
+                  "bg-[#121214] border rounded-2xl p-4 sm:p-5 transition-all shadow-lg",
                   isMyComp
-                    ? "border-orange-500/50 shadow-orange-500/5 bg-gradient-to-b from-orange-500/[0.03] to-transparent"
-                    : "border-white/5 hover:border-white/15"
+                    ? "border-[#f5a623]/60 shadow-[0_0_20px_rgba(245,166,35,0.08)] bg-gradient-to-b from-[#f5a623]/[0.03] to-transparent"
+                    : "border-white/[0.08] hover:border-white/20"
                 )}
               >
-                {/* Header Row */}
-                <div className="flex items-start justify-between gap-3">
+                {/* Header Row: Identity & Status */}
+                <div className="flex items-center justify-between gap-3">
                   <div
                     onClick={() => {
                       if (!isTeam && comp.player_id && onSelectPlayer) {
@@ -232,7 +232,7 @@ export function TournamentCompetitorsList({
                       }
                     }}
                     className={cn(
-                      "min-w-0 flex-1 flex items-center gap-3.5",
+                      "min-w-0 flex-1 flex items-center gap-3",
                       !isTeam && comp.player_id && onSelectPlayer ? "cursor-pointer group" : ""
                     )}
                   >
@@ -243,10 +243,10 @@ export function TournamentCompetitorsList({
                           <img
                             src={comp.team_logo}
                             alt={comp.display_name}
-                            className="w-11 h-11 rounded-2xl object-cover border border-white/10 bg-black/40"
+                            className="w-10 h-10 rounded-xl object-cover border border-white/10 bg-black/40"
                           />
                         ) : (
-                          <div className="w-11 h-11 rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center font-black text-sm uppercase">
+                          <div className="w-10 h-10 rounded-xl bg-[#f5a623]/10 border border-[#f5a623]/20 text-[#f5a623] flex items-center justify-center font-black text-sm uppercase">
                             {comp.display_name.slice(0, 2)}
                           </div>
                         )
@@ -254,109 +254,141 @@ export function TournamentCompetitorsList({
                         <img
                           src={comp.player_avatar_url}
                           alt={comp.display_name}
-                          className="w-11 h-11 rounded-2xl object-cover border border-white/10 bg-black/40 group-hover:border-orange-500/50 transition-colors"
+                          className="w-10 h-10 rounded-xl object-cover border border-white/10 bg-black/40 group-hover:border-[#f5a623]/50 transition-colors"
                         />
                       ) : (
-                        <div className="w-11 h-11 rounded-2xl bg-white/5 border border-white/10 text-gray-400 flex items-center justify-center font-black text-xs uppercase group-hover:text-orange-400 group-hover:border-orange-500/30 transition-colors">
+                        <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-neutral-400 flex items-center justify-center font-black text-xs uppercase group-hover:text-[#f5a623] group-hover:border-[#f5a623]/30 transition-colors">
                           <User className="w-5 h-5" />
                         </div>
                       )}
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-sm font-black uppercase tracking-wide text-white truncate group-hover:text-orange-400 transition-colors">
+                      <div className="flex items-center gap-1.5">
+                        <h4 className="text-sm font-black uppercase tracking-wide text-white truncate group-hover:text-[#f5a623] transition-colors">
                           {comp.display_name}
                         </h4>
                         {!isTeam && comp.player_id && onSelectPlayer && (
-                          <span className="text-[9px] font-bold text-gray-500 group-hover:text-orange-400 transition-colors hidden sm:inline-block">
-                            Профиль ↗
+                          <span className="text-[10px] text-neutral-500 group-hover:text-[#f5a623] transition-colors">
+                            ↗
                           </span>
                         )}
                       </div>
-
-                      <div className="flex items-center gap-2 mt-1 text-[10px] text-gray-400 font-bold uppercase tracking-wider flex-wrap">
-                        {isTeam ? (
-                          <>
-                            {isDota ? (
-                              <span className="flex items-center gap-1.5">
-                                <span>AVG MMR:</span>
-                                <strong className="text-emerald-400 font-black font-mono">
-                                  {avgDotaMmr ? `${avgDotaMmr} MMR` : "—"}
-                                </strong>
-                              </span>
-                            ) : (
-                              <span className="flex items-center gap-1.5">
-                                <span>AVG ELO:</span>
-                                <strong className="text-yellow-400 font-black">
-                                  {avgElo || 1000}
-                                </strong>
-                              </span>
-                            )}
-                            {comp.team_members && (
-                              <>
-                                <span className="text-gray-700">•</span>
-                                <span>{comp.team_members.length} игроков</span>
-                              </>
-                            )}
-                          </>
-                        ) : isDota ? (
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {comp.player_dota_rank_tier ? (() => {
-                              const dRank = parseDotaRank(comp.player_dota_rank_tier, comp.player_dota_leaderboard_rank);
-                              return (
-                                <span className="inline-flex items-center bg-white/5 border border-white/10 px-2 py-0.5 rounded-lg">
-                                  <span className="text-[10px] font-black" style={{ color: dRank.color }}>{dRank.nameRu}</span>
-                                </span>
-                              );
-                            })() : (
-                              <span className="text-gray-500 text-[10px] font-bold">Без ранга</span>
-                            )}
-                            {comp.player_dota_mmr ? (
-                              <>
-                                <span className="text-gray-700">•</span>
-                                <strong className="text-emerald-400 font-black font-mono">
-                                  {comp.player_dota_mmr} MMR
-                                </strong>
-                              </>
-                            ) : null}
-                            {comp.player_dota_winrate ? (
-                              <>
-                                <span className="text-gray-700">•</span>
-                                <span className="text-gray-300 font-bold">
-                                  {comp.player_dota_winrate}% WR
-                                </span>
-                              </>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5">
-                            {faceitLvl && getFaceitLevelBadge(faceitLvl)}
-                            <span>ELO:</span>
-                            <strong className="text-yellow-400 font-black">
-                              {playerElo}
-                            </strong>
-                            {comp.player_faceit_link && (
-                              <a
-                                href={comp.player_faceit_link}
-                                target="_blank"
-                                rel="noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="text-[9px] font-extrabold text-orange-400 hover:text-orange-300 ml-1 inline-flex items-center gap-0.5"
-                                title="Открыть Faceit профиль"
-                              >
-                                Faceit ↗
-                              </a>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                      <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">
+                        {isTeam ? "Команда" : "Игрок"}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="shrink-0 flex items-center gap-2">
+                  <div className="shrink-0">
                     {getStatusBadge(comp.payment_status)}
                   </div>
+                </div>
+
+                {/* Structured Stats Grid (No nested pill boxes, clean columns with labels) */}
+                <div className="mt-3.5 pt-3 border-t border-white/[0.06] grid grid-cols-3 gap-2 text-left">
+                  {isTeam ? (
+                    <>
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                          Состав
+                        </span>
+                        <span className="text-xs font-bold text-neutral-200 mt-0.5 block truncate">
+                          {comp.team_members?.length || 0} игроков
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                          {isDota ? "Ср. MMR" : "Ср. ELO"}
+                        </span>
+                        <span className="text-xs font-black text-[#f5a623] font-mono mt-0.5 block">
+                          {isDota
+                            ? (avgDotaMmr ? `${avgDotaMmr}` : "—")
+                            : (avgElo || 1000)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                          Капитан
+                        </span>
+                        <span className="text-xs font-bold text-neutral-300 mt-0.5 block truncate">
+                          {comp.team_members?.find((m: any) => m.role === "captain")?.fullName || "—"}
+                        </span>
+                      </div>
+                    </>
+                  ) : isDota ? (
+                    <>
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                          Ранг
+                        </span>
+                        <span className="text-xs font-bold text-neutral-200 mt-0.5 block truncate">
+                          {comp.player_dota_rank_tier ? (() => {
+                            const dRank = parseDotaRank(comp.player_dota_rank_tier, comp.player_dota_leaderboard_rank);
+                            return <span style={{ color: dRank.color }}>{dRank.nameRu}</span>;
+                          })() : (
+                            <span className="text-neutral-500 font-normal">Без ранга</span>
+                          )}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                          MMR
+                        </span>
+                        <span className="text-xs font-black text-emerald-400 font-mono mt-0.5 block">
+                          {comp.player_dota_mmr ? `${comp.player_dota_mmr}` : "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                          Винрейт
+                        </span>
+                        <span className="text-xs font-bold text-neutral-200 mt-0.5 block">
+                          {comp.player_dota_winrate ? `${comp.player_dota_winrate}%` : "—"}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                          Faceit
+                        </span>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          {faceitLvl ? getFaceitLevelBadge(faceitLvl) : null}
+                          <span className="text-xs font-bold text-neutral-200">
+                            {faceitLvl ? `Lvl ${faceitLvl}` : "Не привязан"}
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                          ELO
+                        </span>
+                        <span className="text-xs font-black text-[#f5a623] font-mono mt-0.5 block">
+                          {playerElo}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                          Ссылка
+                        </span>
+                        {comp.player_faceit_link ? (
+                          <a
+                            href={comp.player_faceit_link}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-xs font-bold text-[#f5a623] hover:underline mt-0.5 inline-block"
+                          >
+                            Faceit ↗
+                          </a>
+                        ) : (
+                          <span className="text-xs text-neutral-500 mt-0.5 block">—</span>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Team Roster Members */}

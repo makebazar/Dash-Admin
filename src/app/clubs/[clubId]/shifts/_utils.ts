@@ -109,45 +109,7 @@ export const displayToLocalDateTime = (display: string) => {
   return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 };
 
-export function getMetricValue(shift: any, field: string): number {
-  if (!shift) return 0;
-
-  if (
-    field === "expenses" ||
-    field === "cash_income" ||
-    field === "card_income"
-  ) {
-    const keyMap: Record<string, string> = {
-      expenses: "expenses_cash",
-      cash_income: "cash_income",
-      card_income: "card_income",
-    };
-
-    const reportKey = keyMap[field];
-    const reportVal = shift.report_data?.[reportKey];
-
-    if (reportVal !== undefined) {
-      if (Array.isArray(reportVal)) {
-        return reportVal.reduce(
-          (sum: number, item: any) => sum + (Number(item.amount) || 0),
-          0,
-        );
-      }
-      return parseFloat(String(reportVal)) || 0;
-    }
-
-    return Number(shift[field]) || 0;
-  }
-
-  const val = shift.report_data?.[field];
-  if (Array.isArray(val)) {
-    return val.reduce(
-      (sum: number, item: any) => sum + (Number(item.amount) || 0),
-      0,
-    );
-  }
-  return parseFloat(String(val)) || 0;
-}
+export { getShiftMetricValue as getMetricValue } from "@/lib/shift-metrics";
 
 export function formatMoney(amount: number | string | any[] | null): string {
   if (amount === null || amount === undefined) return "0\u00A0₽";

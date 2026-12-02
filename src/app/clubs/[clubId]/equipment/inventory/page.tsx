@@ -14,29 +14,26 @@ import Link from "next/link";
 import * as XLSX from "xlsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
-  Plus,
-  Search,
-  AlertCircle,
-  LayoutGrid,
-  ChevronLeft,
   Loader2,
-  Info,
-  Wrench,
-  Archive,
-  Trash2,
-  Download,
-  Upload,
-  RefreshCw,
-  Box,
-  Clock3,
   ChevronDown,
   ChevronRight,
-  Copy,
   Check,
   ChevronsUpDown,
+  Plus,
+  Download,
+  Upload,
+  Copy,
+  Info,
+  Search,
+  RefreshCw,
+  Trash2,
+  Archive,
+  Wrench,
   ArrowLeftRight,
+  ChevronLeft,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -72,8 +69,15 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { cn, formatLocalDate } from "@/lib/utils";
-import { PageShell } from "@/components/layout/PageShell";
-import { renderEquipmentIcon } from "@/lib/equipment-icons";
+import {
+  PageShell,
+  PageHeader,
+  StatCard,
+  FilterBar,
+  PillTabs,
+  StatusDot,
+  SearchInput,
+} from "@/components/layout/PageShell";
 import {
   EQUIPMENT_STATUS_LABELS,
   COMPONENT_TYPES,
@@ -1321,8 +1325,6 @@ export default function EquipmentInventory() {
     );
   };
 
-  const getEquipmentIcon = (type: string, typeIcon?: string | null) =>
-    renderEquipmentIcon(type, typeIcon, "h-5 w-5");
 
   const isCleaningOverdue = (item: Equipment) => {
     if (item.maintenance_enabled === false) return false;
@@ -1392,104 +1394,89 @@ export default function EquipmentInventory() {
   // --- Stats calculation removed (now from server) ---
 
   return (
-    <PageShell maxWidth="5xl">
-      <div className="space-y-8 pb-28 sm:pb-12">
-        {/* Header & Breadcrumbs */}
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-8">
-            <div className="min-w-0">
-              <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 truncate">
-                Инвентаризация
-              </h1>
-              <p className="text-slate-500 text-lg mt-2">
-                База данных оборудования и периферии
-              </p>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
-              <Button
-                asChild
-                variant="outline"
-                className="hidden w-full md:inline-flex md:w-auto rounded-xl h-11 px-6 font-medium"
-              >
-                <Link href={`/clubs/${clubId}/equipment`}>
-                  <ChevronLeft className="mr-2 h-4 w-4" />
-                  Назад
-                </Link>
-              </Button>
-              <input
-                ref={importInputRef}
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                className="hidden"
-                onChange={handleImportFile}
-              />
+    <PageShell maxWidth="6xl">
+      <div className="space-y-6">
+        <input
+          ref={importInputRef}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          className="hidden"
+          onChange={handleImportFile}
+        />
+        <PageHeader
+          title="Инвентаризация"
+          description="Реестр оборудования, периферии и межклубных перемещений"
+          backHref={`/clubs/${clubId}/equipment`}
+          backLabel="Оборудование"
+          mobileActions={
+            <>
               <Button
                 variant="outline"
                 size="icon"
+                title="Импорт / экспорт"
+                aria-label="Импорт / экспорт"
                 onClick={() => setIsImportExportDialogOpen(true)}
-                className="rounded-xl h-11 w-11"
+                className="shrink-0"
               >
-                <Download className="h-5 w-5" />
+                <Download className="h-4 w-4" />
               </Button>
               <Button
                 variant="outline"
                 size="icon"
+                title="Копировать место"
+                aria-label="Копировать место"
                 onClick={openCloneDialog}
-                className="rounded-xl h-11 w-11"
+                className="shrink-0"
               >
-                <Copy className="h-5 w-5" />
+                <Copy className="h-4 w-4" />
               </Button>
-              <Button
-                onClick={handleCreate}
-                className="w-full bg-slate-900 text-white shadow-sm hover:bg-slate-800 sm:w-auto rounded-xl h-11 px-6 font-medium"
-              >
-                <Plus className="mr-2 h-4 w-4" />
-                Добавить оборудование
+              <Button onClick={handleCreate} className="flex-1 min-w-0">
+                <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+                <span className="truncate">Добавить</span>
               </Button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        >
+          <Button
+            variant="outline"
+            onClick={() => setIsImportExportDialogOpen(true)}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            Импорт / экспорт
+          </Button>
+          <Button
+            variant="outline"
+            onClick={openCloneDialog}
+          >
+            <Copy className="mr-2 h-4 w-4" />
+            Копировать место
+          </Button>
+          <Button onClick={handleCreate}>
+            <Plus className="mr-2 h-4 w-4" />
+            Добавить оборудование
+          </Button>
+        </PageHeader>
 
         <div className="space-y-6">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex gap-2">
-              <Button
-                variant={activeTab === "inventory" ? "default" : "outline"}
-                className={cn(
-                  "h-10 rounded-xl px-4",
-                  activeTab === "inventory"
-                    ? "bg-slate-900 text-white hover:bg-slate-800"
-                    : "bg-white",
-                )}
-                onClick={() => setTab("inventory")}
-              >
-                Реестр
-              </Button>
-              <Button
-                variant={activeTab === "transfers" ? "default" : "outline"}
-                className={cn(
-                  "h-10 rounded-xl px-4",
-                  activeTab === "transfers"
-                    ? "bg-slate-900 text-white hover:bg-slate-800"
-                    : "bg-white",
-                )}
-                onClick={() => setTab("transfers")}
-              >
-                Межклубные перемещения
-              </Button>
-            </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <PillTabs
+              items={[
+                { value: "inventory", label: "Реестр" },
+                { value: "transfers", label: "Межклубные перемещения" },
+              ]}
+              value={activeTab}
+              onChange={(val) => setTab(val as "inventory" | "transfers")}
+              fullWidthOnMobile
+            />
             {activeTab === "transfers" ? (
               <Button
                 variant="outline"
-                className="h-10 rounded-xl bg-white"
                 onClick={fetchInterclubTransfers}
                 disabled={isTransfersLoading}
               >
                 {isTransfersLoading ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                )}
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : null}
                 Обновить
               </Button>
             ) : null}
@@ -1497,7 +1484,7 @@ export default function EquipmentInventory() {
 
           {activeTab === "transfers" ? (
             <div className="space-y-4">
-              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -1644,83 +1631,35 @@ export default function EquipmentInventory() {
             </div>
           ) : (
             <>
-              {/* Dashboard Stats (New) */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
-                  <div className="flex items-center justify-between p-6 sm:p-8">
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">
-                        Всего единиц
-                      </p>
-                      <h3 className="text-2xl font-bold mt-1">
-                        {inventoryStats.total}
-                      </h3>
-                    </div>
-                    <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
-                      <Box className="h-6 w-6" />
-                    </div>
-                  </div>
-                </div>
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
-                  <div className="flex items-center justify-between p-6 sm:p-8">
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">
-                        На складе
-                      </p>
-                      <h3 className="text-2xl font-bold mt-1 text-amber-600">
-                        {inventoryStats.storage}
-                      </h3>
-                    </div>
-                    <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
-                      <Archive className="h-6 w-6" />
-                    </div>
-                  </div>
-                </div>
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
-                  <div className="flex items-center justify-between p-6 sm:p-8">
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">
-                        Просрочена чистка
-                      </p>
-                      <h3 className="text-2xl font-bold mt-1 text-rose-600">
-                        {inventoryStats.overdue_tasks}
-                      </h3>
-                    </div>
-                    <div className="p-3 bg-rose-50 text-rose-600 rounded-xl">
-                      <Clock3 className="h-6 w-6" />
-                    </div>
-                  </div>
-                </div>
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
-                  <div className="flex items-center justify-between p-6 sm:p-8">
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">
-                        С проблемами
-                      </p>
-                      <h3 className="text-2xl font-bold mt-1 text-orange-600">
-                        {inventoryStats.active_issues}
-                      </h3>
-                    </div>
-                    <div className="p-3 bg-orange-50 text-orange-600 rounded-xl">
-                      <AlertCircle className="h-6 w-6" />
-                    </div>
-                  </div>
-                </div>
+              {/* Standardized Stats */}
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
+                <StatCard label="Всего единиц" value={inventoryStats.total} />
+                <StatCard
+                  label="На складе"
+                  value={inventoryStats.storage}
+                  tone={inventoryStats.storage > 0 ? "warning" : "neutral"}
+                />
+                <StatCard
+                  label="Просрочена чистка"
+                  value={inventoryStats.overdue_tasks}
+                  tone={inventoryStats.overdue_tasks > 0 ? "danger" : "neutral"}
+                />
+                <StatCard
+                  label="С проблемами"
+                  value={inventoryStats.active_issues}
+                  tone={inventoryStats.active_issues > 0 ? "warning" : "neutral"}
+                />
               </div>
 
-              {/* Advanced Filters Bar */}
-              <div className="flex flex-col gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-                <div className="flex flex-col gap-4">
-                  <div className="relative w-full">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Поиск по названию, серийному номеру..."
-                      className="h-12 pl-10 bg-slate-50/50 border-slate-200 rounded-xl font-medium text-slate-900 focus:bg-white"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,160px))_auto] xl:items-center">
+              {/* Standardized Filters Bar */}
+              <FilterBar>
+                <div className="flex flex-col gap-3">
+                  <SearchInput
+                    placeholder="Поиск по названию, серийному номеру..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto] xl:items-center">
                     <Select
                       value={typeFilter}
                       onValueChange={handleFilterChange(setTypeFilter)}
@@ -1803,8 +1742,8 @@ export default function EquipmentInventory() {
                         setPage(1);
                       }}
                     >
-                      <RefreshCw className="mr-2 h-4 w-4 xl:mr-0" />
-                      <span className="xl:hidden">Сбросить фильтры</span>
+                      <RefreshCw className="mr-2 h-4 w-4" />
+                      Сбросить
                     </Button>
                   </div>
                 </div>
@@ -1823,8 +1762,8 @@ export default function EquipmentInventory() {
                         className="shrink-0 whitespace-nowrap justify-start hover:bg-blue-100 hover:text-blue-800 sm:justify-center"
                         onClick={handleBulkRepair}
                       >
-                        <Wrench className="h-3.5 w-3.5 mr-2" /> Отправить в
-                        ремонт
+                        <Wrench className="mr-2 h-3.5 w-3.5" />
+                        Отправить в ремонт
                       </Button>
                       <Button
                         size="sm"
@@ -1832,7 +1771,8 @@ export default function EquipmentInventory() {
                         className="shrink-0 whitespace-nowrap justify-start hover:bg-blue-100 hover:text-blue-800 sm:justify-center"
                         onClick={handleBulkArchive}
                       >
-                        <Archive className="h-3.5 w-3.5 mr-2" /> Списать
+                        <Archive className="mr-2 h-3.5 w-3.5" />
+                        Списать
                       </Button>
                       <Button
                         size="sm"
@@ -1840,7 +1780,8 @@ export default function EquipmentInventory() {
                         className="shrink-0 whitespace-nowrap justify-start hover:bg-rose-100 hover:text-rose-800 sm:justify-center"
                         onClick={handleBulkDelete}
                       >
-                        <Trash2 className="h-3.5 w-3.5 mr-2" /> Удалить
+                        <Trash2 className="mr-2 h-3.5 w-3.5" />
+                        Удалить
                       </Button>
                       <Button
                         size="sm"
@@ -1848,7 +1789,7 @@ export default function EquipmentInventory() {
                         className="shrink-0 whitespace-nowrap justify-start hover:bg-blue-100 hover:text-blue-800 sm:justify-center"
                         onClick={openInterclubDialog}
                       >
-                        <ArrowLeftRight className="h-3.5 w-3.5 mr-2" />{" "}
+                        <ArrowLeftRight className="mr-2 h-3.5 w-3.5" />
                         Переместить
                       </Button>
                       <Button
@@ -1862,15 +1803,15 @@ export default function EquipmentInventory() {
                     </div>
                   </div>
                 )}
-              </div>
+              </FilterBar>
 
               {/* Data Table */}
-              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="space-y-4 p-4 sm:p-6 md:hidden">
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                <div className="space-y-3 p-3.5 sm:p-5 md:hidden">
                   {isLoading ? (
                     <div className="flex h-40 flex-col items-center justify-center text-center">
-                      <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                      <p className="mt-2 text-sm text-muted-foreground">
+                      <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+                      <p className="mt-2 text-xs text-slate-500">
                         Загрузка реестра...
                       </p>
                     </div>
@@ -1907,189 +1848,138 @@ export default function EquipmentInventory() {
                             onClick={() => toggleGroup(groupId)}
                           >
                             <div
-                              className="pt-1"
+                              className="pt-0.5"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <input
-                                type="checkbox"
-                                className={cn(
-                                  "rounded border-gray-300",
-                                  someGroupSelected && "opacity-50",
-                                )}
-                                checked={groupSelectedCount > 0}
-                                onChange={() =>
+                              <Checkbox
+                                checked={
+                                  allGroupSelected
+                                    ? true
+                                    : someGroupSelected
+                                      ? "indeterminate"
+                                      : false
+                                }
+                                onCheckedChange={() =>
                                   toggleGroupSelection(groupId, group.items)
                                 }
                               />
                             </div>
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                {groupId === "unassigned" ? (
-                                  <Box className="h-4 w-4 shrink-0 text-amber-600" />
-                                ) : (
-                                  <LayoutGrid className="h-4 w-4 shrink-0 text-indigo-600" />
-                                )}
-                                <p className="truncate font-semibold text-slate-900">
+                              <div className="flex items-baseline gap-2">
+                                <p className="truncate text-sm font-semibold text-slate-900">
                                   {group.name}
                                 </p>
-                                <Badge className="border-none bg-indigo-600 text-[10px] text-white">
-                                  {group.items.length}
-                                </Badge>
+                                <span className="shrink-0 text-xs text-slate-400 tabular-nums">
+                                  · {group.items.length} устр.
+                                </span>
                               </div>
                               {group.zone && (
-                                <p className="mt-1 text-xs text-muted-foreground">
+                                <p className="mt-0.5 text-xs text-slate-500">
                                   {group.zone}
                                 </p>
                               )}
-                              <div className="mt-3 flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                <span
-                                  className={cn(
-                                    issuesCount > 0
-                                      ? "text-orange-700"
-                                      : "text-slate-400",
-                                  )}
-                                >
-                                  Проблемы {issuesCount}
-                                </span>
-                                <span
-                                  className={cn(
-                                    maintenanceOffCount > 0
-                                      ? "text-slate-700"
-                                      : "text-slate-400",
-                                  )}
-                                >
-                                  Откл. обслуж {maintenanceOffCount}
-                                </span>
-                                <span
-                                  className={cn(
-                                    overdueCount > 0
-                                      ? "text-amber-700"
-                                      : "text-slate-400",
-                                  )}
-                                >
-                                  Просроч. {overdueCount}
-                                </span>
+                              <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                {issuesCount > 0 && (
+                                  <StatusDot tone="warning">
+                                    {issuesCount} пробл.
+                                  </StatusDot>
+                                )}
+                                {overdueCount > 0 && (
+                                  <StatusDot tone="danger">
+                                    {overdueCount} просроч.
+                                  </StatusDot>
+                                )}
+                                {maintenanceOffCount > 0 && (
+                                  <StatusDot tone="neutral">
+                                    {maintenanceOffCount} без ТО
+                                  </StatusDot>
+                                )}
+                                {issuesCount === 0 && overdueCount === 0 && maintenanceOffCount === 0 && (
+                                  <StatusDot tone="success">В норме</StatusDot>
+                                )}
                               </div>
                             </div>
-                            <div className="pt-1 text-slate-400">
+                            <div className="pt-0.5 text-slate-400">
                               {isExpanded ? (
-                                <ChevronDown className="h-5 w-5" />
+                                <ChevronDown className="h-4 w-4 text-slate-900" />
                               ) : (
-                                <ChevronRight className="h-5 w-5" />
+                                <ChevronRight className="h-4 w-4" />
                               )}
                             </div>
                           </div>
 
                           {isExpanded && (
-                            <div className="space-y-4 border-t border-slate-100 bg-slate-50/50 p-4 sm:p-6">
+                            <div className="divide-y divide-slate-100 border-t border-slate-100 bg-[#FAFAFA]/40">
                               {group.items.map((item) => (
                                 <div
                                   key={item.id}
                                   className={cn(
-                                    "rounded-2xl border bg-white p-4 shadow-sm hover:shadow-md transition-shadow cursor-pointer",
-                                    selectedIds.has(item.id) &&
-                                      "border-indigo-200 bg-indigo-50/40",
-                                    !selectedIds.has(item.id) &&
-                                      (item.open_issues_count || 0) > 0 &&
-                                      "border-orange-200",
+                                    "flex items-start gap-3 px-4 py-3 transition-colors hover:bg-slate-50/80 cursor-pointer",
+                                    selectedIds.has(item.id) && "bg-slate-100/70",
                                   )}
                                   onClick={(event) =>
                                     handleEquipmentRowClick(event, item)
                                   }
                                 >
-                                  <div className="flex items-start gap-3">
-                                    <div className="pt-1">
-                                      <input
-                                        type="checkbox"
-                                        className="rounded border-gray-300"
-                                        checked={selectedIds.has(item.id)}
-                                        onChange={() =>
-                                          toggleSelection(item.id)
-                                        }
-                                      />
-                                    </div>
-                                    <div
-                                      className={cn(
-                                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-slate-50 text-slate-500",
-                                        (item.open_issues_count || 0) > 0 &&
-                                          "border-orange-200 text-orange-700",
-                                      )}
-                                    >
-                                      {getEquipmentIcon(
-                                        item.type,
-                                        item.type_icon,
-                                      )}
-                                    </div>
-                                    <div className="min-w-0 flex-1 space-y-3">
-                                      <div className="flex items-start justify-between gap-2">
-                                        <div className="min-w-0">
-                                          <p className="truncate text-sm font-semibold text-slate-900">
-                                            {item.name}
-                                          </p>
-                                          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                                            {item.type_name || item.type}
-                                          </p>
-                                        </div>
+                                  <div
+                                    className="pt-0.5"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <Checkbox
+                                      checked={selectedIds.has(item.id)}
+                                      onCheckedChange={() =>
+                                        toggleSelection(item.id)
+                                      }
+                                    />
+                                  </div>
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <p className="truncate text-sm font-medium text-slate-900">
+                                        {item.name}
+                                      </p>
+                                      <div className="shrink-0">
                                         {getStatusBadge(item)}
                                       </div>
-                                      {(item.open_issues_count || 0) > 0 && (
-                                        <Badge className="border-none bg-orange-600 text-[10px] font-black text-white">
-                                          <AlertCircle className="mr-1 h-3 w-3" />
-                                          {item.open_issues_count || 0} проблем
-                                        </Badge>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
+                                      <span>{item.type_name || item.type}</span>
+                                      {(item.brand || item.model) && (
+                                        <>
+                                          <span>·</span>
+                                          <span className="truncate">
+                                            {[item.brand, item.model].filter(Boolean).join(" ")}
+                                          </span>
+                                        </>
                                       )}
-                                      <div className="grid grid-cols-1 gap-3 text-xs">
-                                        <div>
-                                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                                            Идентификация
-                                          </p>
-                                          {item.identifier ? (
-                                            <code className="mt-1 inline-block rounded-lg border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                                              {item.identifier}
-                                            </code>
-                                          ) : (
-                                            <p className="mt-1 text-muted-foreground">
-                                              —
-                                            </p>
-                                          )}
-                                          <p className="mt-1 text-[11px] text-muted-foreground">
-                                            {item.brand} {item.model}
-                                          </p>
-                                        </div>
-                                        <div>
-                                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                                            Расположение
-                                          </p>
-                                          {item.workstation_name ? (
-                                            <div className="mt-1 flex items-center gap-2">
-                                              <LayoutGrid className="h-3.5 w-3.5 text-muted-foreground" />
-                                              <div className="min-w-0">
-                                                <p className="truncate font-medium text-slate-700">
-                                                  {item.workstation_name}
-                                                </p>
-                                                <p className="text-[10px] text-muted-foreground">
-                                                  {item.workstation_zone}
-                                                </p>
-                                              </div>
-                                            </div>
-                                          ) : (
-                                            <div className="mt-1 flex items-center gap-2">
-                                              <Box className="h-3.5 w-3.5 text-amber-500" />
-                                              <span className="font-medium text-amber-600">
-                                                Склад
-                                              </span>
-                                            </div>
-                                          )}
-                                        </div>
-                                        <div>
-                                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                                            Гарантия
-                                          </p>
-                                          <div className="mt-1">
-                                            {renderWarrantyInfo(item, true)}
-                                          </div>
-                                        </div>
-                                      </div>
+                                      {item.identifier && (
+                                        <>
+                                          <span>·</span>
+                                          <span className="font-mono text-[11px] text-slate-600">
+                                            {item.identifier}
+                                          </span>
+                                        </>
+                                      )}
+                                      {(item.open_issues_count || 0) > 0 && (
+                                        <>
+                                          <span>·</span>
+                                          <span className="font-medium text-amber-700">
+                                            {item.open_issues_count} пробл.
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
+                                      <span>
+                                        {item.workstation_name
+                                          ? item.workstation_name
+                                          : "Склад"}
+                                      </span>
+                                      {item.warranty_expires && (
+                                        <>
+                                          <span>·</span>
+                                          {renderWarrantyInfo(item, true)}
+                                        </>
+                                      )}
                                     </div>
                                   </div>
                                 </div>
@@ -2101,10 +1991,8 @@ export default function EquipmentInventory() {
                     })
                   ) : filteredEquipment.length === 0 ? (
                     <div className="flex h-40 flex-col items-center justify-center rounded-xl border border-dashed text-center text-muted-foreground">
-                      <div className="rounded-full bg-slate-100 p-4">
-                        <Search className="h-8 w-8 opacity-20" />
-                      </div>
-                      <p className="mt-3 text-base font-semibold">
+                      <Search className="mb-2 h-8 w-8 opacity-20" />
+                      <p className="text-base font-semibold">
                         Ничего не найдено
                       </p>
                       <p className="mt-1 max-w-xs text-sm">
@@ -2121,9 +2009,7 @@ export default function EquipmentInventory() {
                       <TableHeader className="bg-slate-50/50">
                         <TableRow>
                           <TableHead className="w-10">
-                            <input
-                              type="checkbox"
-                              className="rounded border-gray-300"
+                            <Checkbox
                               checked={
                                 filteredEquipment.length > 0 &&
                                 selectedIds.size ===
@@ -2131,8 +2017,12 @@ export default function EquipmentInventory() {
                                     filteredEquipment.length,
                                     SELECTION_LIMIT,
                                   )
+                                  ? true
+                                  : selectedIds.size > 0
+                                    ? "indeterminate"
+                                    : false
                               }
-                              onChange={handleSelectAll}
+                              onCheckedChange={handleSelectAll}
                             />
                           </TableHead>
                           <TableHead className="w-75">
@@ -2190,78 +2080,67 @@ export default function EquipmentInventory() {
                                   className="w-10"
                                   onClick={(e) => e.stopPropagation()}
                                 >
-                                  <input
-                                    type="checkbox"
-                                    className={cn(
-                                      "rounded border-gray-300",
-                                      someGroupSelected && "opacity-50",
-                                    )}
-                                    checked={groupSelectedCount > 0}
-                                    onChange={() =>
+                                  <Checkbox
+                                    checked={
+                                      allGroupSelected
+                                        ? true
+                                        : someGroupSelected
+                                          ? "indeterminate"
+                                          : false
+                                    }
+                                    onCheckedChange={() =>
                                       toggleGroupSelection(groupId, group.items)
                                     }
                                   />
                                 </TableCell>
-                                <TableCell colSpan={5} className="py-4">
-                                  <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                      <div className="text-slate-500">
+                                <TableCell colSpan={5} className="py-3.5">
+                                  <div className="flex items-center justify-between gap-4">
+                                    <div className="flex min-w-0 items-center gap-3">
+                                      <div className="text-slate-400">
                                         {isExpanded ? (
-                                          <ChevronDown className="h-5 w-5" />
+                                          <ChevronDown className="h-4 w-4 text-slate-900" />
                                         ) : (
-                                          <ChevronRight className="h-5 w-5" />
+                                          <ChevronRight className="h-4 w-4" />
                                         )}
                                       </div>
-                                      <div className="flex items-center gap-2">
-                                        {groupId === "unassigned" ? (
-                                          <Box className="h-5 w-5 text-amber-600" />
-                                        ) : (
-                                          <LayoutGrid className="h-5 w-5 text-indigo-600" />
-                                        )}
-                                        <span className="font-black text-sm uppercase tracking-wider text-slate-800">
+                                      <div className="flex min-w-0 items-baseline gap-2">
+                                        <span className="truncate text-sm font-semibold text-slate-900">
                                           {group.name}
-                                          {group.zone && (
-                                            <span className="text-slate-500 font-bold ml-3">
-                                              | {group.zone}
-                                            </span>
-                                          )}
                                         </span>
-                                        <Badge className="ml-3 bg-indigo-600 text-white border-none text-[10px] font-black px-2">
-                                          {group.items.length}
-                                        </Badge>
+                                        {group.zone && (
+                                          <span className="shrink-0 text-xs text-slate-500">
+                                            · {group.zone}
+                                          </span>
+                                        )}
+                                        <span className="shrink-0 text-xs text-slate-400 tabular-nums">
+                                          · {group.items.length} устр.
+                                        </span>
                                       </div>
                                     </div>
 
-                                    <div className="flex items-center gap-4 text-[10px] text-slate-500 font-black uppercase tracking-widest">
-                                      <span
-                                        className={cn(
-                                          issuesCount > 0
-                                            ? "text-orange-700"
-                                            : "text-slate-400",
+                                    <div className="flex shrink-0 items-center gap-4">
+                                      {issuesCount > 0 && (
+                                        <StatusDot tone="warning">
+                                          {issuesCount} пробл.
+                                        </StatusDot>
+                                      )}
+                                      {overdueCount > 0 && (
+                                        <StatusDot tone="danger">
+                                          {overdueCount} просроч.
+                                        </StatusDot>
+                                      )}
+                                      {maintenanceOffCount > 0 && (
+                                        <StatusDot tone="neutral">
+                                          {maintenanceOffCount} без ТО
+                                        </StatusDot>
+                                      )}
+                                      {issuesCount === 0 &&
+                                        overdueCount === 0 &&
+                                        maintenanceOffCount === 0 && (
+                                          <StatusDot tone="success">
+                                            В норме
+                                          </StatusDot>
                                         )}
-                                      >
-                                        Проблемы {issuesCount}
-                                      </span>
-                                      <div className="h-3 w-px bg-slate-300" />
-                                      <span
-                                        className={cn(
-                                          maintenanceOffCount > 0
-                                            ? "text-slate-700"
-                                            : "text-slate-400",
-                                        )}
-                                      >
-                                        Откл. обслуж {maintenanceOffCount}
-                                      </span>
-                                      <div className="h-3 w-px bg-slate-300" />
-                                      <span
-                                        className={cn(
-                                          overdueCount > 0
-                                            ? "text-amber-700"
-                                            : "text-slate-400",
-                                        )}
-                                      >
-                                        Чистка просроч. {overdueCount}
-                                      </span>
                                     </div>
                                   </div>
                                 </TableCell>
@@ -2306,46 +2185,33 @@ export default function EquipmentInventory() {
                                       handleEquipmentRowClick(event, item)
                                     }
                                   >
-                                    <TableCell className="pl-6">
-                                      <input
-                                        type="checkbox"
-                                        className="rounded border-gray-300"
+                                    <TableCell
+                                      className="pl-6"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Checkbox
                                         checked={selectedIds.has(item.id)}
-                                        onChange={() =>
+                                        onCheckedChange={() =>
                                           toggleSelection(item.id)
                                         }
                                       />
                                     </TableCell>
                                     <TableCell>
                                       <div className="flex items-center gap-3">
-                                        <div
-                                          className={cn(
-                                            "h-10 w-10 bg-white rounded-xl flex items-center justify-center text-slate-400 group-hover:shadow-md transition-all border border-slate-100",
-                                            (item.open_issues_count || 0) > 0
-                                              ? "text-orange-700 border-orange-200 group-hover:border-orange-300"
-                                              : "group-hover:text-indigo-600 group-hover:border-indigo-100",
-                                          )}
-                                        >
-                                          {getEquipmentIcon(
-                                            item.type,
-                                            item.type_icon,
-                                          )}
-                                        </div>
                                         <div>
                                           <div className="flex items-center gap-2">
-                                            <p className="font-bold text-sm text-slate-800">
+                                            <p className="font-semibold text-sm text-slate-900">
                                               {item.name}
                                             </p>
                                             {(item.open_issues_count || 0) >
                                               0 && (
-                                              <Badge className="bg-orange-600 text-white border-none text-[10px] font-black px-2 py-0">
-                                                <AlertCircle className="h-3 w-3 mr-1" />
+                                              <span className="inline-flex items-center rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
                                                 {item.open_issues_count || 0}{" "}
                                                 проблем
-                                              </Badge>
+                                              </span>
                                             )}
                                           </div>
-                                          <p className="text-[10px] text-slate-400 uppercase tracking-widest font-black">
+                                          <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">
                                             {item.type_name || item.type}
                                           </p>
                                         </div>
@@ -2397,9 +2263,7 @@ export default function EquipmentInventory() {
                             className="h-64 text-center text-muted-foreground"
                           >
                             <div className="flex flex-col items-center gap-2">
-                              <div className="p-4 bg-slate-100 rounded-full">
-                                <Search className="h-8 w-8 opacity-20" />
-                              </div>
+                              <Search className="h-8 w-8 opacity-20" />
                               <p className="font-semibold text-lg">
                                 Ничего не найдено
                               </p>
@@ -2423,30 +2287,20 @@ export default function EquipmentInventory() {
                               handleEquipmentRowClick(event, item)
                             }
                           >
-                            <TableCell>
-                              <input
-                                type="checkbox"
-                                className="rounded border-gray-300"
+                            <TableCell onClick={(e) => e.stopPropagation()}>
+                              <Checkbox
                                 checked={selectedIds.has(item.id)}
-                                onChange={() => toggleSelection(item.id)}
+                                onCheckedChange={() => toggleSelection(item.id)}
                               />
                             </TableCell>
                             <TableCell>
-                              <div className="flex items-center gap-3">
-                                <div className="h-10 w-10 bg-slate-100 rounded-lg flex items-center justify-center text-slate-500 group-hover:bg-white group-hover:shadow-sm transition-all border border-transparent group-hover:border-slate-200">
-                                  {getEquipmentIcon(item.type, item.type_icon)}
-                                </div>
-                                <div>
-                                  <p className="font-semibold text-sm">
-                                    {item.name}
-                                  </p>
-                                  <Badge
-                                    variant="secondary"
-                                    className="text-[10px] h-5 px-1.5 font-normal bg-slate-100 text-slate-500"
-                                  >
-                                    {item.type_name || item.type}
-                                  </Badge>
-                                </div>
+                              <div>
+                                <p className="font-semibold text-sm text-slate-900">
+                                  {item.name}
+                                </p>
+                                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                  {item.type_name || item.type}
+                                </p>
                               </div>
                             </TableCell>
                             <TableCell>
@@ -2467,24 +2321,18 @@ export default function EquipmentInventory() {
                             </TableCell>
                             <TableCell>
                               {item.workstation_name ? (
-                                <div className="flex items-center gap-2">
-                                  <LayoutGrid className="h-3.5 w-3.5 text-muted-foreground" />
-                                  <div className="flex flex-col">
-                                    <span className="text-xs font-medium">
-                                      {item.workstation_name}
-                                    </span>
-                                    <span className="text-[10px] text-muted-foreground">
-                                      {item.workstation_zone}
-                                    </span>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-2">
-                                  <Box className="h-3.5 w-3.5 text-amber-500" />
-                                  <span className="text-xs text-amber-600 font-medium">
-                                    Склад
+                                <div className="flex flex-col">
+                                  <span className="text-xs font-medium">
+                                    {item.workstation_name}
+                                  </span>
+                                  <span className="text-[10px] text-muted-foreground">
+                                    {item.workstation_zone}
                                   </span>
                                 </div>
+                              ) : (
+                                <span className="text-xs text-amber-600 font-medium">
+                                  Склад
+                                </span>
                               )}
                             </TableCell>
                             <TableCell>{getStatusBadge(item)}</TableCell>
@@ -2518,6 +2366,7 @@ export default function EquipmentInventory() {
                         disabled={page === 1}
                         className="h-8 bg-white"
                       >
+                        <ChevronLeft className="mr-2 h-4 w-4" />
                         Назад
                       </Button>
                       <div className="text-xs text-muted-foreground sm:hidden">
@@ -2587,17 +2436,6 @@ export default function EquipmentInventory() {
               </div>
             </>
           )}
-        </div>
-
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-background/80 md:hidden">
-          <div className="mx-auto flex max-w-7xl gap-2">
-            <Button asChild variant="outline" className="h-11 flex-1">
-              <Link href={`/clubs/${clubId}/equipment`}>
-                <ChevronLeft className="mr-2 h-4 w-4" />
-                Назад
-              </Link>
-            </Button>
-          </div>
         </div>
 
         <Dialog open={isCloneDialogOpen} onOpenChange={setIsCloneDialogOpen}>
@@ -2726,9 +2564,7 @@ export default function EquipmentInventory() {
               >
                 {isCloning ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Copy className="mr-2 h-4 w-4" />
-                )}
+                ) : (<Copy className="mr-2 h-4 w-4" />)}
                 Скопировать
               </Button>
             </DialogFooter>
@@ -2750,21 +2586,19 @@ export default function EquipmentInventory() {
 
             <div className="space-y-5 pt-2">
               <div className="rounded-xl border bg-slate-50 p-4">
-                <div className="flex items-start gap-3">
-                  <Info className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
-                  <div className="space-y-2 text-sm text-slate-600">
-                    <p className="font-medium text-slate-900">
-                      Как работает импорт
-                    </p>
-                    <p>
-                      Сначала создай зоны и места в разделе рабочих мест. Импорт
-                      не создаёт локации автоматически.
-                    </p>
-                    <p>
-                      Если в файле заполнено поле `Место`, оно должно уже
-                      существовать в клубе. Иначе строка попадёт в ошибки.
-                    </p>
-                  </div>
+                <div className="space-y-2 text-sm text-slate-600">
+                  <Info className="mb-1 h-4 w-4 text-slate-500" />
+                  <p className="font-medium text-slate-900">
+                    Как работает импорт
+                  </p>
+                  <p>
+                    Сначала создай зоны и места в разделе рабочих мест. Импорт
+                    не создаёт локации автоматически.
+                  </p>
+                  <p>
+                    Если в файле заполнено поле `Место`, оно должно уже
+                    существовать в клубе. Иначе строка попадёт в ошибки.
+                  </p>
                 </div>
               </div>
 
@@ -2789,10 +2623,10 @@ export default function EquipmentInventory() {
                 <button
                   type="button"
                   onClick={handleDownloadTemplate}
-                  className="rounded-xl border bg-white p-4 text-left shadow-sm transition hover:border-slate-300 hover:shadow-md"
+                  className="rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-slate-300"
                 >
-                  <Download className="h-5 w-5 text-slate-700" />
-                  <div className="mt-3 text-sm font-semibold text-slate-900">
+                  <Download className="mb-2 h-4 w-4 text-slate-700" />
+                  <div className="text-sm font-semibold text-slate-900">
                     Скачать шаблон
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
@@ -2803,10 +2637,10 @@ export default function EquipmentInventory() {
                 <button
                   type="button"
                   onClick={handleExport}
-                  className="rounded-xl border bg-white p-4 text-left shadow-sm transition hover:border-slate-300 hover:shadow-md"
+                  className="rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-slate-300"
                 >
-                  <Download className="h-5 w-5 text-slate-700" />
-                  <div className="mt-3 text-sm font-semibold text-slate-900">
+                  <Download className="mb-2 h-4 w-4 text-slate-700" />
+                  <div className="text-sm font-semibold text-slate-900">
                     Экспорт XLSX
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
@@ -2819,18 +2653,16 @@ export default function EquipmentInventory() {
                   onClick={handleImportClick}
                   disabled={!hasImportLocations || isImporting}
                   className={cn(
-                    "rounded-xl border bg-white p-4 text-left shadow-sm transition",
+                    "rounded-xl border border-slate-200 bg-white p-4 text-left transition",
                     hasImportLocations
-                      ? "hover:border-slate-300 hover:shadow-md"
+                      ? "hover:border-slate-300"
                       : "cursor-not-allowed opacity-60",
                   )}
                 >
                   {isImporting ? (
-                    <Loader2 className="h-5 w-5 animate-spin text-slate-700" />
-                  ) : (
-                    <Upload className="h-5 w-5 text-slate-700" />
-                  )}
-                  <div className="mt-3 text-sm font-semibold text-slate-900">
+                    <Loader2 className="mb-2 h-4 w-4 animate-spin text-slate-700" />
+                  ) : (<Upload className="mb-2 h-4 w-4 text-slate-700" />)}
+                  <div className="text-sm font-semibold text-slate-900">
                     Импорт файла
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
@@ -2992,9 +2824,7 @@ export default function EquipmentInventory() {
               >
                 {isSaving ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <ArrowLeftRight className="mr-2 h-4 w-4" />
-                )}
+                ) : null}
                 Создать перемещение
               </Button>
             </DialogFooter>
@@ -3375,10 +3205,9 @@ export default function EquipmentInventory() {
                           оборудования.
                         </p>
                       </div>
-                      <div className="flex gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
-                        <Info className="h-5 w-5 shrink-0 text-blue-500" />
-                        <div className="text-sm text-blue-700">
-                          <p className="font-semibold">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <div className="text-sm text-slate-700">
+                          <p className="font-semibold text-slate-900">
                             Настройка обслуживания
                           </p>
                           <ul className="mt-1 ml-4 list-disc space-y-1 opacity-80">

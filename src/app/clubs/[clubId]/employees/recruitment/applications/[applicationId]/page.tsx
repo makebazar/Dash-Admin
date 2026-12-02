@@ -235,7 +235,7 @@ export default function RecruitmentApplicationDetailsPage() {
 
     if (!details) {
         return (
-            <PageShell maxWidth="5xl">
+            <PageShell maxWidth="6xl">
                 <Button variant="outline" asChild className="mb-6 rounded-xl border-slate-200">
                     <Link href={`/clubs/${clubId}/employees/recruitment/applications`}>
                         <ArrowLeft className="mr-2 h-4 w-4" />
@@ -250,7 +250,7 @@ export default function RecruitmentApplicationDetailsPage() {
     }
 
     return (
-        <PageShell maxWidth="5xl">
+        <PageShell maxWidth="6xl">
             <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-12">
                 <div className="space-y-3">
                     <div className="mb-4 hidden sm:block">

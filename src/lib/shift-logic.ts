@@ -299,7 +299,9 @@ export async function executeShiftClose(
     // Extract system metrics for separate columns
     const cashIncome = sumMetric(safeReportData["cash_income"]);
     const cardIncome = sumMetric(safeReportData["card_income"]);
-    const expenses = sumMetric(safeReportData["expenses_cash"]);
+    const expenses =
+      sumMetric(safeReportData["expenses_cash"]) ||
+      sumMetric(safeReportData["expenses"]);
     const comment = safeReportData["shift_comment"] || "";
 
     const templateRes = await query(

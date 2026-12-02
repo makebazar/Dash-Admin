@@ -112,6 +112,7 @@ async function ensureTournamentsSchema(client: any) {
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS tag VARCHAR(10);
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS logo_url TEXT;
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS format_type VARCHAR(20) DEFAULT '5vs5';
+      ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS discipline VARCHAR(50) DEFAULT 'cs2';
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS rename_requested BOOLEAN DEFAULT FALSE;
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS rename_reason TEXT;
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS rename_requested_at TIMESTAMPTZ;
@@ -448,7 +449,9 @@ export async function GET(
       const search = url.searchParams.get("search") || "";
       let teamsQuery = `
         SELECT t.id, t.club_id, t.name, t.tag, t.captain_phone, t.logo_url,
-               COALESCE(t.format_type, '5vs5') as format_type, t.join_code, t.created_at,
+               COALESCE(t.format_type, '5vs5') as format_type,
+               COALESCE(t.discipline, 'cs2') as discipline,
+               t.join_code, t.created_at,
                t.rename_requested, t.rename_reason, t.rename_requested_at,
                cp.full_name as captain_name, cp.nickname as captain_nickname
         FROM promo_teams t
@@ -1186,7 +1189,7 @@ export async function POST(
 
     // Action: SAVE TEAM
     if (action === "save_team") {
-      const { id, name, tag, formatType, captainPhone, members } = body;
+      const { id, name, tag, formatType, discipline, captainPhone, members } = body;
       if (!name || !name.trim()) {
         return NextResponse.json({ error: "Укажите название команды" }, { status: 400 });
       }
@@ -1197,21 +1200,22 @@ export async function POST(
 
       await client.query("BEGIN");
       let teamId = id ? parseInt(String(id)) : null;
+      const cleanDiscipline = discipline === "dota2" ? "dota2" : "cs2";
 
       if (teamId) {
         await client.query(
           `UPDATE promo_teams
-           SET name = $1, tag = $2, format_type = $3, captain_phone = $4
+           SET name = $1, tag = $2, format_type = $3, captain_phone = $4, discipline = COALESCE($7, discipline)
            WHERE id = $5 AND club_id = $6`,
-          [name.trim(), tag ? tag.trim().toUpperCase() : null, formatType || '5vs5', cleanCapPhone, teamId, parsedClubId]
+          [name.trim(), tag ? tag.trim().toUpperCase() : null, formatType || '5vs5', cleanCapPhone, teamId, parsedClubId, discipline || null]
         );
       } else {
         const joinCode = Math.random().toString(36).substring(2, 8).toUpperCase();
         const newTeam = await client.query(
-          `INSERT INTO promo_teams (club_id, name, tag, format_type, captain_phone, join_code)
-           VALUES ($1, $2, $3, $4, $5, $6)
+          `INSERT INTO promo_teams (club_id, name, tag, format_type, captain_phone, join_code, discipline)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
            RETURNING id`,
-          [parsedClubId, name.trim(), tag ? tag.trim().toUpperCase() : null, formatType || '5vs5', cleanCapPhone, joinCode]
+          [parsedClubId, name.trim(), tag ? tag.trim().toUpperCase() : null, formatType || '5vs5', cleanCapPhone, joinCode, cleanDiscipline]
         );
         teamId = newTeam.rows[0].id;
       }

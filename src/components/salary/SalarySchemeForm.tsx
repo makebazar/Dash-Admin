@@ -44,7 +44,6 @@ import {
   Coins,
   ShieldAlert,
   ArrowRight,
-  Trophy,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -55,6 +54,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { PageHeader, PageSkeleton, PillTabs } from "@/components/layout/PageShell";
 
 const BONUS_TYPES = [
   {
@@ -63,9 +63,9 @@ const BONUS_TYPES = [
     description:
       "Премия за высокую выручку. Установите пороги: чем больше касса, тем выше бонус.",
     icon: TrendingUp,
-    activeClass: "border-emerald-500 ring-1 ring-emerald-500 bg-emerald-50/30",
-    iconClass: "bg-emerald-100 text-emerald-700",
-    dotClass: "bg-emerald-500",
+    activeClass: "border-slate-900 ring-1 ring-slate-900 bg-slate-50/70",
+    iconClass: "bg-slate-900 text-white",
+    dotClass: "bg-slate-900",
   },
   {
     type: "personal_overplan" as const,
@@ -74,7 +74,7 @@ const BONUS_TYPES = [
       "Процент от базы смены или от выручки, если сотрудник перевыполнил план.",
     icon: ShieldAlert,
     activeClass: "border-slate-900 ring-1 ring-slate-900 bg-slate-50/70",
-    iconClass: "bg-slate-200 text-slate-800",
+    iconClass: "bg-slate-900 text-white",
     dotClass: "bg-slate-900",
   },
   {
@@ -83,9 +83,9 @@ const BONUS_TYPES = [
     description:
       "Оплата за техническое обслуживание ПК. За каждую задачу или бонус за месяц.",
     icon: Wrench,
-    activeClass: "border-indigo-500 ring-1 ring-indigo-500 bg-indigo-50/30",
-    iconClass: "bg-indigo-100 text-indigo-700",
-    dotClass: "bg-indigo-500",
+    activeClass: "border-slate-900 ring-1 ring-slate-900 bg-slate-50/70",
+    iconClass: "bg-slate-900 text-white",
+    dotClass: "bg-slate-900",
   },
   {
     type: "percent_revenue" as const,
@@ -93,36 +93,27 @@ const BONUS_TYPES = [
     description:
       "Классический процент от выручки (общей, наличной или безналичной).",
     icon: Percent,
-    activeClass: "border-blue-500 ring-1 ring-blue-500 bg-blue-50/30",
-    iconClass: "bg-blue-100 text-blue-700",
-    dotClass: "bg-blue-500",
+    activeClass: "border-slate-900 ring-1 ring-slate-900 bg-slate-50/70",
+    iconClass: "bg-slate-900 text-white",
+    dotClass: "bg-slate-900",
   },
   {
     type: "fixed" as const,
     label: "Фиксированный бонус",
     description: 'Фиксированная сумма за выход в смену (например, "на такси").',
     icon: Coins,
-    activeClass: "border-amber-500 ring-1 ring-amber-500 bg-amber-50/30",
-    iconClass: "bg-amber-100 text-amber-700",
-    dotClass: "bg-amber-500",
+    activeClass: "border-slate-900 ring-1 ring-slate-900 bg-slate-50/70",
+    iconClass: "bg-slate-900 text-white",
+    dotClass: "bg-slate-900",
   },
   {
     type: "checklist" as const,
     label: "Бонус за чек-лист",
     description: "Бонус за качество работы. Зависит от оценки по чеклистам.",
     icon: ClipboardCheck,
-    activeClass: "border-purple-500 ring-1 ring-purple-500 bg-purple-50/30",
-    iconClass: "bg-purple-100 text-purple-700",
-    dotClass: "bg-purple-500",
-  },
-  {
-    type: "leaderboard_rank" as const,
-    label: "Бонус за место",
-    description: "Премия за место в рейтинге сотрудников клуба за месяц.",
-    icon: Trophy,
-    activeClass: "border-amber-500 ring-1 ring-amber-500 bg-amber-50/30",
-    iconClass: "bg-amber-100 text-amber-700",
-    dotClass: "bg-amber-500",
+    activeClass: "border-slate-900 ring-1 ring-slate-900 bg-slate-50/70",
+    iconClass: "bg-slate-900 text-white",
+    dotClass: "bg-slate-900",
   },
   {
     type: "per_unit" as const,
@@ -130,9 +121,9 @@ const BONUS_TYPES = [
     description:
       "Оплата за каждое действие: регистрация, пополнение, продажа услуги.",
     icon: Calculator,
-    activeClass: "border-pink-500 ring-1 ring-pink-500 bg-pink-50/30",
-    iconClass: "bg-pink-100 text-pink-700",
-    dotClass: "bg-pink-500",
+    activeClass: "border-slate-900 ring-1 ring-slate-900 bg-slate-50/70",
+    iconClass: "bg-slate-900 text-white",
+    dotClass: "bg-slate-900",
   },
 ];
 
@@ -171,7 +162,6 @@ export interface Bonus {
     | "progressive_percent"
     | "checklist"
     | "maintenance_kpi"
-    | "leaderboard_rank"
     | "personal_overplan"
     | "per_unit";
   name?: string;
@@ -220,8 +210,6 @@ export interface Bonus {
   }[];
   payout_type?: "REAL_MONEY" | "VIRTUAL_BALANCE";
   payout_timing?: "SHIFT" | "MONTH";
-  rank_from?: number;
-  rank_to?: number;
   per_equipment_type_rewards?: {
     equipment_type_code: string;
     equipment_type_name: string;
@@ -354,6 +342,7 @@ export default function SalarySchemeForm({
 
   const [isLoading, setIsLoading] = useState(!isNew);
   const [isSaving, setIsSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState<"base" | "motivation" | "example">("base");
   const [reportMetrics, setReportMetrics] = useState<ReportMetric[]>([]);
   const [checklistTemplates, setChecklistTemplates] = useState<any[]>([]);
   const [equipmentTypes, setEquipmentTypes] = useState<any[]>([]);
@@ -384,7 +373,6 @@ export default function SalarySchemeForm({
   const [exampleMaintenanceTasksByType, setExampleMaintenanceTasksByType] =
     useState<Record<string, number>>({});
   const [exampleMonthShiftsWorked, setExampleMonthShiftsWorked] = useState(15);
-  const [exampleMonthRank, setExampleMonthRank] = useState(1);
   const [exampleMonthMetricOverrides, setExampleMonthMetricOverrides] =
     useState<Record<string, number>>({});
   const [exampleMonthChecklistScores, setExampleMonthChecklistScores] =
@@ -667,12 +655,6 @@ export default function SalarySchemeForm({
       newBonus.amount = 50;
       newBonus.calculation_mode = "PER_TASK";
       newBonus.reward_type = "FIXED";
-    } else if (type === "leaderboard_rank") {
-      newBonus.amount = 3000;
-      newBonus.rank_from = 1;
-      newBonus.rank_to = 1;
-      newBonus.mode = "MONTH";
-      newBonus.payout_timing = "MONTH";
     } else if (type === "per_unit") {
       newBonus.rules = [
         { source: "promo_new_players", amount: 50, reward_type: "FIXED" },
@@ -1129,7 +1111,6 @@ export default function SalarySchemeForm({
   const monthlyBonuses = useMemo(() => {
     return formula.bonuses.filter((b) => {
       if (b.type === "maintenance_kpi") return b.calculation_mode === "MONTHLY";
-      if (b.type === "leaderboard_rank") return true;
       return b.mode === "MONTH";
     });
   }, [formula.bonuses]);
@@ -1503,16 +1484,6 @@ export default function SalarySchemeForm({
         } else {
           logic = `Эффективность ${efficiency.toFixed(0)}%`;
         }
-      } else if (bonus.type === "leaderboard_rank") {
-        const rank = Number(exampleMonthRank || 1);
-        const from = Number(bonus.rank_from || 1);
-        const to = Number(bonus.rank_to || from);
-        if (rank >= from && rank <= to) {
-          amount = Number(bonus.amount || 0);
-          logic = `Место ${rank} попадает в ${from}${to !== from ? `–${to}` : ""}`;
-        } else {
-          logic = `Место ${rank} вне диапазона ${from}${to !== from ? `–${to}` : ""}`;
-        }
       }
 
       if (amount > 0) {
@@ -1543,7 +1514,6 @@ export default function SalarySchemeForm({
     standardMonthlyShifts,
     exampleMonthMetrics,
     exampleMonthChecklistScores,
-    exampleMonthRank,
     describeMetric,
   ]);
 
@@ -1671,11 +1641,6 @@ export default function SalarySchemeForm({
         if (raw <= 0) notes.push({ name, reason: "Сумма по задачам 0 ₽" });
         continue;
       }
-
-      if (bonus.type === "leaderboard_rank") {
-        notes.push({ name, reason: "Месячный KPI — не начисляется в смене" });
-        continue;
-      }
     }
 
     return notes;
@@ -1777,12 +1742,6 @@ export default function SalarySchemeForm({
       return `Фиксированный бонус ${amt.toLocaleString("ru-RU")} ₽`;
     }
 
-    if (cfg.type === "leaderboard_rank") {
-      const from = cfg.rank_from || 1;
-      const to = cfg.rank_to || from;
-      return `Место в рейтинге ${from}${to !== from ? `–${to}` : ""}`;
-    }
-
     if (metricKey && metricValue !== undefined) {
       return describeMetric(metricKey, metricValue);
     }
@@ -1861,21 +1820,36 @@ export default function SalarySchemeForm({
         reportMetricsPayload[`month_club_${metricKey}`] = monthValue;
       }
 
+      const checklistBonuses = formula.bonuses.filter(
+        (b) => b.type === "checklist" && b.mode !== "MONTH",
+      );
       const checklistTemplateIds = Array.from(
         new Set(
-          formula.bonuses
-            .filter((b) => b.type === "checklist")
+          checklistBonuses
             .map((b) => Number(b.checklist_template_id))
             .filter(Boolean),
         ),
       );
+      const hasAllChecklistsBonus = checklistBonuses.some(
+        (b) => !b.checklist_template_id,
+      );
 
-      const evaluations = checklistTemplateIds.map((templateId) => ({
-        template_id: templateId,
-        score_percent: Number(
-          exampleChecklistScores[String(templateId)] ?? 100,
-        ),
-      }));
+      const evaluations = [
+        ...checklistTemplateIds.map((templateId) => ({
+          template_id: templateId,
+          score_percent: Number(
+            exampleChecklistScores[String(templateId)] ?? 100,
+          ),
+        })),
+        ...(hasAllChecklistsBonus
+          ? [
+              {
+                template_id: 0,
+                score_percent: Number(exampleChecklistScores["all"] ?? 100),
+              },
+            ]
+          : []),
+      ];
 
       const schemePayload = {
         base: formula.base,
@@ -1975,7 +1949,11 @@ export default function SalarySchemeForm({
     try {
       const schemePayload = {
         base: formula.base,
-        bonuses: formula.bonuses,
+        bonuses: formula.bonuses.filter(
+          (b) =>
+            b.mode !== "MONTH" &&
+            !(b.type === "maintenance_kpi" && b.calculation_mode === "MONTHLY"),
+        ),
         period_bonuses: [],
         standard_monthly_shifts: standardMonthlyShifts,
       };
@@ -2065,14 +2043,34 @@ export default function SalarySchemeForm({
           reportMetricsPayload[`month_club_${metricKey}`] = monthTierValue;
         }
 
-        const evaluations = shiftChecklistTemplateIds.map((templateId) => ({
-          template_id: templateId,
-          score_percent: Number(
-            (shiftInput.checklistScores || {})[String(templateId)] ??
-              exampleChecklistScores[String(templateId)] ??
-              100,
-          ),
-        }));
+        const hasAllChecklistsBonus = formula.bonuses.some(
+          (b) =>
+            b.type === "checklist" &&
+            b.mode !== "MONTH" &&
+            !b.checklist_template_id,
+        );
+        const evaluations = [
+          ...shiftChecklistTemplateIds.map((templateId) => ({
+            template_id: templateId,
+            score_percent: Number(
+              (shiftInput.checklistScores || {})[String(templateId)] ??
+                exampleChecklistScores[String(templateId)] ??
+                100,
+            ),
+          })),
+          ...(hasAllChecklistsBonus
+            ? [
+                {
+                  template_id: 0,
+                  score_percent: Number(
+                    (shiftInput.checklistScores || {})["all"] ??
+                      exampleChecklistScores["all"] ??
+                      100,
+                  ),
+                },
+              ]
+            : []),
+        ];
 
         const shiftPayload = {
           id: "example",
@@ -2197,94 +2195,119 @@ export default function SalarySchemeForm({
     }
   };
 
-  if (isLoading)
-    return (
-      <div className="flex h-96 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
-      </div>
-    );
+  const baseRateSummary = useMemo(() => {
+    const unit = formula.base.type === "hourly" ? "₽/ч" : "₽/смена";
+    if (formula.base.day_rate !== undefined || formula.base.night_rate !== undefined) {
+      return `День ${formula.base.day_rate ?? 0} / Ночь ${formula.base.night_rate ?? 0} ${unit}`;
+    }
+    if (formula.base.rate_tiers) {
+      const count = formula.base.rate_tiers.tiers?.length || 0;
+      return `По порогам (${count} ступ.)`;
+    }
+    return `${formula.base.amount ?? 0} ${unit}`;
+  }, [formula.base]);
+
+  if (isLoading) return <PageSkeleton />;
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => router.back()}
-            className="h-11 w-11 rounded-full bg-white border border-slate-200 hover:bg-slate-100 shadow-sm"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {isNew
-                ? "Создание схемы оплаты"
-                : `Редактирование: ${schemeName}`}
-            </h1>
-            <p className="text-muted-foreground text-sm">
-              {isNew
-                ? "Настройте новую формулу расчёта зарплаты"
-                : "Измените параметры схемы. Это создаст новую версию."}
-            </p>
+    <div className="space-y-6">
+      <PageHeader
+        title={isNew ? "Создание схемы оплаты" : `Схема: ${schemeName || "Без названия"}`}
+        description={
+          isNew
+            ? "Шаг за шагом: настройте базовую ставку, бонусы и проверьте расчёт на примере"
+            : "При сохранении изменений будет создана новая версия схемы"
+        }
+      >
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10 rounded-xl px-4 border-slate-200"
+          onClick={() => router.back()}
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Назад
+        </Button>
+        <Button
+          type="button"
+          onClick={handleSave}
+          disabled={isSaving}
+          className="h-10 rounded-xl px-5 gap-2 bg-slate-900 text-white hover:bg-slate-800"
+        >
+          {isSaving ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}
+          Сохранить схему
+        </Button>
+      </PageHeader>
+
+      {/* Live Summary Strip */}
+      <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500">Ставка:</span>
+            <span className="font-semibold text-slate-900">{baseRateSummary}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500">Выплата базы:</span>
+            <span className="font-semibold text-slate-900">
+              {formula.base.payout_timing === "SHIFT" ? "В конце смены" : "В конце месяца"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500">Бонусы и KPI:</span>
+            <span className="font-semibold text-slate-900">
+              {formula.bonuses.length > 0 ? `${formula.bonuses.length} шт.` : "Не добавлены"}
+            </span>
           </div>
         </div>
-        <div className="flex gap-2">
+        {activeTab !== "example" && (
           <Button
-            variant="outline"
-            className="h-11 rounded-xl px-6 border-slate-200"
-            onClick={() => router.back()}
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setActiveTab("example")}
+            className="h-8 px-3 rounded-lg text-slate-700 hover:bg-slate-100 font-medium"
           >
-            Отмена
+            Проверить на примере
+            <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
           </Button>
-          <Button
-            onClick={handleSave}
-            disabled={isSaving}
-            className="h-11 rounded-xl px-6 gap-2 bg-slate-900 text-white hover:bg-slate-800"
-          >
-            {isSaving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            Сохранить
-          </Button>
-        </div>
+        )}
       </div>
 
-      <Tabs defaultValue="base" className="space-y-6">
-        <TabsList className="inline-flex h-11 items-center justify-center rounded-xl bg-slate-100/50 p-1 text-muted-foreground w-full max-w-2xl">
-          <TabsTrigger
-            value="base"
-            className="inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-white data-[state=active]:text-foreground data-[state=active]:shadow-sm w-full"
-          >
-            1. База и Условия
-          </TabsTrigger>
-          <TabsTrigger
-            value="motivation"
-            className="inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-white data-[state=active]:text-foreground data-[state=active]:shadow-sm w-full"
-          >
-            2. Мотивация
-          </TabsTrigger>
-          <TabsTrigger
-            value="example"
-            className="inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-white data-[state=active]:text-foreground data-[state=active]:shadow-sm w-full"
-          >
-            3. Пример
-          </TabsTrigger>
-        </TabsList>
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "base" | "motivation" | "example")}
+        className="space-y-6"
+      >
+        <PillTabs
+          items={[
+            { value: "base", label: "1. База и ставка" },
+            {
+              value: "motivation",
+              label: "2. Бонусы и KPI",
+              count: formula.bonuses.length > 0 ? formula.bonuses.length : undefined,
+            },
+            { value: "example", label: "3. Проверка расчёта" },
+          ]}
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as "base" | "motivation" | "example")}
+          fullWidthOnMobile
+        />
 
         <TabsContent
           value="base"
-          className="space-y-6 animate-in fade-in slide-in-from-left-4 duration-500"
+          className="space-y-6"
         >
-          <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-            <div className="p-6 md:p-8 space-y-8">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-purple-50 flex items-center justify-center">
-                  <Edit className="h-5 w-5 text-purple-600" />
-                </div>
-                <h2 className="text-xl font-semibold">Базовые настройки</h2>
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="p-5 sm:p-6 space-y-6">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Базовые настройки</h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Название должности, тип ставки и правила выплаты
+                </p>
               </div>
               <div className="space-y-6">
                 <div className="grid md:grid-cols-2 gap-6">
@@ -2328,30 +2351,25 @@ export default function SalarySchemeForm({
                 </div>
 
                 <div className="space-y-4 pt-4 border-t border-slate-100">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-xl bg-emerald-50 flex items-center justify-center">
-                        <DollarSign className="h-5 w-5 text-emerald-600" />
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-sm">Базовая ставка</h3>
-                        <p className="text-xs text-muted-foreground">
-                          Фиксированная оплата за выход или часы
-                        </p>
-                      </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold text-base text-slate-900">Базовая ставка</h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Фиксированная оплата за выход или отработанные часы
+                      </p>
                     </div>
-                    <div className="flex p-1 bg-slate-100/50 rounded-xl h-11 items-center">
+                    <div className="flex p-1 bg-slate-100 rounded-xl h-10 items-center w-fit">
                       <button
                         type="button"
                         onClick={() => handleUpdateBaseType("hourly")}
-                        className={`px-4 h-9 rounded-lg text-sm font-medium transition-all ${formula.base.type === "hourly" ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`px-4 h-8 rounded-lg text-sm font-medium transition-all ${formula.base.type === "hourly" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                       >
                         Почасовая
                       </button>
                       <button
                         type="button"
                         onClick={() => handleUpdateBaseType("per_shift")}
-                        className={`px-4 h-9 rounded-lg text-sm font-medium transition-all ${formula.base.type === "per_shift" ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                        className={`px-4 h-8 rounded-lg text-sm font-medium transition-all ${formula.base.type === "per_shift" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                       >
                         За смену
                       </button>
@@ -2359,7 +2377,7 @@ export default function SalarySchemeForm({
                   </div>
 
                   {formula.base.type !== "none" && (
-                    <div className="bg-slate-50/50 rounded-2xl p-6 space-y-6 animate-in zoom-in-95 duration-300 border border-slate-100">
+                    <div className="bg-slate-50/70 rounded-2xl p-5 sm:p-6 space-y-6 border border-slate-200">
                       <div className="flex flex-col md:flex-row items-start justify-between gap-8">
                         <div className="space-y-4 flex-1 w-full">
                           <div className="flex items-center justify-between">
@@ -2401,7 +2419,7 @@ export default function SalarySchemeForm({
                                     }));
                                   }
                                 }}
-                                className="data-[state=checked]:bg-emerald-600"
+                                className="data-[state=checked]:bg-slate-900"
                               />
                             </div>
                           </div>
@@ -2843,29 +2861,35 @@ export default function SalarySchemeForm({
                   )}
                 </div>
               </div>
+              <div className="flex justify-end pt-4 border-t border-slate-100">
+                <Button
+                  type="button"
+                  onClick={() => setActiveTab("motivation")}
+                  className="h-10 rounded-xl px-5 bg-slate-900 text-white hover:bg-slate-800 font-medium"
+                >
+                  Далее: Бонусы и KPI
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+              </div>
             </div>
           </div>
         </TabsContent>
 
         <TabsContent
           value="motivation"
-          className="space-y-12 animate-in fade-in slide-in-from-right-4 duration-500"
+          className="space-y-6"
         >
           {/* Daily Bonuses Section */}
           <div className="space-y-6">
-            <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-              <div className="p-6 md:p-8 space-y-8">
-                <div className="flex flex-col gap-2">
-                  <h2 className="text-xl font-semibold">Мотивация</h2>
-                  <p className="text-sm text-muted-foreground leading-relaxed max-w-3xl">
-                    Настройте систему поощрений, чтобы сотрудники зарабатывали
-                    больше, принося пользу клубу. Комбинируйте бонусы за
-                    выручку, выполнение задач и качество работы (чек-листы).
-                    Прозрачная система мотивации повышает эффективность
-                    персонала.
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="p-5 sm:p-6 space-y-6">
+                <div className="flex flex-col gap-1">
+                  <h2 className="text-lg font-bold text-slate-900">Бонусы и KPI</h2>
+                  <p className="text-sm text-slate-500 max-w-3xl">
+                    Выберите нужные типы мотивации ниже — каждый выбранный блок добавится в формулу расчёта.
                   </p>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {BONUS_TYPES.map((item) => {
                     const isActive = isBonusActive(item.type);
                     return (
@@ -2874,47 +2898,34 @@ export default function SalarySchemeForm({
                         type="button"
                         onClick={() => addBonus(item.type)}
                         className={cn(
-                          "relative flex flex-col items-start p-5 rounded-2xl border-2 transition-all duration-200 text-left hover:shadow-md group",
+                          "relative flex flex-col items-start p-4 rounded-xl border transition-colors text-left group",
                           isActive
                             ? item.activeClass
-                            : "bg-white border-slate-100 hover:border-slate-200 hover:bg-slate-50",
+                            : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/70",
                         )}
                       >
-                        <div className="flex items-start justify-between w-full mb-3">
+                        <div className="flex items-start justify-between w-full mb-2.5">
                           <div
                             className={cn(
-                              "h-10 w-10 rounded-xl flex items-center justify-center transition-colors",
+                              "h-9 w-9 rounded-lg flex items-center justify-center transition-colors",
                               isActive
                                 ? item.iconClass
-                                : "bg-slate-100 text-slate-500 group-hover:bg-white group-hover:shadow-sm",
+                                : "bg-slate-100 text-slate-600",
                             )}
                           >
-                            <item.icon className="h-5 w-5" />
+                            <item.icon className="h-4 w-4" />
                           </div>
                           {isActive && (
-                            <div className="flex items-center gap-1.5 bg-white/80 backdrop-blur px-2 py-1 rounded-lg shadow-sm border border-black/5">
-                              <div
-                                className={cn(
-                                  "h-1.5 w-1.5 rounded-full animate-pulse",
-                                  item.dotClass,
-                                )}
-                              />
-                              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-600">
-                                Активен
-                              </span>
-                            </div>
+                            <Badge variant="outline" className="bg-white text-slate-700 border-slate-200 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md">
+                              Активен
+                            </Badge>
                           )}
                         </div>
 
-                        <div className="font-bold text-sm text-slate-900 mb-1.5 flex items-center gap-2">
+                        <div className="font-semibold text-sm text-slate-900 mb-1 flex items-center gap-2">
                           {item.label}
                         </div>
-                        <p
-                          className={cn(
-                            "text-xs font-medium leading-relaxed",
-                            isActive ? "text-slate-600" : "text-slate-500",
-                          )}
-                        >
+                        <p className="text-xs leading-relaxed text-slate-500">
                           {item.description}
                         </p>
                       </button>
@@ -2922,59 +2933,54 @@ export default function SalarySchemeForm({
                   })}
                 </div>
                 {formula.bonuses.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border-2 border-dashed rounded-[2rem] bg-slate-50/50 border-slate-200/50">
-                    <div className="h-16 w-16 rounded-full bg-white flex items-center justify-center shadow-sm mb-4">
-                      <Percent className="h-8 w-8 opacity-20" />
+                  <div className="flex flex-col items-center justify-center py-12 text-slate-500 border border-slate-200 rounded-2xl bg-slate-50/50 text-center px-6">
+                    <div className="h-12 w-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center mb-3">
+                      <Percent className="h-5 w-5 text-slate-400" />
                     </div>
-                    <p className="text-sm font-bold uppercase tracking-widest opacity-40">
-                      Список бонусов пуст
+                    <p className="text-sm font-semibold text-slate-900">
+                      Бонусы пока не добавлены
                     </p>
-                    <p className="text-xs mt-2 font-medium opacity-40">
-                      Выберите тип выше, чтобы добавить его в схему
+                    <p className="text-xs mt-1 text-slate-500">
+                      Нажмите на любую карточку выше, чтобы добавить бонус в схему
                     </p>
                   </div>
                 ) : (
-                  <div className="grid gap-6">
+                  <div className="grid gap-5">
                     {formula.bonuses.map((bonus, index) => (
                       <div
                         id={`bonus-${index}`}
                         key={index}
-                        className={`group relative rounded-3xl p-6 md:p-8 border border-slate-100 shadow-sm transition-all duration-300 ${"bg-white hover:shadow-md"}`}
+                        className="group relative rounded-2xl p-5 sm:p-6 border border-slate-200 bg-white"
                       >
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
-                          <div className="flex items-center gap-4 flex-1">
-                            <div
-                              className={`h-12 w-12 rounded-2xl flex items-center justify-center shadow-sm ${bonus.type === "progressive_percent" ? "bg-emerald-600 text-white" : bonus.type === "leaderboard_rank" ? "bg-amber-500 text-white" : bonus.type === "personal_overplan" ? "bg-slate-900 text-white" : "bg-purple-600 text-white"}`}
-                            >
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                          <div className="flex items-center gap-3.5 flex-1">
+                            <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                               {bonus.type === "percent_revenue" && (
-                                <Percent className="h-6 w-6" />
+                                <Percent className="h-5 w-5" />
                               )}
                               {bonus.type === "fixed" && (
-                                <Coins className="h-6 w-6" />
+                                <Coins className="h-5 w-5" />
                               )}
                               {bonus.type === "progressive_percent" && (
-                                <TrendingUp className="h-6 w-6" />
+                                <TrendingUp className="h-5 w-5" />
                               )}
                               {bonus.type === "personal_overplan" && (
-                                <ShieldAlert className="h-6 w-6" />
+                                <ShieldAlert className="h-5 w-5" />
                               )}
                               {bonus.type === "checklist" && (
-                                <ClipboardCheck className="h-6 w-6" />
+                                <ClipboardCheck className="h-5 w-5" />
                               )}
                               {bonus.type === "maintenance_kpi" && (
-                                <Wrench className="h-6 w-6" />
-                              )}
-                              {bonus.type === "leaderboard_rank" && (
-                                <Trophy className="h-6 w-6" />
+                                <Wrench className="h-5 w-5" />
                               )}
                               {bonus.type === "per_unit" && (
-                                <Calculator className="h-6 w-6" />
+                                <Calculator className="h-5 w-5" />
                               )}
                             </div>
-                            <div className="space-y-1.5">
+                            <div className="space-y-1.5 flex-1 min-w-0">
                               <Badge
                                 variant="secondary"
-                                className={`text-xs font-medium px-2.5 py-0.5 rounded-lg ${bonus.type === "progressive_percent" ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : bonus.type === "leaderboard_rank" ? "bg-amber-50 text-amber-700 hover:bg-amber-100" : bonus.type === "personal_overplan" ? "bg-slate-100 text-slate-800 hover:bg-slate-200" : bonus.type === "per_unit" ? "bg-pink-50 text-pink-700 hover:bg-pink-100" : "bg-purple-50 text-purple-700 hover:bg-purple-100"}`}
+                                className="text-xs font-medium px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700"
                               >
                                 {bonus.type === "percent_revenue" &&
                                   "Процент от выручки"}
@@ -2988,8 +2994,6 @@ export default function SalarySchemeForm({
                                   "Бонус за чек-лист"}
                                 {bonus.type === "maintenance_kpi" &&
                                   "Бонус за обслуживание"}
-                                {bonus.type === "leaderboard_rank" &&
-                                  "Бонус за место"}
                                 {bonus.type === "per_unit" &&
                                   "Бонус за акции (KPI)"}
                               </Badge>
@@ -3013,47 +3017,43 @@ export default function SalarySchemeForm({
                             <Trash2 className="h-5 w-5" />
                           </Button>
                         </div>
-                        <div className="space-y-8">
-                          <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5">
+                        <div className="space-y-6">
+                          <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
                             <div className="flex items-start gap-3">
-                              <HelpCircle className="h-5 w-5 text-purple-500 shrink-0 mt-0.5" />
-                              <div className="space-y-1">
-                                <h5 className="text-sm font-medium text-slate-700">
-                                  Как это работает?
+                              <Info className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
+                              <div className="space-y-0.5">
+                                <h5 className="text-xs font-semibold text-slate-700">
+                                  Как это работает
                                 </h5>
                                 <p className="text-xs text-slate-500 leading-relaxed">
                                   {bonus.type === "percent_revenue" &&
-                                    "Сотрудник получает указанный % от каждой заработанной суммы. Если выручка 50,000₽, а бонус 5%, то к зарплате добавится 2,500₽."}
+                                    "Сотрудник получает указанный % от каждой заработанной суммы. Например, при выручке 50 000 ₽ и бонусе 5% к зарплате добавится 2 500 ₽."}
                                   {bonus.type === "fixed" &&
-                                    "Просто фиксированная сумма за выход в смену. Добавляется к базовой ставке независимо от выручки."}
-
+                                    "Фиксированная сумма за выход в смену. Добавляется к базовой ставке независимо от выручки."}
                                   {bonus.type === "progressive_percent" &&
-                                    "Мотивирует зарабатывать сверх плана. Чем больше выручка, тем выше процент от суммы превышения порога."}
+                                    "Мотивирует зарабатывать сверх плана. Чем больше выручка, тем выше процент или сумма бонуса."}
                                   {bonus.type === "personal_overplan" &&
-                                    "Личный бонус за перевыполнение плана. Сначала считаем % выполнения (факт / план на смену). Дальше по ступеням перевыполнения выбираем %, который начисляется от выбранной базы (база смены или выручка)."}
-
+                                    "Личный бонус за перевыполнение плана. Сначала считается % выполнения (факт / план на смену), затем по ступеням перевыполнения начисляется % от базы смены или выручки."}
                                   {bonus.type === "checklist" &&
-                                    "Премия за дисциплину. Начисляется только если средний балл по чеклистам за смену (или месяц) выше порога."}
+                                    "Премия за качество работы. Начисляется, если средний балл по чек-листам за смену (или месяц) не ниже заданного порога."}
                                   {bonus.type === "maintenance_kpi" &&
-                                    "Оплата за техническую работу. Можно платить за каждую выполненную задачу по обслуживанию ПК."}
-                                  {bonus.type === "leaderboard_rank" &&
-                                    "Система сравнивает сотрудников клуба по общему рейтингу за месяц и выдает премию за выбранное место в таблице."}
+                                    "Оплата за техническое обслуживание ПК — фиксированно за каждую выполненную задачу или по итогам месяца."}
                                   {bonus.type === "per_unit" &&
-                                    "Оплата за конкретные акции (KPI). Установите цену за единицу, и система умножит её на показатель из Promo системы (регистрации, пополнения и т.д.)."}
-                                </p>{" "}
+                                    "Оплата за конкретные акции (KPI). Установите цену за единицу, и система умножит её на показатель из Promo-системы."}
+                                </p>
                               </div>
                             </div>
                           </div>
 
-                          <div className="flex flex-col sm:flex-row gap-6">
-                            <div className="flex flex-col gap-3">
-                              <Label className="text-sm font-medium ml-1">
-                                Куда зачислять бонус?
+                          <div className="flex flex-col sm:flex-row sm:items-end gap-5">
+                            <div className="flex flex-col gap-2">
+                              <Label className="text-xs font-medium text-slate-600">
+                                Куда зачислять бонус
                               </Label>
-                              <div className="flex p-1 bg-slate-100/50 rounded-xl h-11 items-center w-fit">
+                              <div className="flex p-1 bg-slate-100 rounded-xl h-10 items-center w-fit">
                                 <button
                                   type="button"
-                                  className={`flex items-center gap-2 px-6 h-9 rounded-lg text-sm font-medium transition-all ${bonus.payout_type === "REAL_MONEY" || !bonus.payout_type ? "bg-white shadow-sm text-emerald-600" : "text-muted-foreground hover:text-foreground"}`}
+                                  className={`flex items-center gap-1.5 px-4 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.payout_type === "REAL_MONEY" || !bonus.payout_type ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                   onClick={() =>
                                     updateBonus(
                                       index,
@@ -3062,11 +3062,11 @@ export default function SalarySchemeForm({
                                     )
                                   }
                                 >
-                                  <Coins className="h-4 w-4" /> Деньги
+                                  <Coins className="h-3.5 w-3.5" /> Деньги
                                 </button>
                                 <button
                                   type="button"
-                                  className={`flex items-center gap-2 px-6 h-9 rounded-lg text-sm font-medium transition-all ${bonus.payout_type === "VIRTUAL_BALANCE" ? "bg-white shadow-sm text-purple-600" : "text-muted-foreground hover:text-foreground"}`}
+                                  className={`flex items-center gap-1.5 px-4 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.payout_type === "VIRTUAL_BALANCE" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                   onClick={() =>
                                     updateBonus(
                                       index,
@@ -3075,64 +3075,52 @@ export default function SalarySchemeForm({
                                     )
                                   }
                                 >
-                                  <Wallet className="h-4 w-4" /> На депозит
+                                  <Wallet className="h-3.5 w-3.5" /> На депозит
                                 </button>
                               </div>
                             </div>
 
-                            {bonus.payout_type !== "VIRTUAL_BALANCE" &&
-                              bonus.type !== "leaderboard_rank" && (
-                                <div className="flex flex-col gap-3">
-                                  <Label className="text-sm font-medium ml-1">
-                                    Когда выплачивать?
-                                  </Label>
-                                  <div className="flex p-1 bg-emerald-50/50 rounded-xl h-11 items-center w-fit border border-emerald-100/50">
-                                    <button
-                                      type="button"
-                                      className={`flex items-center gap-2 px-6 h-9 rounded-lg text-sm font-medium transition-all ${!bonus.payout_timing || bonus.payout_timing === "MONTH" ? "bg-white shadow-sm text-emerald-600" : "text-emerald-700/50 hover:text-emerald-700"}`}
-                                      onClick={() =>
-                                        updateBonus(
-                                          index,
-                                          "payout_timing",
-                                          "MONTH",
-                                        )
-                                      }
-                                    >
-                                      В конце месяца
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className={`flex items-center gap-2 px-6 h-9 rounded-lg text-sm font-medium transition-all ${bonus.payout_timing === "SHIFT" ? "bg-white shadow-sm text-emerald-600" : "text-emerald-700/50 hover:text-emerald-700"}`}
-                                      onClick={() =>
-                                        updateBonus(
-                                          index,
-                                          "payout_timing",
-                                          "SHIFT",
-                                        )
-                                      }
-                                    >
-                                      В конце смены
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
-
-                            {bonus.type === "leaderboard_rank" && (
-                              <div className="flex flex-col gap-3">
-                                <Label className="text-sm font-medium ml-1">
-                                  Когда выплачивать?
+                            {bonus.payout_type !== "VIRTUAL_BALANCE" && (
+                              <div className="flex flex-col gap-2">
+                                <Label className="text-xs font-medium text-slate-600">
+                                  Когда выплачивать
                                 </Label>
-                                <div className="flex items-center gap-2 px-6 h-11 rounded-xl text-sm font-medium bg-amber-50 text-amber-700 border border-amber-100 w-fit">
-                                  <Trophy className="h-4 w-4" />
-                                  Только в конце месяца
+                                <div className="flex p-1 bg-slate-100 rounded-xl h-10 items-center w-fit">
+                                  <button
+                                    type="button"
+                                    className={`px-4 h-8 rounded-lg text-xs font-medium transition-colors ${!bonus.payout_timing || bonus.payout_timing === "MONTH" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
+                                    onClick={() =>
+                                      updateBonus(
+                                        index,
+                                        "payout_timing",
+                                        "MONTH",
+                                      )
+                                    }
+                                  >
+                                    В конце месяца
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`px-4 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.payout_timing === "SHIFT" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
+                                    onClick={() =>
+                                      updateBonus(
+                                        index,
+                                        "payout_timing",
+                                        "SHIFT",
+                                      )
+                                    }
+                                  >
+                                    В конце смены
+                                  </button>
                                 </div>
                               </div>
                             )}
                           </div>
-                          <div className="grid md:grid-cols-2 gap-8 items-start">
+
+                          <div className="space-y-4 pt-4 border-t border-slate-100">
                             <div className="space-y-4">
-                              <Label className="text-sm font-medium ml-1">
-                                Настройки расчета
+                              <Label className="text-sm font-semibold text-slate-900">
+                                Настройки расчёта
                               </Label>
                               {bonus.type === "percent_revenue" && (
                                 <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
@@ -3392,9 +3380,10 @@ export default function SalarySchemeForm({
                                   </div>
 
                                   <Button
+                                    type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="w-full h-10 rounded-xl border-dashed border-slate-300 text-slate-500 hover:text-slate-700 hover:border-slate-400 bg-white"
+                                    className="w-full h-10 rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 bg-white"
                                     onClick={() => {
                                       const currentRules = bonus.rules || [
                                         {
@@ -4025,80 +4014,17 @@ export default function SalarySchemeForm({
                                 </div>
                               )}
 
-                              {bonus.type === "leaderboard_rank" && (
-                                <div className="space-y-4">
-                                  <div className="grid grid-cols-3 gap-4">
-                                    <div className="relative">
-                                      <NumericInput
-                                        value={Number(bonus.rank_from ?? 1)}
-                                        onValueChange={(v) =>
-                                          updateBonus(
-                                            index,
-                                            "rank_from",
-                                            Math.max(1, Math.trunc(v)),
-                                          )
-                                        }
-                                        emptyValue={1}
-                                        className="h-12 rounded-xl text-center font-black border-amber-200 bg-amber-50"
-                                      />
-                                      <span className="absolute left-3 -top-2 bg-white px-1 text-[8px] font-black text-muted-foreground uppercase rounded">
-                                        С места
-                                      </span>
-                                    </div>
-                                    <div className="relative">
-                                      <NumericInput
-                                        value={Number(
-                                          bonus.rank_to ?? bonus.rank_from ?? 1,
-                                        )}
-                                        onValueChange={(v) =>
-                                          updateBonus(
-                                            index,
-                                            "rank_to",
-                                            Math.max(1, Math.trunc(v)),
-                                          )
-                                        }
-                                        emptyValue={1}
-                                        className="h-12 rounded-xl text-center font-black border-amber-200 bg-amber-50"
-                                      />
-                                      <span className="absolute left-3 -top-2 bg-white px-1 text-[8px] font-black text-muted-foreground uppercase rounded">
-                                        По место
-                                      </span>
-                                    </div>
-                                    <div className="relative">
-                                      <NumericInput
-                                        value={Number(bonus.amount ?? 0)}
-                                        onValueChange={(v) =>
-                                          updateBonus(index, "amount", v)
-                                        }
-                                        className="h-12 rounded-xl text-center font-black border-amber-200 bg-white"
-                                      />
-                                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-black text-amber-500">
-                                        ₽
-                                      </span>
-                                      <span className="absolute left-3 -top-2 bg-white px-1 text-[8px] font-black text-muted-foreground uppercase rounded">
-                                        Награда
-                                      </span>
-                                    </div>
-                                  </div>
-                                  <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-4 text-[11px] font-medium text-amber-800">
-                                    Сотрудник получит бонус, если его место в
-                                    рейтинге месяца попадет в выбранный
-                                    диапазон.
-                                  </div>
-                                </div>
-                              )}
-
                               {bonus.type === "progressive_percent" && (
-                                <div className="space-y-4">
-                                  <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-5">
+                                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <div className="space-y-2">
-                                      <Label className="text-[10px] font-black uppercase text-muted-foreground">
-                                        Период расчета
+                                      <Label className="text-xs font-medium text-slate-600">
+                                        Период расчёта
                                       </Label>
-                                      <div className="flex p-1 bg-muted/30 rounded-xl">
+                                      <div className="flex p-1 bg-slate-100 rounded-xl h-10 items-center">
                                         <button
                                           type="button"
-                                          className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${!bonus.mode || bonus.mode === "SHIFT" ? "bg-white shadow-sm text-emerald-600" : "text-muted-foreground hover:bg-white/50"}`}
+                                          className={`flex-1 h-8 rounded-lg text-xs font-medium transition-colors ${!bonus.mode || bonus.mode === "SHIFT" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                           onClick={() =>
                                             toggleBonusPeriod(index, "daily")
                                           }
@@ -4107,7 +4033,7 @@ export default function SalarySchemeForm({
                                         </button>
                                         <button
                                           type="button"
-                                          className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${bonus.mode === "MONTH" ? "bg-white shadow-sm text-emerald-600" : "text-muted-foreground hover:bg-white/50"}`}
+                                          className={`flex-1 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.mode === "MONTH" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                           onClick={() =>
                                             toggleBonusPeriod(index, "monthly")
                                           }
@@ -4117,13 +4043,13 @@ export default function SalarySchemeForm({
                                       </div>
                                     </div>
                                     <div className="space-y-2">
-                                      <Label className="text-[10px] font-black uppercase text-muted-foreground">
+                                      <Label className="text-xs font-medium text-slate-600">
                                         Тип награды
                                       </Label>
-                                      <div className="flex p-1 bg-muted/30 rounded-xl">
+                                      <div className="flex p-1 bg-slate-100 rounded-xl h-10 items-center">
                                         <button
                                           type="button"
-                                          className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${!bonus.reward_type || bonus.reward_type === "PERCENT" ? "bg-white shadow-sm text-emerald-600" : "text-muted-foreground hover:bg-white/50"}`}
+                                          className={`flex-1 h-8 rounded-lg text-xs font-medium transition-colors ${!bonus.reward_type || bonus.reward_type === "PERCENT" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                           onClick={() =>
                                             updateBonus(
                                               index,
@@ -4136,7 +4062,7 @@ export default function SalarySchemeForm({
                                         </button>
                                         <button
                                           type="button"
-                                          className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${bonus.reward_type === "FIXED" ? "bg-white shadow-sm text-purple-600" : "text-muted-foreground hover:bg-white/50"}`}
+                                          className={`flex-1 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.reward_type === "FIXED" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                           onClick={() =>
                                             updateBonus(
                                               index,
@@ -4149,155 +4075,176 @@ export default function SalarySchemeForm({
                                         </button>
                                       </div>
                                     </div>
-                                  </div>
-                                  <div className="flex items-center gap-3 mb-2">
-                                    <span className="text-xs font-bold text-muted-foreground uppercase">
-                                      Что отслеживаем?
-                                    </span>
-                                    <Select
-                                      value={bonus.source || "total"}
-                                      onValueChange={(value) =>
-                                        updateBonus(index, "source", value)
-                                      }
-                                    >
-                                      <SelectTrigger className="h-10 px-3 rounded-xl border border-muted-foreground/10 bg-white font-bold text-xs outline-none focus:ring-0 focus:border-emerald-500">
-                                        <SelectValue placeholder="Выберите показатель" />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {reportMetrics.map((m) => (
-                                          <SelectItem key={m.key} value={m.key}>
-                                            {m.label}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                  </div>
-                                  <div className="space-y-2">
-                                    <Label className="text-[10px] font-black uppercase text-emerald-600">
-                                      Настройка порогов
-                                    </Label>
-                                    {bonus.thresholds?.map((thresh, tIdx) => (
-                                      <div
-                                        key={tIdx}
-                                        className="flex items-center gap-2 animate-in slide-in-from-left-2 duration-300"
+                                    <div className="space-y-2">
+                                      <Label className="text-xs font-medium text-slate-600">
+                                        Что отслеживаем
+                                      </Label>
+                                      <Select
+                                        value={bonus.source || "total"}
+                                        onValueChange={(value) =>
+                                          updateBonus(index, "source", value)
+                                        }
                                       >
-                                        <div className="flex-1 bg-muted/20 p-2 rounded-xl">
-                                          <div className="relative">
-                                            <NumericInput
-                                              value={Number(thresh.from || 0)}
-                                              onValueChange={(v) => {
-                                                const newT = [
-                                                  ...bonus.thresholds!,
-                                                ];
-                                                newT[tIdx] = {
-                                                  ...thresh,
-                                                  from: v,
-                                                };
+                                        <SelectTrigger className="h-10 px-3 rounded-xl border border-slate-200 bg-white font-medium text-sm">
+                                          <SelectValue placeholder="Выберите показатель" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {reportMetrics.map((m) => (
+                                            <SelectItem key={m.key} value={m.key}>
+                                              {m.label}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-3 pt-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <Label className="text-xs font-medium text-slate-600">
+                                        Настройка порогов
+                                      </Label>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 rounded-lg px-3 border-slate-200 text-xs font-medium"
+                                        onClick={() => {
+                                          updateBonus(index, "thresholds", [
+                                            ...(bonus.thresholds || []),
+                                            { from: 0, percent: 5, amount: 500 },
+                                          ]);
+                                        }}
+                                      >
+                                        <Plus className="mr-1.5 h-3.5 w-3.5" />
+                                        Добавить порог
+                                      </Button>
+                                    </div>
+
+                                    <div className="space-y-2.5">
+                                      {bonus.thresholds?.map((thresh, tIdx) => (
+                                        <div
+                                          key={tIdx}
+                                          className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3"
+                                        >
+                                          <div className="flex-1 flex items-center gap-2">
+                                            <span className="text-xs text-slate-500 whitespace-nowrap">
+                                              {bonus.mode === "MONTH"
+                                                ? "За месяц от"
+                                                : "Порог от"}
+                                            </span>
+                                            <div className="relative flex-1">
+                                              <NumericInput
+                                                value={Number(thresh.from || 0)}
+                                                onValueChange={(v) => {
+                                                  const newT = [
+                                                    ...bonus.thresholds!,
+                                                  ];
+                                                  newT[tIdx] = {
+                                                    ...thresh,
+                                                    from: v,
+                                                  };
+                                                  updateBonus(
+                                                    index,
+                                                    "thresholds",
+                                                    newT,
+                                                  );
+                                                }}
+                                                className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-medium"
+                                              />
+                                              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                                                ₽
+                                              </span>
+                                            </div>
+                                          </div>
+                                          <ArrowRight className="hidden sm:block h-4 w-4 text-slate-400 shrink-0" />
+                                          <div className="flex items-center gap-2 sm:w-44">
+                                            <span className="text-xs text-slate-500 whitespace-nowrap">
+                                              Награда
+                                            </span>
+                                            <div className="relative flex-1">
+                                              {!bonus.reward_type ||
+                                              bonus.reward_type === "PERCENT" ? (
+                                                <>
+                                                  <NumericInput
+                                                    value={Number(
+                                                      thresh.percent || 0,
+                                                    )}
+                                                    onValueChange={(v) => {
+                                                      const newT = [
+                                                        ...bonus.thresholds!,
+                                                      ];
+                                                      newT[tIdx] = {
+                                                        ...thresh,
+                                                        percent: v,
+                                                      };
+                                                      updateBonus(
+                                                        index,
+                                                        "thresholds",
+                                                        newT,
+                                                      );
+                                                    }}
+                                                    className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-semibold text-slate-900"
+                                                  />
+                                                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
+                                                    %
+                                                  </span>
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <NumericInput
+                                                    value={Number(
+                                                      thresh.amount || 0,
+                                                    )}
+                                                    onValueChange={(v) => {
+                                                      const newT = [
+                                                        ...bonus.thresholds!,
+                                                      ];
+                                                      newT[tIdx] = {
+                                                        ...thresh,
+                                                        amount: v,
+                                                      };
+                                                      updateBonus(
+                                                        index,
+                                                        "thresholds",
+                                                        newT,
+                                                      );
+                                                    }}
+                                                    className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-semibold text-slate-900"
+                                                  />
+                                                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
+                                                    ₽
+                                                  </span>
+                                                </>
+                                              )}
+                                            </div>
+                                            <Button
+                                              type="button"
+                                              variant="ghost"
+                                              size="icon"
+                                              className="h-9 w-9 rounded-lg hover:bg-rose-50 text-rose-500 shrink-0"
+                                              onClick={() => {
                                                 updateBonus(
                                                   index,
                                                   "thresholds",
-                                                  newT,
+                                                  bonus.thresholds?.filter(
+                                                    (_, i) => i !== tIdx,
+                                                  ),
                                                 );
                                               }}
-                                              className="h-9 rounded-lg border-none text-xs font-bold"
-                                            />
-                                            <span className="absolute left-2 -top-2 bg-white px-1 text-[8px] font-black text-muted-foreground uppercase rounded">
-                                              {bonus.mode === "MONTH"
-                                                ? "От ₽ за месяц"
-                                                : "Порог (от ₽)"}
-                                            </span>
+                                            >
+                                              <Trash2 className="h-4 w-4" />
+                                            </Button>
                                           </div>
                                         </div>
-                                        <ArrowRight className="h-4 w-4 text-muted-foreground opacity-30" />
-                                        <div className="relative w-24">
-                                          {!bonus.reward_type ||
-                                          bonus.reward_type === "PERCENT" ? (
-                                            <>
-                                              <NumericInput
-                                                value={Number(
-                                                  thresh.percent || 0,
-                                                )}
-                                                onValueChange={(v) => {
-                                                  const newT = [
-                                                    ...bonus.thresholds!,
-                                                  ];
-                                                  newT[tIdx] = {
-                                                    ...thresh,
-                                                    percent: v,
-                                                  };
-                                                  updateBonus(
-                                                    index,
-                                                    "thresholds",
-                                                    newT,
-                                                  );
-                                                }}
-                                                className="h-9 rounded-xl border-emerald-200 bg-emerald-50 text-emerald-700 font-black text-xs text-center"
-                                              />
-                                              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black text-emerald-400">
-                                                %
-                                              </span>
-                                            </>
-                                          ) : (
-                                            <>
-                                              <NumericInput
-                                                value={Number(
-                                                  thresh.amount || 0,
-                                                )}
-                                                onValueChange={(v) => {
-                                                  const newT = [
-                                                    ...bonus.thresholds!,
-                                                  ];
-                                                  newT[tIdx] = {
-                                                    ...thresh,
-                                                    amount: v,
-                                                  };
-                                                  updateBonus(
-                                                    index,
-                                                    "thresholds",
-                                                    newT,
-                                                  );
-                                                }}
-                                                className="h-9 rounded-xl border-purple-200 bg-purple-50 text-purple-700 font-black text-xs text-center"
-                                              />
-                                              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black text-purple-400">
-                                                ₽
-                                              </span>
-                                            </>
-                                          )}
+                                      ))}
+                                      {(!bonus.thresholds ||
+                                        bonus.thresholds.length === 0) && (
+                                        <div className="rounded-xl border border-slate-200 bg-slate-50/50 py-4 text-center text-xs text-slate-500">
+                                          Добавьте хотя бы один порог расчёта
                                         </div>
-                                        <Button
-                                          type="button"
-                                          variant="ghost"
-                                          size="icon"
-                                          className="h-8 w-8 rounded-lg hover:bg-red-50 text-red-400"
-                                          onClick={() => {
-                                            updateBonus(
-                                              index,
-                                              "thresholds",
-                                              bonus.thresholds?.filter(
-                                                (_, i) => i !== tIdx,
-                                              ),
-                                            );
-                                          }}
-                                        >
-                                          <Trash2 className="h-3 w-3" />
-                                        </Button>
-                                      </div>
-                                    ))}
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      className="w-full h-10 border-dashed border-emerald-200 text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:bg-emerald-50"
-                                      onClick={() => {
-                                        updateBonus(index, "thresholds", [
-                                          ...(bonus.thresholds || []),
-                                          { from: 0, percent: 5, amount: 500 },
-                                        ]);
-                                      }}
-                                    >
-                                      + Добавить порог
-                                    </Button>
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
                               )}
@@ -4322,7 +4269,7 @@ export default function SalarySchemeForm({
                                           )
                                         }
                                       >
-                                        <SelectTrigger className="w-full h-10 px-3 rounded-xl border border-muted-foreground/10 bg-white font-bold text-xs outline-none focus:ring-0 focus:border-purple-500">
+                                        <SelectTrigger className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-medium text-sm">
                                           <SelectValue placeholder="Все чек-листы" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -4341,13 +4288,13 @@ export default function SalarySchemeForm({
                                       </Select>
                                     </div>
                                     <div className="space-y-2">
-                                      <Label className="text-[10px] font-black uppercase text-muted-foreground">
+                                      <Label className="text-xs font-medium text-slate-600">
                                         Период
                                       </Label>
-                                      <div className="flex p-1 bg-muted/30 rounded-xl">
+                                      <div className="flex p-1 bg-slate-100 rounded-xl h-10 items-center">
                                         <button
                                           type="button"
-                                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-black uppercase ${bonus.mode === "SHIFT" ? "bg-white shadow-sm" : "text-muted-foreground"}`}
+                                          className={`flex-1 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.mode === "SHIFT" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                           onClick={() =>
                                             updateBonus(index, "mode", "SHIFT")
                                           }
@@ -4356,7 +4303,7 @@ export default function SalarySchemeForm({
                                         </button>
                                         <button
                                           type="button"
-                                          className={`flex-1 py-1.5 rounded-lg text-[10px] font-black uppercase ${bonus.mode === "MONTH" ? "bg-white shadow-sm" : "text-muted-foreground"}`}
+                                          className={`flex-1 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.mode === "MONTH" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                           onClick={() =>
                                             updateBonus(index, "mode", "MONTH")
                                           }
@@ -4367,10 +4314,32 @@ export default function SalarySchemeForm({
                                     </div>
                                   </div>
 
-                                  <div className="space-y-3 p-4 bg-purple-50/50 rounded-2xl border border-purple-100/50">
-                                    <Label className="text-[10px] font-black uppercase text-purple-600">
-                                      Настройка порогов
-                                    </Label>
+                                  <div className="space-y-3 p-4 bg-slate-50/70 rounded-xl border border-slate-200">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <Label className="text-xs font-medium text-slate-600">
+                                        Настройка порогов
+                                      </Label>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 rounded-lg px-3 border-slate-200 bg-white text-xs font-medium"
+                                        onClick={() =>
+                                          updateBonus(
+                                            index,
+                                            "checklist_thresholds",
+                                            [
+                                              ...(bonus.checklist_thresholds ||
+                                                []),
+                                              { min_score: 90, amount: 300 },
+                                            ],
+                                          )
+                                        }
+                                      >
+                                        <Plus className="mr-1.5 h-3.5 w-3.5" />
+                                        Добавить порог
+                                      </Button>
+                                    </div>
                                     <div className="space-y-2">
                                       {(
                                         bonus.checklist_thresholds || [
@@ -4379,10 +4348,13 @@ export default function SalarySchemeForm({
                                       ).map((thresh, thIdx) => (
                                         <div
                                           key={thIdx}
-                                          className="flex items-center gap-2 animate-in slide-in-from-left-2 duration-300"
+                                          className="flex items-center gap-2.5"
                                         >
-                                          <div className="flex-1 bg-muted/20 p-2 rounded-xl">
-                                            <div className="relative">
+                                          <div className="flex-1 flex items-center gap-2">
+                                            <span className="text-xs text-slate-500 whitespace-nowrap">
+                                              Оценка от
+                                            </span>
+                                            <div className="relative flex-1">
                                               <NumericInput
                                                 value={Number(
                                                   thresh.min_score || 0,
@@ -4402,15 +4374,15 @@ export default function SalarySchemeForm({
                                                     newT,
                                                   );
                                                 }}
-                                                className="h-9 rounded-lg border-none text-xs font-bold"
+                                                className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-medium"
                                               />
-                                              <span className="absolute left-2 -top-2 bg-white px-1 text-[8px] font-black text-muted-foreground uppercase rounded">
-                                                Оценка выше %
+                                              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                                                %
                                               </span>
                                             </div>
                                           </div>
-                                          <ArrowRight className="h-4 w-4 text-muted-foreground opacity-30" />
-                                          <div className="relative w-24">
+                                          <ArrowRight className="h-4 w-4 text-slate-400 shrink-0" />
+                                          <div className="relative w-28">
                                             <NumericInput
                                               value={Number(thresh.amount || 0)}
                                               onValueChange={(v) => {
@@ -4428,9 +4400,9 @@ export default function SalarySchemeForm({
                                                   newT,
                                                 );
                                               }}
-                                              className="h-9 rounded-xl border-purple-200 bg-white font-black text-xs text-center"
+                                              className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-semibold text-slate-900"
                                             />
-                                            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black text-purple-400">
+                                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
                                               ₽
                                             </span>
                                           </div>
@@ -4438,7 +4410,7 @@ export default function SalarySchemeForm({
                                             type="button"
                                             variant="ghost"
                                             size="icon"
-                                            className="h-8 w-8 text-red-400"
+                                            className="h-9 w-9 text-rose-500 hover:bg-rose-50 shrink-0"
                                             onClick={() => {
                                               const newT = (
                                                 bonus.checklist_thresholds || []
@@ -4450,29 +4422,10 @@ export default function SalarySchemeForm({
                                               );
                                             }}
                                           >
-                                            <Trash2 className="h-3 w-3" />
+                                            <Trash2 className="h-4 w-4" />
                                           </Button>
                                         </div>
                                       ))}
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        className="w-full h-10 border-dashed border-purple-200 text-[10px] font-black uppercase tracking-widest text-purple-600 hover:bg-purple-100/50"
-                                        onClick={() =>
-                                          updateBonus(
-                                            index,
-                                            "checklist_thresholds",
-                                            [
-                                              ...(bonus.checklist_thresholds ||
-                                                []),
-                                              { min_score: 90, amount: 300 },
-                                            ],
-                                          )
-                                        }
-                                      >
-                                        + Добавить порог
-                                      </Button>
                                     </div>
                                   </div>
                                 </div>
@@ -4482,13 +4435,13 @@ export default function SalarySchemeForm({
                               {bonus.type === "maintenance_kpi" && (
                                 <div className="space-y-4">
                                   <div className="space-y-2">
-                                    <Label className="text-[10px] font-black uppercase text-muted-foreground">
+                                    <Label className="text-xs font-medium text-slate-600">
                                       Режим оплаты
                                     </Label>
-                                    <div className="flex p-1 bg-muted/30 rounded-xl w-fit">
+                                    <div className="flex p-1 bg-slate-100 rounded-xl h-10 items-center w-fit">
                                       <button
                                         type="button"
-                                        className={`px-6 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${bonus.calculation_mode === "PER_TASK" ? "bg-white shadow-sm text-indigo-600" : "text-muted-foreground hover:bg-white/50"}`}
+                                        className={`px-4 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.calculation_mode === "PER_TASK" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                         onClick={() =>
                                           updateBonus(
                                             index,
@@ -4501,7 +4454,7 @@ export default function SalarySchemeForm({
                                       </button>
                                       <button
                                         type="button"
-                                        className={`px-6 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${bonus.calculation_mode === "MONTHLY" ? "bg-white shadow-sm text-indigo-600" : "text-muted-foreground hover:bg-white/50"}`}
+                                        className={`px-4 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.calculation_mode === "MONTHLY" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                         onClick={() =>
                                           updateBonus(
                                             index,
@@ -4516,15 +4469,15 @@ export default function SalarySchemeForm({
                                   </div>
 
                                   {bonus.calculation_mode === "PER_TASK" ? (
-                                    <div className="space-y-3 p-4 bg-indigo-50/50 rounded-2xl border border-indigo-100/50 animate-in slide-in-from-top-2 duration-300">
+                                    <div className="space-y-4 p-4 bg-slate-50/70 rounded-xl border border-slate-200">
                                       <div className="space-y-2">
-                                        <Label className="text-[10px] font-black uppercase text-indigo-600">
+                                        <Label className="text-xs font-medium text-slate-600">
                                           Тип оплаты за задачу
                                         </Label>
-                                        <div className="flex p-1 bg-white/50 rounded-xl w-fit">
+                                        <div className="flex p-1 bg-slate-100 rounded-xl h-10 items-center w-fit">
                                           <button
                                             type="button"
-                                            className={`px-4 py-1.5 rounded-lg text-[10px] font-bold transition-all ${!bonus.per_equipment_type_rewards?.length ? "bg-white shadow-sm text-indigo-600" : "text-muted-foreground hover:bg-white/50"}`}
+                                            className={`px-4 h-8 rounded-lg text-xs font-medium transition-colors ${!bonus.per_equipment_type_rewards?.length ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                             onClick={() =>
                                               updateBonus(
                                                 index,
@@ -4537,7 +4490,7 @@ export default function SalarySchemeForm({
                                           </button>
                                           <button
                                             type="button"
-                                            className={`px-4 py-1.5 rounded-lg text-[10px] font-bold transition-all ${bonus.per_equipment_type_rewards?.length ? "bg-white shadow-sm text-indigo-600" : "text-muted-foreground hover:bg-white/50"}`}
+                                            className={`px-4 h-8 rounded-lg text-xs font-medium transition-colors ${bonus.per_equipment_type_rewards?.length ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                                             onClick={() => {
                                               if (
                                                 !bonus
@@ -4575,7 +4528,7 @@ export default function SalarySchemeForm({
                                       {!bonus.per_equipment_type_rewards
                                         ?.length ? (
                                         <div className="flex items-center gap-3">
-                                          <span className="text-xs font-bold">
+                                          <span className="text-xs font-medium text-slate-600">
                                             Выплачивать
                                           </span>
                                           <div className="relative w-32">
@@ -4584,19 +4537,19 @@ export default function SalarySchemeForm({
                                               onValueChange={(v) =>
                                                 updateBonus(index, "amount", v)
                                               }
-                                              className="h-10 rounded-xl pl-4 pr-10 font-black text-indigo-700 border-indigo-200 bg-white"
+                                              className="h-10 rounded-xl pl-4 pr-8 font-semibold text-slate-900 border-slate-200 bg-white"
                                             />
-                                            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-black text-indigo-400">
+                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
                                               ₽
                                             </span>
                                           </div>
-                                          <span className="text-xs font-bold">
+                                          <span className="text-xs font-medium text-slate-600">
                                             за каждую задачу
                                           </span>
                                         </div>
                                       ) : (
                                         <div className="space-y-3">
-                                          <Label className="text-[10px] font-black uppercase text-indigo-600">
+                                          <Label className="text-xs font-medium text-slate-600">
                                             Вознаграждение по типам оборудования
                                           </Label>
                                           {bonus.per_equipment_type_rewards?.map(
@@ -4757,17 +4710,17 @@ export default function SalarySchemeForm({
                                           >
                                             + Добавить тип оборудования
                                           </Button>
-                                          <div className="text-[10px] text-indigo-500 bg-indigo-100/30 rounded-lg p-2">
+                                          <div className="text-xs text-slate-500 bg-white border border-slate-200 rounded-lg p-2.5">
                                             Типы без настройки получат базовую
                                             сумму:{" "}
-                                            <span className="font-bold">
+                                            <span className="font-semibold text-slate-900">
                                               {Number(bonus.amount) || 0} ₽
                                             </span>
                                           </div>
                                         </div>
                                       )}
 
-                                      <div className="flex items-center gap-2 pt-2 border-t border-indigo-100/50">
+                                      <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
                                         <Checkbox
                                           id={`auto-create-${index}`}
                                           checked={
@@ -4785,11 +4738,11 @@ export default function SalarySchemeForm({
                                                 : false,
                                             )
                                           }
-                                          className="data-[state=checked]:bg-indigo-600 data-[state=checked]:border-indigo-600"
+                                          className="data-[state=checked]:bg-slate-900 data-[state=checked]:border-slate-900"
                                         />
                                         <Label
                                           htmlFor={`auto-create-${index}`}
-                                          className="text-xs font-medium text-indigo-600 cursor-pointer"
+                                          className="text-xs font-medium text-slate-700 cursor-pointer"
                                         >
                                           Автоматически создавать следующую
                                           задачу после завершения
@@ -4797,20 +4750,48 @@ export default function SalarySchemeForm({
                                       </div>
                                     </div>
                                   ) : (
-                                    <div className="space-y-4 animate-in slide-in-from-top-2 duration-300">
-                                      <div className="space-y-3">
-                                        <Label className="text-[10px] font-black uppercase text-indigo-600">
-                                          Настройка порогов
-                                        </Label>
+                                    <div className="space-y-4">
+                                      <div className="space-y-3 p-4 bg-slate-50/70 rounded-xl border border-slate-200">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <Label className="text-xs font-medium text-slate-600">
+                                            Настройка порогов
+                                          </Label>
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-8 rounded-lg px-3 border-slate-200 bg-white text-xs font-medium"
+                                            onClick={() =>
+                                              updateBonus(
+                                                index,
+                                                "efficiency_thresholds",
+                                                [
+                                                  ...(bonus.efficiency_thresholds ||
+                                                    []),
+                                                  {
+                                                    from_percent: 0,
+                                                    amount: 1000,
+                                                  },
+                                                ],
+                                              )
+                                            }
+                                          >
+                                            <Plus className="mr-1.5 h-3.5 w-3.5" />
+                                            Добавить уровень
+                                          </Button>
+                                        </div>
                                         <div className="space-y-2">
                                           {bonus.efficiency_thresholds?.map(
                                             (thresh, thIdx) => (
                                               <div
                                                 key={thIdx}
-                                                className="flex items-center gap-2 animate-in slide-in-from-left-2 duration-300"
+                                                className="flex items-center gap-2.5"
                                               >
-                                                <div className="flex-1 bg-muted/20 p-2 rounded-xl">
-                                                  <div className="relative">
+                                                <div className="flex-1 flex items-center gap-2">
+                                                  <span className="text-xs text-slate-500 whitespace-nowrap">
+                                                    Выполнено от
+                                                  </span>
+                                                  <div className="relative flex-1">
                                                     <NumericInput
                                                       value={Number(
                                                         thresh.from_percent ||
@@ -4830,14 +4811,14 @@ export default function SalarySchemeForm({
                                                           newT,
                                                         );
                                                       }}
-                                                      className="h-9 rounded-lg border-none text-xs font-bold"
+                                                      className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-medium"
                                                     />
-                                                    <span className="absolute left-2 -top-2 bg-white px-1 text-[8px] font-black text-muted-foreground uppercase rounded">
-                                                      Выполнено {">"} %
+                                                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                                                      %
                                                     </span>
                                                   </div>
                                                 </div>
-                                                <ArrowRight className="h-4 w-4 text-muted-foreground opacity-30" />
+                                                <ArrowRight className="h-4 w-4 text-slate-400 shrink-0" />
                                                 <div className="relative w-28">
                                                   <NumericInput
                                                     value={Number(
@@ -4857,9 +4838,9 @@ export default function SalarySchemeForm({
                                                         newT,
                                                       );
                                                     }}
-                                                    className="h-9 rounded-xl border-indigo-200 bg-indigo-50 text-indigo-700 font-black text-xs text-center"
+                                                    className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-semibold text-slate-900"
                                                   />
-                                                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black text-indigo-400">
+                                                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
                                                     ₽
                                                   </span>
                                                 </div>
@@ -4867,7 +4848,7 @@ export default function SalarySchemeForm({
                                                   type="button"
                                                   variant="ghost"
                                                   size="icon"
-                                                  className="h-8 w-8 text-red-400"
+                                                  className="h-9 w-9 text-rose-500 hover:bg-rose-50 shrink-0"
                                                   onClick={() =>
                                                     updateBonus(
                                                       index,
@@ -4878,33 +4859,11 @@ export default function SalarySchemeForm({
                                                     )
                                                   }
                                                 >
-                                                  <Trash2 className="h-3 w-3" />
+                                                  <Trash2 className="h-4 w-4" />
                                                 </Button>
                                               </div>
                                             ),
                                           )}
-                                          <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="sm"
-                                            className="w-full h-10 border-dashed border-indigo-200 text-[10px] font-black uppercase tracking-widest text-indigo-600 hover:bg-indigo-50"
-                                            onClick={() =>
-                                              updateBonus(
-                                                index,
-                                                "efficiency_thresholds",
-                                                [
-                                                  ...(bonus.efficiency_thresholds ||
-                                                    []),
-                                                  {
-                                                    from_percent: 0,
-                                                    amount: 1000,
-                                                  },
-                                                ],
-                                              )
-                                            }
-                                          >
-                                            + Добавить уровень премии
-                                          </Button>
                                         </div>
                                       </div>
                                     </div>
@@ -4993,13 +4952,31 @@ export default function SalarySchemeForm({
                                 </div>
                               )}
                             </div>
-                            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-6 h-fit opacity-0 pointer-events-none"></div>
                           </div>
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
+                <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setActiveTab("base")}
+                    className="h-10 rounded-xl px-4 border-slate-200 font-medium"
+                  >
+                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    Назад: База
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => setActiveTab("example")}
+                    className="h-10 rounded-xl px-5 bg-slate-900 text-white hover:bg-slate-800 font-medium"
+                  >
+                    Далее: Проверка расчёта
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
@@ -5007,31 +4984,31 @@ export default function SalarySchemeForm({
 
         <TabsContent
           value="example"
-          className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-500"
+          className="space-y-6"
         >
-          <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-            <div className="p-6 md:p-8 space-y-8">
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="p-5 sm:p-6 space-y-6">
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="space-y-1">
-                  <h2 className="text-xl font-semibold">Пример расчёта</h2>
-                  <p className="text-sm text-muted-foreground">
+                  <h2 className="text-lg font-bold text-slate-900">Пример расчёта</h2>
+                  <p className="text-sm text-slate-500">
                     Введите цифры и посмотрите детальный разбор: база, бонусы,
-                    удержания, выплаты
+                    удержания и итог к выплате
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="flex p-1 bg-slate-100/50 rounded-xl h-11 items-center">
+                  <div className="flex p-1 bg-slate-100 rounded-xl h-10 items-center">
                     <button
                       type="button"
                       onClick={() => setExamplePreviewMode("shift")}
-                      className={`px-4 h-9 rounded-lg text-sm font-medium transition-all ${examplePreviewMode === "shift" ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                      className={`px-4 h-8 rounded-lg text-sm font-medium transition-all ${examplePreviewMode === "shift" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                     >
                       Смена
                     </button>
                     <button
                       type="button"
                       onClick={() => setExamplePreviewMode("month")}
-                      className={`px-4 h-9 rounded-lg text-sm font-medium transition-all ${examplePreviewMode === "month" ? "bg-white shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                      className={`px-4 h-8 rounded-lg text-sm font-medium transition-all ${examplePreviewMode === "month" ? "bg-white text-slate-900" : "text-slate-500 hover:text-slate-900"}`}
                     >
                       Месяц
                     </button>
@@ -5043,7 +5020,7 @@ export default function SalarySchemeForm({
                         : handleCalculatePreview()
                     }
                     disabled={isPreviewLoading}
-                    className="h-11 rounded-xl px-6 gap-2 bg-slate-900 text-white hover:bg-slate-800"
+                    className="h-10 rounded-xl px-5 gap-2 bg-slate-900 text-white hover:bg-slate-800"
                   >
                     {isPreviewLoading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -5056,7 +5033,7 @@ export default function SalarySchemeForm({
               </div>
 
               <div className="grid lg:grid-cols-2 gap-6">
-                <Card className="rounded-3xl border-slate-200 shadow-sm">
+                <Card className="rounded-2xl border-slate-200 shadow-none">
                   <CardHeader>
                     <CardTitle className="text-base">Исходные данные</CardTitle>
                     <CardDescription>
@@ -5087,7 +5064,9 @@ export default function SalarySchemeForm({
                       </div>
                     </div>
 
-                    {hasPersonalOverplan && (
+                    {(hasPersonalOverplan ||
+                      formula.base.day_rate !== undefined ||
+                      formula.base.night_rate !== undefined) && (
                       <div className="grid sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
                           <Label className="text-sm font-medium">
@@ -5106,28 +5085,30 @@ export default function SalarySchemeForm({
                             </SelectContent>
                           </Select>
                         </div>
-                        <div className="space-y-2">
-                          <Label className="text-sm font-medium">
-                            День недели
-                          </Label>
-                          <Select
-                            value={exampleDayOfWeek}
-                            onValueChange={(v: any) => setExampleDayOfWeek(v)}
-                          >
-                            <SelectTrigger className="h-11 rounded-xl bg-white border-slate-200">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="MON">Пн</SelectItem>
-                              <SelectItem value="TUE">Вт</SelectItem>
-                              <SelectItem value="WED">Ср</SelectItem>
-                              <SelectItem value="THU">Чт</SelectItem>
-                              <SelectItem value="FRI">Пт</SelectItem>
-                              <SelectItem value="SAT">Сб</SelectItem>
-                              <SelectItem value="SUN">Вс</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
+                        {hasPersonalOverplan && (
+                          <div className="space-y-2">
+                            <Label className="text-sm font-medium">
+                              День недели
+                            </Label>
+                            <Select
+                              value={exampleDayOfWeek}
+                              onValueChange={(v: any) => setExampleDayOfWeek(v)}
+                            >
+                              <SelectTrigger className="h-11 rounded-xl bg-white border-slate-200">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="MON">Пн</SelectItem>
+                                <SelectItem value="TUE">Вт</SelectItem>
+                                <SelectItem value="WED">Ср</SelectItem>
+                                <SelectItem value="THU">Чт</SelectItem>
+                                <SelectItem value="FRI">Пт</SelectItem>
+                                <SelectItem value="SAT">Сб</SelectItem>
+                                <SelectItem value="SUN">Вс</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -5264,39 +5245,8 @@ export default function SalarySchemeForm({
                                 className="h-11 rounded-xl"
                               />
                             </div>
-                          ) : (
-                            monthlyBonuses.some(
-                              (b) => b.type === "leaderboard_rank",
-                            ) && (
-                              <div className="space-y-2">
-                                <Label className="text-sm font-medium">
-                                  Рейтинг сотрудника (место)
-                                </Label>
-                                <NumericInput
-                                  value={Number(exampleMonthRank || 0)}
-                                  onValueChange={setExampleMonthRank}
-                                  className="h-11 rounded-xl"
-                                />
-                              </div>
-                            )
-                          )}
+                          ) : null}
                         </div>
-
-                        {examplePreviewMode === "month" &&
-                          monthlyBonuses.some(
-                            (b) => b.type === "leaderboard_rank",
-                          ) && (
-                            <div className="space-y-2">
-                              <Label className="text-sm font-medium">
-                                Рейтинг сотрудника (место)
-                              </Label>
-                              <NumericInput
-                                value={Number(exampleMonthRank || 0)}
-                                onValueChange={setExampleMonthRank}
-                                className="h-11 rounded-xl"
-                              />
-                            </div>
-                          )}
 
                         {examplePreviewMode === "month" &&
                           monthSpecialShifts.length > 0 && (
@@ -5894,15 +5844,21 @@ export default function SalarySchemeForm({
                     })()}
 
                     {(() => {
+                      const shiftChecklists = formula.bonuses.filter(
+                        (b) => b.type === "checklist" && b.mode !== "MONTH",
+                      );
                       const templateIds = Array.from(
                         new Set(
-                          formula.bonuses
-                            .filter((b) => b.type === "checklist")
+                          shiftChecklists
                             .map((b) => Number(b.checklist_template_id))
                             .filter(Boolean),
                         ),
                       );
-                      if (templateIds.length === 0) return null;
+                      const hasAllChecklists = shiftChecklists.some(
+                        (b) => !b.checklist_template_id,
+                      );
+                      if (templateIds.length === 0 && !hasAllChecklists)
+                        return null;
 
                       return (
                         <div className="space-y-3">
@@ -5910,6 +5866,25 @@ export default function SalarySchemeForm({
                             Чек-листы
                           </Label>
                           <div className="grid sm:grid-cols-2 gap-4">
+                            {hasAllChecklists && (
+                              <div className="space-y-2">
+                                <Label className="text-sm font-medium">
+                                  Все чек-листы (%)
+                                </Label>
+                                <NumericInput
+                                  value={Number(
+                                    exampleChecklistScores["all"] ?? 100,
+                                  )}
+                                  onValueChange={(v) =>
+                                    setExampleChecklistScores((prev) => ({
+                                      ...prev,
+                                      all: v,
+                                    }))
+                                  }
+                                  className="h-11 rounded-xl"
+                                />
+                              </div>
+                            )}
                             {templateIds.map((id) => (
                               <div key={id} className="space-y-2">
                                 <Label className="text-sm font-medium">
@@ -5936,7 +5911,7 @@ export default function SalarySchemeForm({
                   </CardContent>
                 </Card>
 
-                <Card className="rounded-3xl border-slate-200 shadow-sm">
+                <Card className="rounded-2xl border-slate-200 shadow-none">
                   <CardHeader>
                     <CardTitle className="text-base">Результат</CardTitle>
                   </CardHeader>

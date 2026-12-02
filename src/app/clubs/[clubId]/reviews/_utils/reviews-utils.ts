@@ -98,46 +98,7 @@ export const formatTaskMessageStamp = (date?: string | null): string | null => {
 
 // ---------- Shift helpers ----------
 
-export const getShiftMetricValue = (
-  shift: ShiftReviewItem,
-  field: string,
-): number => {
-  if (
-    field === "expenses" ||
-    field === "cash_income" ||
-    field === "card_income"
-  ) {
-    const keyMap: Record<string, string> = {
-      expenses: "expenses_cash",
-      cash_income: "cash_income",
-      card_income: "card_income",
-    };
-
-    const reportKey = keyMap[field];
-    const reportVal = shift.report_data?.[reportKey];
-
-    if (reportVal !== undefined) {
-      if (Array.isArray(reportVal)) {
-        return reportVal.reduce(
-          (sum, item: any) => sum + (Number(item.amount) || 0),
-          0,
-        );
-      }
-      return parseFloat(String(reportVal)) || 0;
-    }
-
-    return Number((shift as any)[field]) || 0;
-  }
-
-  const val = shift.report_data?.[field];
-  if (Array.isArray(val)) {
-    return val.reduce(
-      (sum, item: any) => sum + (Number(item.amount) || 0),
-      0,
-    );
-  }
-  return parseFloat(String(val)) || 0;
-};
+export { getShiftMetricValue } from "@/lib/shift-metrics";
 
 export const formatShiftMoney = (
   amount: number | string | any[] | null | undefined,

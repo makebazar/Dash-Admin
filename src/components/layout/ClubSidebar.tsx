@@ -188,16 +188,6 @@ export function ClubSidebarContent({
       visible: !isExpiredForOwnerUi && hasModuleAccess("salaries"),
     },
     {
-      href: `/clubs/${clubId}/requests`,
-      label: "Запросы сотрудников",
-      icon: (
-        <MessageSquare
-          className={cn("shrink-0", isCollapsed ? "h-5 w-5" : "h-4 w-4")}
-        />
-      ),
-      visible: hasModuleAccess("requests") || isExpiredForOwnerUi,
-    },
-    {
       href: `/clubs/${clubId}/finance`,
       label: "Финансы 2.0",
       icon: (
@@ -583,10 +573,18 @@ export function ClubSidebar({ clubId, club }: ClubSidebarProps) {
   const data = club ? { club } : useClubData(clubId);
   const [isCollapsed, setIsCollapsed] = useState(false);
 
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px) and (max-width: 1024px)");
+    const sync = () => setIsCollapsed(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
   return (
     <aside
       className={cn(
-        "border-r border-slate-200 bg-white flex-col hidden md:flex transition-all duration-300 z-10",
+        "border-r border-slate-200 bg-white flex-col hidden md:flex transition-all duration-300 z-10 shrink-0",
         isCollapsed ? "w-20" : "w-64",
       )}
     >

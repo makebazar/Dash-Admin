@@ -7,19 +7,17 @@ import {
   Gift,
   Sparkles,
   Coins,
-  FileText,
   CheckCircle2,
   Crown,
   Target,
-  Layers,
   Clock,
-  Swords,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   resolveTournamentMapInfo,
   getTournamentDefaultMapPool,
 } from "@/lib/cs2/maps";
+import { formatDotaGameMode } from "@/lib/dota/utils";
 
 interface TournamentPrizePodiumProps {
   tournament: any;
@@ -237,28 +235,41 @@ export function TournamentPrizePodium({
     };
   }, [baseFmt, semiFmt, grandFmt]);
 
-  // Map Pool resolution
+  // Discipline detection
+  const disciplineKey = (tournament.discipline || "cs2").toLowerCase();
+  const isCS2 = disciplineKey === "cs2" || disciplineKey === "csgo";
+  const isDota = disciplineKey === "dota2" || disciplineKey === "dota";
+  const isFifa =
+    disciplineKey === "fifa" ||
+    disciplineKey === "fc24" ||
+    disciplineKey === "fc25" ||
+    disciplineKey === "ea_fc";
+  const isUfc = disciplineKey === "ufc";
+
+  // Map Pool resolution (CS2 only)
   const rawMapPool = cfg.mapPool || [];
   const customMaps = cfg.customMaps || [];
   const activeMapPool = useMemo(() => {
+    if (!isCS2) return [];
     if (Array.isArray(rawMapPool) && rawMapPool.length > 0) {
       return rawMapPool;
     }
     return getTournamentDefaultMapPool(tournament.type);
-  }, [rawMapPool, tournament.type]);
+  }, [isCS2, rawMapPool, tournament.type]);
 
   const resolvedMaps = useMemo(() => {
+    if (!isCS2) return [];
     return activeMapPool.map((mapId: string) =>
       resolveTournamentMapInfo(mapId, customMaps)
     );
-  }, [activeMapPool, customMaps]);
+  }, [isCS2, activeMapPool, customMaps]);
 
   // Nominations & Special Awards (CS2 only)
   const activeNominations = useMemo(() => {
-    if (tournament.discipline !== "cs2") return [];
+    if (!isCS2) return [];
     const rawNoms = tournament.prize_distribution?.nominations || [];
     return rawNoms.filter((n: any) => n.enabled);
-  }, [tournament.discipline, tournament.prize_distribution]);
+  }, [isCS2, tournament.prize_distribution]);
 
   // Aggregate stats from all tournament matches for nominations
   const nominationWinners = useMemo(() => {
@@ -454,8 +465,8 @@ export function TournamentPrizePodium({
     return winners;
   }, [activeNominations, matches]);
 
-  // Sleek, modern esports podium card renderer
-  const renderPodiumCard = (p: any, rank: 1 | 2 | 3, winnerComp?: any) => {
+  // Sleek, compact prize tier card renderer
+  const renderPodiumCard = (p: any, rank: 1 | 2 | 3) => {
     if (!p) return null;
 
     const cashAmount = Math.round((activePrizePool * (p.cashPct || 0)) / 100);
@@ -464,48 +475,30 @@ export function TournamentPrizePodium({
 
     const rankConfig = {
       1: {
-        minHeight: "min-h-[280px]",
-        gradient: "from-amber-500/15 via-[#141418] to-[#0c0c0e]",
-        border: "border-amber-500/35 hover:border-amber-500/60 shadow-[0_0_35px_rgba(245,158,11,0.08)]",
+        gradient: "from-amber-500/10 via-[#121216] to-[#0c0c0e]",
+        border: "border-amber-500/30 hover:border-amber-500/50 shadow-lg shadow-amber-500/5",
         topLine: "from-transparent via-amber-400/80 to-transparent",
         accentColor: "text-amber-400",
         rankLabel: "1-е Место",
         subLabel: "Чемпион турнира",
-        icon: (
-          <Crown className="w-6 h-6 text-amber-400 fill-amber-400/20 drop-shadow-[0_0_12px_rgba(245,158,11,0.5)]" />
-        ),
-        avatarBg: "bg-amber-500/15 border-amber-500/30 text-amber-400",
-        scale: hasThirdPlace ? "sm:scale-105 z-10" : "z-10",
         order: hasThirdPlace ? "order-1 sm:order-2" : "order-1",
       },
       2: {
-        minHeight: "min-h-[260px]",
-        gradient: "from-slate-300/10 via-[#141418] to-[#0c0c0e]",
-        border: "border-slate-400/25 hover:border-slate-400/50 shadow-[0_0_25px_rgba(148,163,184,0.05)]",
+        gradient: "from-slate-400/10 via-[#121216] to-[#0c0c0e]",
+        border: "border-slate-400/20 hover:border-slate-400/40 shadow-lg shadow-slate-400/5",
         topLine: "from-transparent via-slate-300/60 to-transparent",
         accentColor: "text-slate-300",
         rankLabel: "2-е Место",
         subLabel: "Вице-чемпион",
-        icon: (
-          <Award className="w-6 h-6 text-slate-300 drop-shadow-[0_0_10px_rgba(148,163,184,0.4)]" />
-        ),
-        avatarBg: "bg-slate-400/15 border-slate-400/30 text-slate-300",
-        scale: "z-0",
         order: hasThirdPlace ? "order-2 sm:order-1" : "order-2",
       },
       3: {
-        minHeight: "min-h-[250px]",
-        gradient: "from-amber-700/10 via-[#141418] to-[#0c0c0e]",
-        border: "border-amber-700/25 hover:border-amber-700/50 shadow-[0_0_25px_rgba(180,83,9,0.05)]",
+        gradient: "from-amber-700/10 via-[#121216] to-[#0c0c0e]",
+        border: "border-amber-700/20 hover:border-amber-700/40 shadow-lg shadow-amber-700/5",
         topLine: "from-transparent via-amber-600/60 to-transparent",
         accentColor: "text-amber-500",
         rankLabel: "3-е Место",
         subLabel: "Бронзовый призёр",
-        icon: (
-          <Award className="w-6 h-6 text-amber-500 drop-shadow-[0_0_10px_rgba(180,83,9,0.4)]" />
-        ),
-        avatarBg: "bg-amber-700/15 border-amber-700/30 text-amber-500",
-        scale: "z-0",
         order: "order-3",
       },
     }[rank];
@@ -513,105 +506,45 @@ export function TournamentPrizePodium({
     return (
       <div
         className={cn(
-          "rounded-[2.2rem] border p-6 flex flex-col justify-between transition-all relative overflow-hidden group",
-          rankConfig.minHeight,
+          "rounded-2xl border p-4 sm:p-5 flex flex-col justify-between transition-all relative overflow-hidden group shadow-lg",
           "bg-gradient-to-b",
           rankConfig.gradient,
           rankConfig.border,
-          rankConfig.order,
-          rankConfig.scale
+          rankConfig.order
         )}
       >
         {/* Top ambient highlight line */}
         <div className={cn("absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r", rankConfig.topLine)} />
-        <div className="absolute -top-12 -right-12 w-36 h-36 bg-white/5 rounded-full blur-3xl pointer-events-none group-hover:bg-white/10 transition-colors" />
 
-        {/* Header: Rank emblem & Share */}
-        <div>
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-2xl bg-white/[0.04] border border-white/5 flex items-center justify-center shrink-0">
-                {rankConfig.icon}
-              </div>
-              <div>
-                <span className={cn("text-xs font-black uppercase tracking-wider block", rankConfig.accentColor)}>
-                  {rankConfig.rankLabel}
-                </span>
-                <span className="text-[10px] uppercase font-bold text-gray-500 tracking-wider block">
-                  {rankConfig.subLabel}
-                </span>
-              </div>
-            </div>
-
-            {/* Seamless percentage callout without nested container badge */}
-            <div className="text-right shrink-0">
-              <span className="text-sm font-black font-mono text-white/95 tracking-tight block">
-                {p.cashPct}%
-              </span>
-              <span className="text-[9px] uppercase font-bold text-gray-500 tracking-wider block">
-                фонда
-              </span>
-            </div>
+        {/* Header: Rank label & Share */}
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <span className={cn("text-xs sm:text-sm font-black uppercase tracking-wider block", rankConfig.accentColor)}>
+              {rankConfig.rankLabel}
+            </span>
+            <span className="text-[10px] uppercase font-bold text-gray-500 tracking-wider block mt-0.5">
+              {rankConfig.subLabel}
+            </span>
           </div>
 
-          {/* Winner details */}
-          {winnerComp ? (
-            (() => {
-              const avatarUrl =
-                winnerComp?.player_avatar_url ||
-                winnerComp?.avatar_url ||
-                winnerComp?.faceit_avatar ||
-                winnerComp?.team_logo ||
-                winnerComp?.logo_url ||
-                (Array.isArray(winnerComp?.team_members) && winnerComp.team_members[0]?.avatarUrl);
-              return (
-                <div className="mt-4 p-3.5 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center gap-3">
-                  {avatarUrl ? (
-                    <img
-                      src={avatarUrl}
-                      alt={winnerComp.display_name}
-                      className="w-9 h-9 rounded-xl object-cover shrink-0 border border-white/10 shadow-sm"
-                    />
-                  ) : (
-                    <div
-                      className={cn(
-                        "w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs uppercase shrink-0 border",
-                        rankConfig.avatarBg
-                      )}
-                    >
-                      {winnerComp.display_name?.slice(0, 2) || "🏆"}
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-gray-500 block">
-                      Победитель
-                    </span>
-                    <div className="flex items-center gap-1.5 truncate">
-                      <span className="text-base font-black text-white uppercase italic tracking-tight truncate">
-                        {winnerComp.display_name}
-                      </span>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    </div>
-                  </div>
-                </div>
-              );
-            })()
-          ) : (
-            <div className="mt-4 p-3.5 rounded-2xl bg-white/[0.02] border border-white/5 flex items-center gap-2.5 text-gray-500 text-xs">
-              <Clock className="w-4 h-4 text-gray-600 shrink-0" />
-              <span className="italic font-medium">Определится по итогам финала</span>
-            </div>
-          )}
+          <div className="text-right shrink-0">
+            <span className="text-sm sm:text-base font-black font-mono text-white tracking-tight block">
+              {p.cashPct}%
+            </span>
+            <span className="text-[9px] uppercase font-bold text-gray-500 tracking-wider block">
+              фонда
+            </span>
+          </div>
         </div>
 
         {/* Prize breakdown */}
-        <div className="space-y-2 pt-4 border-t border-white/5 mt-4">
+        <div className="space-y-1.5 pt-3 border-t border-white/5 mt-3">
           {cashAmount > 0 && (
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
                 Призовые:
               </span>
-              <span className="text-base font-black text-white font-mono">
+              <span className="text-sm sm:text-base font-black text-white font-mono">
                 {formatCurrency(cashAmount)}
               </span>
             </div>
@@ -622,7 +555,7 @@ export function TournamentPrizePodium({
               <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
                 Баланс клуба:
               </span>
-              <span className="text-sm font-black text-orange-400 font-mono">
+              <span className="text-xs sm:text-sm font-black text-orange-400 font-mono">
                 +{p.bonus} Б
               </span>
             </div>
@@ -630,11 +563,10 @@ export function TournamentPrizePodium({
 
           {itemName && (
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                <Gift className="w-3.5 h-3.5 text-purple-400" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
                 Приз:
               </span>
-              <span className="text-xs font-bold text-purple-300 truncate max-w-[140px]">
+              <span className="text-xs font-bold text-purple-300 truncate max-w-[150px]">
                 {itemName}
               </span>
             </div>
@@ -646,28 +578,31 @@ export function TournamentPrizePodium({
 
   return (
     <div className="space-y-8">
-      {/* 3D Champion Podium */}
-      <div className="space-y-4">
+      {/* Champion Podium */}
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-gray-400">
-            <Trophy className="w-4 h-4 text-amber-400" />
-            <span>Пьедестал победителей и распределение призов</span>
-          </div>
+          <span className="text-xs font-black uppercase tracking-widest text-gray-400 block">
+            Распределение призового фонда
+          </span>
           <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
             Общий фонд: {formatCurrency(activePrizePool)}
           </span>
         </div>
 
         {hasThirdPlace && thirdPlace ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-end">
-            {renderPodiumCard(secondPlace, 2, secondWinner)}
-            {renderPodiumCard(firstPlace, 1, firstWinner)}
-            {renderPodiumCard(thirdPlace, 3, thirdWinner)}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 items-stretch">
+            {renderPodiumCard(secondPlace, 2)}
+            {renderPodiumCard(firstPlace, 1)}
+            {renderPodiumCard(thirdPlace, 3)}
+          </div>
+        ) : secondPlace && ((secondPlace.cashPct || 0) > 0 || (secondPlace.bonus || 0) > 0 || secondPlace.item) ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 max-w-2xl mx-auto gap-3 sm:gap-4 items-stretch">
+            {renderPodiumCard(firstPlace, 1)}
+            {renderPodiumCard(secondPlace, 2)}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 max-w-4xl mx-auto gap-6 items-stretch">
-            {renderPodiumCard(firstPlace, 1, firstWinner)}
-            {renderPodiumCard(secondPlace, 2, secondWinner)}
+          <div className="max-w-md mx-auto">
+            {renderPodiumCard(firstPlace, 1)}
           </div>
         )}
       </div>
@@ -805,20 +740,19 @@ export function TournamentPrizePodium({
       )}
 
       {/* Tournament Rules & Settings */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* Rules Text */}
-        <div className="lg:col-span-2 bg-[#0c0c0e]/95 border border-white/5 rounded-[2.5rem] p-7 space-y-4 shadow-xl">
-          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-orange-500">
-            <FileText className="w-4 h-4" />
-            <span>Регламент и правила турнира</span>
+        <div className="lg:col-span-2 bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-7 space-y-4 shadow-xl">
+          <div className="text-xs font-black uppercase tracking-widest text-orange-500">
+            Регламент и правила турнира
           </div>
-          <div className="text-xs text-gray-300 leading-relaxed font-medium bg-black/40 p-6 rounded-3xl border border-white/5 max-h-72 overflow-y-auto whitespace-pre-wrap custom-scrollbar">
+          <div className="text-xs text-gray-300 leading-relaxed font-medium bg-black/40 p-3.5 sm:p-6 rounded-xl sm:rounded-2xl border border-white/5 max-h-72 overflow-y-auto whitespace-pre-wrap custom-scrollbar">
             {tournament.rules || "Организатор не указал подробные правила для этого турнира."}
           </div>
         </div>
 
         {/* Info summary */}
-        <div className="bg-[#0c0c0e]/95 border border-white/5 rounded-[2.5rem] p-7 space-y-5 shadow-xl flex flex-col justify-between">
+        <div className="bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-7 space-y-4 sm:space-y-5 shadow-xl flex flex-col justify-between">
           <div className="space-y-4">
             <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 block">
               Параметры турнира
@@ -885,45 +819,212 @@ export function TournamentPrizePodium({
         </div>
       </div>
 
-      {/* 3. Tournament Map Pool */}
-      <div className="bg-[#0c0c0e]/95 border border-white/5 rounded-[2.5rem] p-7 space-y-5 shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-orange-500/5 rounded-full blur-3xl pointer-events-none" />
+      {/* 3. Discipline-specific Game Settings & Match Environment */}
+      {isCS2 && resolvedMaps.length > 0 && (
+        <div className="bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-7 space-y-4 sm:space-y-5 shadow-xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-orange-500/5 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="border-b border-white/5 pb-4 space-y-1">
-          <h3 className="text-sm sm:text-base font-black uppercase tracking-wider text-white">
-            Соревновательный пул карт (Map Pool)
-          </h3>
-          <p className="text-[11px] text-gray-400 font-medium">
-            Карты турнира для процедуры вето: баны и выбор локации перед каждым матчем
-          </p>
-        </div>
+          <div className="border-b border-white/5 pb-3 sm:pb-4 space-y-1">
+            <span className="text-xs font-black uppercase tracking-widest text-orange-500 block">
+              Соревновательный пул карт (Map Pool)
+            </span>
+            <p className="text-[11px] text-gray-400 font-medium">
+              Карты турнира для процедуры вето: поочередные баны и выбор арены перед матчем
+            </p>
+          </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3">
-          {resolvedMaps.map((map) => (
-            <div
-              key={map.id}
-              className="group relative rounded-2xl overflow-hidden border border-white/10 hover:border-orange-500/50 transition-all aspect-[4/3] flex flex-col justify-end p-2.5 shadow-lg bg-[#141418]"
-            >
-              <img
-                src={map.image}
-                alt={map.name}
-                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-110 opacity-70 group-hover:opacity-90"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3">
+            {resolvedMaps.map((map) => (
+              <div
+                key={map.id}
+                className="group relative rounded-xl sm:rounded-2xl overflow-hidden border border-white/10 hover:border-orange-500/50 transition-all aspect-[4/3] flex flex-col justify-end p-2.5 shadow-lg bg-[#141418]"
+              >
+                <img
+                  src={map.image}
+                  alt={map.name}
+                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-110 opacity-70 group-hover:opacity-90"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
 
-              <div className="relative z-10">
-                <span className="text-xs font-black uppercase tracking-wider text-white block truncate">
-                  {map.name}
-                </span>
+                <div className="relative z-10">
+                  <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white block truncate">
+                    {map.name}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
 
-        <div className="text-[11px] text-gray-400 font-medium bg-black/40 px-4 py-2.5 rounded-2xl border border-white/5">
-          В сериях BO1 команды по очереди банят карты до 1 решающей. В сериях BO3 выбирают по карте и играют десайдер.
+          <div className="text-[11px] text-gray-400 font-medium bg-black/40 px-3.5 sm:px-4 py-2.5 rounded-xl sm:rounded-2xl border border-white/5">
+            В сериях BO1 команды по очереди банят карты до 1 решающей. В сериях BO3 выбирают по карте и играют десайдер. Выбор стороны (CT/T) определяется ножевым раундом.
+          </div>
         </div>
-      </div>
+      )}
+
+      {isDota && (
+        <div className="bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-7 space-y-4 sm:space-y-5 shadow-xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-rose-500/5 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="border-b border-white/5 pb-3 sm:pb-4 space-y-1">
+            <span className="text-xs font-black uppercase tracking-widest text-rose-500 block">
+              Регламент матчей и параметры лобби Dota 2
+            </span>
+            <p className="text-[11px] text-gray-400 font-medium">
+              Официальный стандарт матчей Dota 2, автоматическое создание лобби и фиксация счета
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* Game mode */}
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1.5">
+              <span className="font-semibold uppercase tracking-wider text-[10px] text-gray-400 block">
+                Режим игры
+              </span>
+              <div className="text-sm font-black text-white">
+                {formatDotaGameMode(cfg.gameMode, tournament.type, cfg)}
+              </div>
+              <p className="text-[11px] text-gray-400 leading-snug">
+                {tournament.type === "1vs1" || cfg.gameMode === "1V1MID"
+                  ? "Дуэль 1x1 до 2 убийств или уничтожения 1-й башни на миде"
+                  : "Официальный драфт Valve с банами и пиками героев капитанами"}
+              </p>
+            </div>
+
+            {/* Server Region */}
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1.5">
+              <span className="font-semibold uppercase tracking-wider text-[10px] text-gray-400 block">
+                Сервер Valve
+              </span>
+              <div className="text-sm font-black text-white">
+                {cfg.serverRegion === "EUROPE"
+                  ? "Западная Европа (Luxembourg)"
+                  : "Стокгольм (Stockholm / РФ и СНГ)"}
+              </div>
+              <p className="text-[11px] text-gray-400 leading-snug">
+                Минимальный соревновательный пинг для игроков клуба
+              </p>
+            </div>
+
+            {/* Sides & Draft */}
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1.5">
+              <span className="font-semibold uppercase tracking-wider text-[10px] text-gray-400 block">
+                Стороны и драфт
+              </span>
+              <div className="text-sm font-black text-white">
+                Radiant vs Dire
+              </div>
+              <p className="text-[11px] text-gray-400 leading-snug">
+                {tournament.type === "1vs1" || cfg.gameMode === "1V1MID"
+                  ? "Зеркальный или свободный пик мид-героев по регламенту"
+                  : "Сторона и первый пик определяются жребием турнирной сетки"}
+              </p>
+            </div>
+
+            {/* Lobby Automation */}
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1.5">
+              <span className="font-semibold uppercase tracking-wider text-[10px] text-gray-400 block">
+                DashMatch Bot
+              </span>
+              <div className="text-sm font-black text-white">
+                Авто-лобби
+              </div>
+              <p className="text-[11px] text-gray-400 leading-snug">
+                Бот генерирует пароль, ждет игроков в слотах и считывает результат
+              </p>
+            </div>
+          </div>
+
+          <div className="text-[11px] text-gray-400 font-medium bg-black/40 px-3.5 sm:px-4 py-2.5 rounded-xl sm:rounded-2xl border border-white/5">
+            {tournament.type === "1vs1" || cfg.gameMode === "1V1MID"
+              ? "Правила 1v1 Solo Mid: Победа при 2 фрагах или сносе T1-башни. Фарм нейтралов в лесу и переход на боковые линии запрещены. Запрещен стоп крипов скиллами (Fissure, Sprout). Блок крипов моделькой разрешен."
+              : "Правила 5v5: Официальный режим Captains Mode. Время на драфт фиксировано таймером Valve. При дисконнекте игрока разрешена пауза до 5 минут."}
+          </div>
+        </div>
+      )}
+
+      {isFifa && (
+        <div className="bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-7 space-y-4 sm:space-y-5 shadow-xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="border-b border-white/5 pb-3 sm:pb-4 space-y-1">
+            <span className="text-xs font-black uppercase tracking-widest text-emerald-500 block">
+              Регламент и настройки матчей EA FC / FIFA
+            </span>
+            <p className="text-[11px] text-gray-400 font-medium">
+              Соревновательный консольный стандарт встреч
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">Тайм</span>
+              <span className="text-sm font-black text-white block">6 минут</span>
+              <p className="text-[11px] text-gray-500">Длительность половины матча</p>
+            </div>
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">Защита</span>
+              <span className="text-sm font-black text-white block">Тактическая</span>
+              <p className="text-[11px] text-gray-500">Tactical Defending строго обязательна</p>
+            </div>
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">Составы</span>
+              <span className="text-sm font-black text-white block">Онлайн / 95 ОВР</span>
+              <p className="text-[11px] text-gray-500">Клубные или сбалансированные составы</p>
+            </div>
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">Ничья</span>
+              <span className="text-sm font-black text-white block">Доп. время + Пенальти</span>
+              <p className="text-[11px] text-gray-500">Игра до победного конца серии</p>
+            </div>
+          </div>
+
+          <div className="text-[11px] text-gray-400 font-medium bg-black/40 px-3.5 sm:px-4 py-2.5 rounded-xl sm:rounded-2xl border border-white/5">
+            Матчи проводятся на клубных консолях или удаленно. Результаты вносятся игроками и подтверждаются судьей.
+          </div>
+        </div>
+      )}
+
+      {isUfc && (
+        <div className="bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-7 space-y-4 sm:space-y-5 shadow-xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-red-500/5 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="border-b border-white/5 pb-3 sm:pb-4 space-y-1">
+            <span className="text-xs font-black uppercase tracking-widest text-red-500 block">
+              Регламент поединков UFC
+            </span>
+            <p className="text-[11px] text-gray-400 font-medium">
+              Соревновательный консольный стандарт боев
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">Формат боя</span>
+              <span className="text-sm font-black text-white block">3 раунда по 5 мин</span>
+              <p className="text-[11px] text-gray-500">Финальные бои: 5 раундов</p>
+            </div>
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">Сложность</span>
+              <span className="text-sm font-black text-white block">Competitive</span>
+              <p className="text-[11px] text-gray-500">Соревновательные настройки</p>
+            </div>
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">Арена</span>
+              <span className="text-sm font-black text-white block">UFC Octagon</span>
+              <p className="text-[11px] text-gray-500">Стандартный октагон</p>
+            </div>
+            <div className="bg-white/[0.02] border border-white/5 rounded-xl sm:rounded-2xl p-3.5 space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block">Бойцы</span>
+              <span className="text-sm font-black text-white block">Одной категории</span>
+              <p className="text-[11px] text-gray-500">По регламенту турнира</p>
+            </div>
+          </div>
+
+          <div className="text-[11px] text-gray-400 font-medium bg-black/40 px-3.5 sm:px-4 py-2.5 rounded-xl sm:rounded-2xl border border-white/5">
+            Запрещены намеренные задержки времени и выход из боя. При техническом сбое бой перезапускается по решению судьи.
+          </div>
+        </div>
+      )}
     </div>
   );
 }

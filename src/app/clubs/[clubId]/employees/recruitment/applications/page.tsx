@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { PageShell } from "@/components/layout/PageShell"
+import { EmptyState, PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell"
 import { cn } from "@/lib/utils"
 import { Loader2, FileText, Trash2 } from "lucide-react"
 
@@ -108,57 +108,47 @@ export default function RecruitmentApplicationsPage() {
 
     if (isLoading) {
         return (
-            <div className="flex h-screen items-center justify-center bg-slate-50">
-                <div className="flex flex-col items-center gap-4">
-                    <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-                    <p className="text-sm font-medium text-slate-500 animate-pulse">Загрузка анкет...</p>
-                </div>
-            </div>
+            <PageShell maxWidth="6xl">
+                <PageSkeleton />
+            </PageShell>
         )
     }
 
     return (
-        <PageShell maxWidth="5xl">
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-12">
-                <div className="space-y-3">
-                    <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900">Анкеты кандидатов</h1>
-                    <p className="text-slate-500 text-lg">Все анкеты кандидатов, включая тех, кто еще не завершил тесты</p>
-                </div>
-                <div className="hidden md:flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
-                    <Button asChild variant="outline" className="w-full sm:w-auto rounded-xl h-12 border-slate-200 px-6 font-medium text-slate-700 hover:bg-slate-50 hover:text-black">
-                        <Link href={`/clubs/${clubId}/employees`}>К сотрудникам</Link>
-                    </Button>
-                    <Button asChild className="w-full bg-slate-900 text-white hover:bg-slate-800 sm:w-auto rounded-xl h-12 px-6 font-medium shadow-sm">
-                        <Link href={`/clubs/${clubId}/employees/recruitment/templates`}>Настройки</Link>
-                    </Button>
-                </div>
-            </div>
+        <PageShell maxWidth="6xl">
+            <PageHeader
+                title="Анкеты кандидатов"
+                description="Все анкеты кандидатов, включая тех, кто ещё не завершил тесты"
+                backHref={`/clubs/${clubId}/employees`}
+                backLabel="Сотрудники"
+            >
+                <Button asChild className="w-full sm:w-auto">
+                    <Link href={`/clubs/${clubId}/employees/recruitment/templates`}>Настройки</Link>
+                </Button>
+            </PageHeader>
 
-            <div className="space-y-8">
+            <div className="space-y-6">
                 {apps.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-32 bg-white rounded-3xl border border-slate-200 border-dashed">
-                        <div className="h-16 w-16 rounded-full bg-slate-50 flex items-center justify-center mb-4">
-                            <FileText className="h-8 w-8 text-slate-300" />
-                        </div>
-                        <h3 className="text-lg font-bold text-slate-900">Пока нет анкет</h3>
-                        <p className="text-sm text-slate-500 mt-1">Отправьте ссылку на вакансию, чтобы получать отклики</p>
-                    </div>
+                    <EmptyState
+                        title="Пока нет анкет"
+                        description="Отправьте ссылку на вакансию, чтобы получать отклики"
+                    />
                 ) : (
                     <>
                         <div className="space-y-3 md:hidden">
                             {apps.map((a) => (
-                                <div key={a.id} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                                <div key={a.id} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
                                     <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0 space-y-1">
-                                            <p className="text-lg font-bold tracking-tight text-slate-900">{a.candidate_name || "—"}</p>
-                                            <p className="text-sm text-slate-500">{a.candidate_phone || a.candidate_email || ""}</p>
+                                        <div className="min-w-0 space-y-0.5">
+                                            <p className="text-base font-semibold tracking-tight text-slate-900">{a.candidate_name || "—"}</p>
+                                            <p className="text-xs text-slate-500">{a.candidate_phone || a.candidate_email || ""}</p>
                                         </div>
                                         <div className={cn(
-                                            "shrink-0 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider",
-                                            a.status === 'hired' ? 'bg-emerald-50 text-emerald-700' :
-                                            a.status === 'rejected' ? 'bg-rose-50 text-rose-700' :
-                                            a.status === 'new' ? 'bg-blue-50 text-blue-700' :
-                                            'bg-slate-100 text-slate-600'
+                                            "shrink-0 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider border",
+                                            a.status === 'hired' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' :
+                                            a.status === 'rejected' ? 'border-rose-200 bg-rose-50 text-rose-700' :
+                                            a.status === 'new' ? 'border-sky-200 bg-sky-50 text-sky-700' :
+                                            'border-slate-200 bg-slate-50 text-slate-600'
                                         )}>
                                             {STATUS_LABELS[a.status] || a.status}
                                         </div>
@@ -211,16 +201,16 @@ export default function RecruitmentApplicationsPage() {
                             ))}
                         </div>
 
-                        <div className="hidden md:block bg-white rounded-3xl border border-slate-200 overflow-hidden">
+                        <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-hidden">
                             <Table>
-                                <TableHeader className="bg-slate-50/50">
+                                <TableHeader className="bg-slate-50/70">
                                     <TableRow className="border-slate-100 hover:bg-transparent">
-                                        <TableHead className="py-4 text-xs font-bold uppercase tracking-widest text-slate-500">Кандидат</TableHead>
-                                        <TableHead className="py-4 text-xs font-bold uppercase tracking-widest text-slate-500">Шаблон</TableHead>
-                                        <TableHead className="py-4 text-xs font-bold uppercase tracking-widest text-slate-500">Оценка</TableHead>
-                                        <TableHead className="py-4 text-xs font-bold uppercase tracking-widest text-slate-500">Дата</TableHead>
-                                        <TableHead className="py-4 text-xs font-bold uppercase tracking-widest text-slate-500">Статус</TableHead>
-                                        <TableHead className="py-4 text-right text-xs font-bold uppercase tracking-widest text-slate-500">Действия</TableHead>
+                                        <TableHead className="py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Кандидат</TableHead>
+                                        <TableHead className="py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Шаблон</TableHead>
+                                        <TableHead className="py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Оценка</TableHead>
+                                        <TableHead className="py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Дата</TableHead>
+                                        <TableHead className="py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Статус</TableHead>
+                                        <TableHead className="py-3.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">Действия</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -228,7 +218,7 @@ export default function RecruitmentApplicationsPage() {
                                         <TableRow key={a.id} className="border-slate-100 hover:bg-slate-50/50 transition-colors">
                                             <TableCell className="py-4">
                                                 <div className="space-y-0.5">
-                                                    <div className="text-sm font-bold tracking-tight text-slate-900">{a.candidate_name || "—"}</div>
+                                                    <div className="text-sm font-semibold tracking-tight text-slate-900">{a.candidate_name || "—"}</div>
                                                     <div className="text-xs text-slate-500">{a.candidate_phone || a.candidate_email || ""}</div>
                                                 </div>
                                             </TableCell>
@@ -239,12 +229,12 @@ export default function RecruitmentApplicationsPage() {
                                                 </div>
                                             </TableCell>
                                             <TableCell>
-                                                <div className="space-y-3 max-w-70">
-                                                    <div className="inline-flex px-2 py-1 rounded-md bg-slate-100 text-slate-900 text-xs font-bold">
+                                                <div className="space-y-2 max-w-70">
+                                                    <div className="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-900 text-xs font-semibold">
                                                         {a.total_score} баллов
                                                     </div>
                                                     {(a.test_summaries || []).length > 0 ? (
-                                                        <div className="space-y-2">
+                                                        <div className="space-y-1.5">
                                                             {(a.test_summaries || []).slice(0, 3).map((summary) => {
                                                                 const text = getTestSummaryText(summary)
                                                                 return (
@@ -260,7 +250,7 @@ export default function RecruitmentApplicationsPage() {
                                                             })}
                                                         </div>
                                                     ) : (
-                                                        <div className="text-xs text-slate-400 italic">Без тестов</div>
+                                                        <div className="text-xs text-slate-400">Без тестов</div>
                                                     )}
                                                 </div>
                                             </TableCell>
@@ -269,21 +259,21 @@ export default function RecruitmentApplicationsPage() {
                                             </TableCell>
                                             <TableCell>
                                                 <div className={cn(
-                                                    "inline-flex px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider",
-                                                    a.status === 'hired' ? 'bg-emerald-50 text-emerald-700' :
-                                                    a.status === 'rejected' ? 'bg-rose-50 text-rose-700' :
-                                                    a.status === 'new' ? 'bg-blue-50 text-blue-700' :
-                                                    'bg-slate-100 text-slate-600'
+                                                    "inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider border",
+                                                    a.status === 'hired' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' :
+                                                    a.status === 'rejected' ? 'border-rose-200 bg-rose-50 text-rose-700' :
+                                                    a.status === 'new' ? 'border-sky-200 bg-sky-50 text-sky-700' :
+                                                    'border-slate-200 bg-slate-50 text-slate-600'
                                                 )}>
                                                     {STATUS_LABELS[a.status] || a.status}
                                                 </div>
                                             </TableCell>
                                             <TableCell className="text-right">
                                                 <div className="flex justify-end gap-2">
-                                                    <Button asChild variant="outline" className="h-9 rounded-lg border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-black">
+                                                    <Button asChild variant="outline" size="sm">
                                                         <Link href={`/clubs/${clubId}/employees/recruitment/applications/${a.id}`}>Открыть</Link>
                                                     </Button>
-                                                    <Button variant="ghost" className="h-9 w-9 p-0 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" onClick={() => requestDelete(a)}>
+                                                    <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-400 hover:text-rose-600 hover:bg-rose-50" onClick={() => requestDelete(a)}>
                                                         <Trash2 className="h-4 w-4" />
                                                     </Button>
                                                 </div>
@@ -295,20 +285,6 @@ export default function RecruitmentApplicationsPage() {
                         </div>
                     </>
                 )}
-            </div>
-
-            {/* Mobile Sticky Actions */}
-            <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/80 backdrop-blur-xl border-t border-slate-200 md:hidden z-50 flex gap-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                <Button asChild variant="outline" className="flex-1 bg-white border-slate-200 text-slate-700 h-12 rounded-xl font-medium">
-                    <Link href={`/clubs/${clubId}/employees`}>
-                        Сотрудники
-                    </Link>
-                </Button>
-                <Button asChild className="flex-1 bg-slate-900 text-white hover:bg-slate-800 h-12 rounded-xl font-medium shadow-sm">
-                    <Link href={`/clubs/${clubId}/employees/recruitment/templates`}>
-                        Настройки
-                    </Link>
-                </Button>
             </div>
 
             <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>

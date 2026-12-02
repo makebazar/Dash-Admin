@@ -55,13 +55,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { formatLocalDate } from "@/lib/utils";
 
-import { PageShell } from "@/components/layout/PageShell";
+import { EmptyState, FilterBar, PageHeader, PageShell, PageSkeleton, PillTabs, SearchInput, StatCard } from "@/components/layout/PageShell";
 import { ClubInvitationsManager } from "./_components/ClubInvitationsManager";
 
 interface Employee {
   id: string;
   full_name: string;
   phone_number: string;
+  email?: string | null;
   role: string;
   role_id: number | null;
   shift_roles?: { role_id: number; role_name: string; priority: number }[];
@@ -441,155 +442,102 @@ export default function EmployeesPage({
 
   if (isLoading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-slate-50">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-          <p className="text-sm font-medium text-slate-500 animate-pulse">
-            Загрузка команды...
-          </p>
-        </div>
-      </div>
+      <PageShell maxWidth="6xl">
+        <PageSkeleton />
+      </PageShell>
     );
   }
 
   return (
-    <PageShell maxWidth="5xl">
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-12">
-        <div className="space-y-3">
-          <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900">
-            Сотрудники
-          </h1>
-          <p className="text-slate-500 text-lg">Управление персоналом</p>
-        </div>
-        <div className="hidden md:flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
-          <Button
-            asChild
-            variant="outline"
-            className="w-full sm:w-auto rounded-xl h-12 border-slate-200 px-6 font-medium text-slate-700 hover:bg-slate-50 hover:text-black"
-          >
-            <Link href={`/clubs/${clubId}/employees/recruitment/applications`}>
-              <FileText className="mr-2 h-5 w-5" />
-              Анкеты
-            </Link>
-          </Button>
-          <Button
-            onClick={() => setIsModalOpen(true)}
-            className="w-full bg-slate-900 text-white hover:bg-slate-800 sm:w-auto rounded-xl h-12 px-6 font-medium shadow-sm"
-          >
-            <UserPlus className="mr-2 h-5 w-5" />
-            Добавить сотрудника
-          </Button>
-        </div>
-      </div>
+    <PageShell maxWidth="6xl">
+      <PageHeader
+        title="Сотрудники"
+        description="Управление персоналом и вакансиями"
+      >
+        <Button asChild variant="outline" className="w-full sm:w-auto">
+          <Link href={`/clubs/${clubId}/employees/recruitment/applications`}>
+            <FileText className="mr-2 h-4 w-4" />
+            Анкеты
+          </Link>
+        </Button>
+        <Button onClick={() => setIsModalOpen(true)} className="w-full sm:w-auto">
+          <UserPlus className="mr-2 h-4 w-4" />
+          Добавить сотрудника
+        </Button>
+      </PageHeader>
 
-      <div className="space-y-8">
-        <div className="grid gap-4 sm:grid-cols-2 mb-12">
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">
-                Активные сотрудники
-              </p>
-              <p className="text-3xl font-semibold text-slate-900 mt-1">
-                {stats.activeEmployees}
-              </p>
-            </div>
-            <div className="h-12 w-12 rounded-2xl bg-slate-50 flex items-center justify-center">
-              <Users className="h-6 w-6 text-slate-400" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">
-                Новые кандидаты
-              </p>
-              <p className="text-3xl font-semibold text-slate-900 mt-1">
-                {stats.newCandidates}
-              </p>
-            </div>
-            <div className="h-12 w-12 rounded-2xl bg-emerald-50 flex items-center justify-center">
-              <FileText className="h-6 w-6 text-emerald-500" />
-            </div>
-          </div>
+      <div className="space-y-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <StatCard
+            label="Активные сотрудники"
+            value={stats.activeEmployees}
+          />
+          <StatCard
+            label="Новые кандидаты"
+            value={stats.newCandidates}
+            tone={stats.newCandidates > 0 ? "info" : "neutral"}
+          />
         </div>
 
         {/* Invitation Links Manager */}
         {clubId && <ClubInvitationsManager clubId={clubId} />}
 
         {/* Filters and List */}
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row gap-4 justify-between items-center">
-            <Tabs
-              value={activeTab}
-              onValueChange={(v) => setActiveTab(v as any)}
-              className="w-full sm:w-auto"
-            >
-              <TabsList className="grid w-full grid-cols-2 bg-slate-100/50 p-1 rounded-xl">
-                <TabsTrigger
-                  value="active"
-                  className="text-xs font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm"
-                >
-                  Активные
-                </TabsTrigger>
-                <TabsTrigger
-                  value="dismissed"
-                  className="text-xs font-semibold rounded-lg data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm"
-                >
-                  Уволенные
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <Input
-                placeholder="Поиск по имени или телефону..."
-                className="pl-10 bg-white border-slate-200 focus:border-slate-400 rounded-xl h-10"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+        <div className="space-y-4">
+          <FilterBar>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <PillTabs
+                items={[
+                  { value: "active", label: "Активные" },
+                  { value: "dismissed", label: "Уволенные" },
+                ]}
+                value={activeTab}
+                onChange={(v) => setActiveTab(v as "active" | "dismissed")}
+                fullWidthOnMobile
               />
+
+              <div className="w-full sm:w-80">
+                <SearchInput
+                  placeholder="Поиск по имени или телефону..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
             </div>
-          </div>
+          </FilterBar>
 
           {filteredEmployees.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border border-slate-200">
-              <div className="h-16 w-16 rounded-full bg-slate-50 flex items-center justify-center mb-4">
-                <Search className="h-8 w-8 text-slate-300" />
-              </div>
-              <h3 className="text-lg font-bold">Никого не нашли</h3>
-              <p className="text-sm text-slate-500">
-                Попробуйте изменить поисковый запрос или фильтры
-              </p>
-              {searchQuery && (
-                <Button
-                  variant="link"
-                  onClick={() => setSearchQuery("")}
-                  className="text-slate-900 mt-2"
-                >
-                  Сбросить поиск
-                </Button>
-              )}
-            </div>
+            <EmptyState
+              title="Никого не нашли"
+              description="Попробуйте изменить поисковый запрос или фильтры"
+              action={
+                searchQuery ? (
+                  <Button variant="outline" size="sm" onClick={() => setSearchQuery("")}>
+                    Сбросить поиск
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
             <>
               {/* Desktop Table */}
-              <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden hidden md:block">
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden hidden md:block">
                 <Table>
-                  <TableHeader className="bg-slate-50/50">
+                  <TableHeader className="bg-slate-50/70">
                     <TableRow className="hover:bg-transparent border-slate-100">
-                      <TableHead className="text-xs font-bold uppercase tracking-widest text-slate-500 py-4">
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 py-3.5">
                         Сотрудник
                       </TableHead>
-                      <TableHead className="text-xs font-bold uppercase tracking-widest text-slate-500 py-4">
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 py-3.5">
                         Должность
                       </TableHead>
-                      <TableHead className="text-xs font-bold uppercase tracking-widest text-slate-500 py-4">
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 py-3.5">
                         Зарплата
                       </TableHead>
-                      <TableHead className="text-xs font-bold uppercase tracking-widest text-slate-500 py-4">
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 py-3.5">
                         Нанят
                       </TableHead>
-                      <TableHead className="text-xs font-bold uppercase tracking-widest text-slate-500 py-4 text-right">
+                      <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 py-3.5 text-right">
                         Действия
                       </TableHead>
                     </TableRow>
@@ -957,27 +905,6 @@ export default function EmployeesPage({
         </div>
       </div>
 
-      {/* Mobile Sticky Actions */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/80 backdrop-blur-xl border-t border-slate-200 md:hidden z-50 flex gap-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        <Button
-          asChild
-          variant="outline"
-          className="flex-1 bg-white border-slate-200 text-slate-700 h-12 rounded-xl font-medium"
-        >
-          <Link href={`/clubs/${clubId}/employees/recruitment/applications`}>
-            <FileText className="mr-2 h-4 w-4" />
-            Анкеты
-          </Link>
-        </Button>
-        <Button
-          onClick={() => setIsModalOpen(true)}
-          className="flex-1 bg-slate-900 text-white hover:bg-slate-800 h-12 rounded-xl font-medium"
-        >
-          <UserPlus className="mr-2 h-4 w-4" />
-          Добавить
-        </Button>
-      </div>
-
       {/* Add Employee Modal */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
         <DialogContent className="sm:max-w-106.25 rounded-3xl border border-slate-200 shadow-2xl bg-white p-6">
@@ -1081,30 +1008,25 @@ export default function EmployeesPage({
 
       {/* Edit Employee Modal */}
       <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-        <DialogContent className="w-screen h-dvh max-w-none rounded-none border border-slate-200 shadow-2xl bg-white p-6 overflow-y-auto sm:w-full sm:h-auto sm:max-w-106.25 sm:rounded-3xl">
-          <DialogHeader className="space-y-3">
-            <div className="h-12 w-12 rounded-2xl bg-slate-100 flex items-center justify-center">
-              <Pencil className="h-6 w-6 text-slate-700" />
-            </div>
-            <div>
-              <DialogTitle className="text-xl font-bold text-slate-900">
-                Редактировать профиль
-              </DialogTitle>
-              <DialogDescription className="text-sm font-medium text-slate-500">
-                Обновите контактные данные или роль сотрудника
-              </DialogDescription>
-            </div>
+        <DialogContent className="w-screen h-dvh max-w-none rounded-none border border-slate-200 bg-white p-6 overflow-y-auto sm:w-full sm:h-auto sm:max-h-[90vh] sm:max-w-[480px] sm:rounded-2xl">
+          <DialogHeader className="pb-2 border-b border-slate-100">
+            <DialogTitle className="text-lg font-bold tracking-tight text-slate-900">
+              Редактировать профиль
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Обновите контактные данные, роли или параметры расписания
+            </DialogDescription>
           </DialogHeader>
 
           <form
             onSubmit={handleUpdateEmployee}
-            className="space-y-5 pt-4 pb-24 sm:pb-0"
+            className="space-y-4 pt-2 pb-24 sm:pb-0"
           >
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               <div className="space-y-1.5">
                 <Label
                   htmlFor="editFullName"
-                  className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
                 >
                   Полное имя
                 </Label>
@@ -1112,7 +1034,7 @@ export default function EmployeesPage({
                   id="editFullName"
                   value={editFullName}
                   onChange={(e) => setEditFullName(e.target.value)}
-                  className="bg-slate-50/50 border-slate-200 focus:border-slate-400 h-10 rounded-xl"
+                  className="bg-white border-slate-200 h-10 rounded-xl"
                   required
                 />
               </div>
@@ -1120,7 +1042,7 @@ export default function EmployeesPage({
               <div className="space-y-1.5">
                 <Label
                   htmlFor="editPhoneNumber"
-                  className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
                 >
                   Номер телефона
                 </Label>
@@ -1128,15 +1050,31 @@ export default function EmployeesPage({
                   id="editPhoneNumber"
                   value={editPhoneNumber}
                   onChange={setEditPhoneNumber}
-                  className="bg-slate-50/50 border-slate-200 focus:border-slate-400 h-10 rounded-xl"
+                  className="bg-white border-slate-200 h-10 rounded-xl"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
                 <Label
+                  htmlFor="editEmail"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                >
+                  Почта (только чтение)
+                </Label>
+                <Input
+                  id="editEmail"
+                  value={selectedEmployee?.email || "Не указана"}
+                  readOnly
+                  disabled
+                  className="bg-slate-50 border-slate-200 text-slate-500 h-10 rounded-xl cursor-not-allowed"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label
                   htmlFor="editPassword"
-                  className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
                 >
                   Новый пароль
                 </Label>
@@ -1146,17 +1084,17 @@ export default function EmployeesPage({
                   placeholder="Оставьте пустым, чтобы не менять"
                   value={editPassword}
                   onChange={(e) => setEditPassword(e.target.value)}
-                  className="bg-slate-50/50 border-slate-200 focus:border-slate-400 h-10 rounded-xl"
+                  className="bg-white border-slate-200 h-10 rounded-xl"
                 />
               </div>
 
-              <div className="space-y-2 p-4 rounded-2xl bg-slate-50/50 border border-slate-200">
+              <div className="space-y-2.5 p-3.5 rounded-xl bg-slate-50/70 border border-slate-200">
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-0.5">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-900">
+                    <Label className="text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                       Роли для смены
                     </Label>
-                    <p className="text-[10px] text-slate-500">
+                    <p className="text-xs text-slate-500">
                       Порядок сверху вниз = приоритет по умолчанию
                     </p>
                   </div>
@@ -1167,7 +1105,7 @@ export default function EmployeesPage({
 
                 <div className="space-y-2">
                   {editShiftRoleIds.length === 0 ? (
-                    <div className="text-[11px] text-slate-500 font-medium">
+                    <div className="text-xs text-slate-500">
                       Не задано
                     </div>
                   ) : (
@@ -1180,14 +1118,14 @@ export default function EmployeesPage({
                           className="flex items-center justify-between rounded-xl bg-white border border-slate-200 px-3 py-2"
                         >
                           <div className="min-w-0">
-                            <div className="text-sm font-bold text-slate-900 truncate">
+                            <div className="text-sm font-semibold text-slate-900 truncate">
                               {roleName}
                             </div>
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
                               Приоритет {idx + 1}
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             <Button
                               type="button"
                               variant="ghost"
@@ -1228,7 +1166,7 @@ export default function EmployeesPage({
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="h-8 w-8 rounded-lg text-rose-600 hover:text-rose-700"
+                              className="h-8 w-8 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50"
                               disabled={editShiftRoleIds.length === 1}
                               onClick={() =>
                                 setEditShiftRoleIds((prev) =>
@@ -1250,7 +1188,7 @@ export default function EmployeesPage({
                     value={editAddShiftRoleId ? String(editAddShiftRoleId) : ""}
                     onValueChange={(v) => setEditAddShiftRoleId(parseInt(v))}
                   >
-                    <SelectTrigger className="bg-white border-slate-200 focus:border-slate-400 h-10 rounded-xl">
+                    <SelectTrigger className="bg-white border-slate-200 h-10 rounded-xl">
                       <SelectValue placeholder="Добавить роль" />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl">
@@ -1265,7 +1203,8 @@ export default function EmployeesPage({
                   </Select>
                   <Button
                     type="button"
-                    className="h-10 rounded-xl bg-slate-900 text-white hover:bg-slate-800"
+                    size="icon"
+                    className="h-10 w-10 shrink-0 rounded-xl"
                     disabled={!editAddShiftRoleId}
                     onClick={() => {
                       if (!editAddShiftRoleId) return;
@@ -1281,15 +1220,15 @@ export default function EmployeesPage({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-4 rounded-2xl bg-slate-50/50 border border-slate-200">
+              <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50/70 border border-slate-200">
                 <div className="space-y-0.5">
                   <Label
                     htmlFor="showInSchedule"
-                    className="text-[10px] font-bold uppercase tracking-wider text-slate-900"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-slate-700"
                   >
                     График работы
                   </Label>
-                  <p className="text-[10px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Отображать сотрудника в сетке расписания
                   </p>
                 </div>
@@ -1302,11 +1241,11 @@ export default function EmployeesPage({
               </div>
             </div>
 
-            <div className="hidden sm:block">
-              <DialogFooter className="pt-2">
+            <div className="hidden sm:block pt-1">
+              <DialogFooter>
                 <Button
                   type="submit"
-                  className="w-full bg-slate-900 hover:bg-slate-800 text-white rounded-xl h-11 font-medium"
+                  className="w-full"
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? (
@@ -1322,11 +1261,11 @@ export default function EmployeesPage({
             </div>
 
             <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-white/95 px-4 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-white/80 sm:hidden">
-              <div className="mx-auto flex max-w-106.25 gap-2">
+              <div className="mx-auto flex max-w-[480px] gap-2">
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-12 flex-1 rounded-xl border-slate-200"
+                  className="h-11 flex-1 rounded-xl border-slate-200"
                   onClick={() => setIsEditModalOpen(false)}
                   disabled={isSubmitting}
                 >

@@ -22,6 +22,8 @@ export async function GET(request: Request) {
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS tag VARCHAR(10);
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS logo_url TEXT;
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS format_type VARCHAR(20) DEFAULT '5vs5';
+      ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS discipline VARCHAR(50) DEFAULT 'cs2';
+      UPDATE promo_teams SET discipline = 'cs2' WHERE discipline IS NULL;
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS rename_requested BOOLEAN DEFAULT FALSE;
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS rename_reason TEXT;
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS rename_requested_at TIMESTAMPTZ;
@@ -77,7 +79,9 @@ export async function GET(request: Request) {
 
     // 1. Fetch player teams with full member stats and format_type
     const teamRes = await client.query(
-      `SELECT t.id, t.name, t.tag, t.logo_url, COALESCE(t.format_type, '5vs5') as format_type, t.captain_phone, t.join_code, t.created_at,
+      `SELECT t.id, t.name, t.tag, t.logo_url, COALESCE(t.format_type, '5vs5') as format_type,
+              COALESCE(t.discipline, 'cs2') as discipline,
+              t.captain_phone, t.join_code, t.created_at,
               t.rename_requested, t.rename_reason, t.rename_requested_at,
               (
                 SELECT json_agg(json_build_object(
@@ -91,6 +95,9 @@ export async function GET(request: Request) {
                   'avatarUrl', COALESCE(p.avatar_url, p.faceit_avatar),
                   'faceitLvl', p.faceit_lvl,
                   'faceitElo', p.faceit_elo,
+                  'dotaMmr', p.dota_mmr,
+                  'dotaRankName', p.dota_rank_name,
+                  'dotaRankTier', p.dota_rank_tier,
                   'hasSteam', (p.steam_id IS NOT NULL AND p.steam_id != ''),
                   'steamId', p.steam_id
                 ) ORDER BY 
@@ -110,7 +117,7 @@ export async function GET(request: Request) {
     const userTeamIds: number[] = [];
     const captainTeamIds: number[] = [];
 
-    // 2. Compute avg ELO and active tournament registrations for each team
+    // 2. Compute avg ELO / MMR and active tournament registrations for each team
     const teams = await Promise.all(
       teamRes.rows.map(async (row: any) => {
         userTeamIds.push(row.id);
@@ -120,6 +127,7 @@ export async function GET(request: Request) {
         }
 
         const formatType = row.format_type === "2vs2" ? "2vs2" : "5vs5";
+        const discipline = (row.discipline || "cs2").toLowerCase();
         const maxSlots = formatType === "2vs2" ? 3 : 7;
         const maxMain = formatType === "2vs2" ? 2 : 5;
 
@@ -130,9 +138,14 @@ export async function GET(request: Request) {
           role: m.phone === row.captain_phone ? 'captain' : (m.role === 'sub' ? 'sub' : 'player'),
         }));
         
-        // Calculate average ELO
-        const elos = members.map((m: any) => Number(m.faceitElo || 1000));
-        const avgElo = elos.length > 0 ? Math.round(elos.reduce((a: number, b: number) => a + b, 0) / elos.length) : 1000;
+        // Calculate average rating based on discipline (MMR for Dota 2, ELO for CS2)
+        const ratings = members.map((m: any) => {
+          if (discipline === "dota2") {
+            return Number(m.dotaMmr || 1000);
+          }
+          return Number(m.faceitElo || 1000);
+        });
+        const avgElo = ratings.length > 0 ? Math.round(ratings.reduce((a: number, b: number) => a + b, 0) / ratings.length) : 1000;
 
         // Fetch active registered tournaments
         let activeTournaments: any[] = [];
@@ -155,6 +168,7 @@ export async function GET(request: Request) {
           name: row.name,
           tag: row.tag || null,
           logoUrl: row.logo_url || null,
+          discipline,
           formatType,
           maxSlots,
           maxMain,
@@ -177,10 +191,17 @@ export async function GET(request: Request) {
     try {
       const invRes = await client.query(
         `SELECT i.id, i.team_id, i.role, i.created_at,
-                t.name as team_name, t.tag as team_tag, t.logo_url as team_logo_url, COALESCE(t.format_type, '5vs5') as format_type,
+                t.name as team_name, t.tag as team_tag, t.logo_url as team_logo_url,
+                COALESCE(t.format_type, '5vs5') as format_type,
+                COALESCE(t.discipline, 'cs2') as discipline,
                 (SELECT COUNT(*)::int FROM promo_team_members WHERE team_id = t.id) as members_count,
                 (
-                  SELECT ROUND(AVG(COALESCE(p2.faceit_elo, 1000)))
+                  SELECT ROUND(AVG(
+                    CASE WHEN COALESCE(t.discipline, 'cs2') = 'dota2'
+                         THEN COALESCE(p2.dota_mmr, 1000)
+                         ELSE COALESCE(p2.faceit_elo, 1000)
+                    END
+                  ))
                   FROM promo_team_members tm2
                   LEFT JOIN promo_players p2 ON tm2.phone = p2.phone_number
                   WHERE tm2.team_id = t.id
@@ -199,6 +220,7 @@ export async function GET(request: Request) {
         teamName: r.team_name,
         teamTag: r.team_tag,
         teamLogoUrl: r.team_logo_url,
+        discipline: r.discipline || "cs2",
         formatType: r.format_type || "5vs5",
         membersCount: r.members_count || 1,
         maxSlots: r.format_type === "2vs2" ? 3 : 7,
@@ -218,7 +240,9 @@ export async function GET(request: Request) {
         const outRes = await client.query(
           `SELECT i.id, i.team_id, i.player_id, i.role, i.created_at,
                   t.name as team_name, COALESCE(t.format_type, '5vs5') as format_type,
+                  COALESCE(t.discipline, 'cs2') as discipline,
                   p.full_name, p.nickname, p.avatar_url, p.faceit_avatar, p.faceit_elo, p.faceit_lvl,
+                  p.dota_mmr, p.dota_rank_name,
                   (p.steam_id IS NOT NULL AND p.steam_id != '') as has_steam
            FROM promo_team_invitations i
            JOIN promo_teams t ON i.team_id = t.id
@@ -231,6 +255,7 @@ export async function GET(request: Request) {
           id: r.id,
           teamId: r.team_id,
           teamName: r.team_name,
+          discipline: r.discipline || "cs2",
           formatType: r.format_type,
           playerId: r.player_id,
           fullName: r.full_name,
@@ -238,6 +263,8 @@ export async function GET(request: Request) {
           avatarUrl: r.avatar_url || r.faceit_avatar || null,
           faceitElo: r.faceit_elo || 1000,
           faceitLvl: r.faceit_lvl || null,
+          dotaMmr: r.dota_mmr || 1000,
+          dotaRankName: r.dota_rank_name || null,
           hasSteam: Boolean(r.has_steam),
           role: r.role,
           createdAt: r.created_at,
@@ -252,6 +279,7 @@ export async function GET(request: Request) {
     try {
       const lftRes = await client.query(
         `SELECT p.id, p.full_name, p.nickname, p.avatar_url, p.faceit_avatar, p.faceit_lvl, p.faceit_elo,
+                p.dota_mmr, p.dota_rank_name,
                 (p.steam_id IS NOT NULL AND p.steam_id != '') as has_steam,
                 EXISTS (
                   SELECT 1 FROM promo_team_invitations i
@@ -267,8 +295,8 @@ export async function GET(request: Request) {
              JOIN promo_teams t ON tm.team_id = t.id
              WHERE tm.phone = p.phone_number AND t.club_id = $3
            )
-         ORDER BY p.faceit_elo DESC NULLS LAST
-         LIMIT 12`,
+         ORDER BY COALESCE(p.faceit_elo, p.dota_mmr, 0) DESC NULLS LAST
+         LIMIT 20`,
         [playerId, captainTeamIds.length > 0 ? captainTeamIds : [-1], parseInt(activeClubId)]
       );
       lftPlayers = lftRes.rows.map((r: any) => ({
@@ -278,6 +306,8 @@ export async function GET(request: Request) {
         avatarUrl: r.avatar_url || r.faceit_avatar || null,
         faceitLvl: r.faceit_lvl || null,
         faceitElo: r.faceit_elo || 1000,
+        dotaMmr: r.dota_mmr || null,
+        dotaRankName: r.dota_rank_name || null,
         hasSteam: Boolean(r.has_steam),
         hasPendingInvite: Boolean(r.has_pending_invite),
       }));
@@ -315,6 +345,7 @@ export async function POST(request: Request) {
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS tag VARCHAR(10);
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS logo_url TEXT;
       ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS format_type VARCHAR(20) DEFAULT '5vs5';
+      ALTER TABLE promo_teams ADD COLUMN IF NOT EXISTS discipline VARCHAR(50) DEFAULT 'cs2';
       ALTER TABLE promo_team_members ADD COLUMN IF NOT EXISTS role VARCHAR(30) DEFAULT 'player';
 
       CREATE TABLE IF NOT EXISTS promo_team_invitations (
@@ -386,9 +417,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, name: newName.trim() });
     }
 
-    // 1. CREATE TEAM (5x5 or 2x2)
+    // 1. CREATE TEAM (5x5 or 2x2, CS2 or Dota 2)
     if (action === "create") {
-      const { name, tag, logoUrl, formatType } = body;
+      const { name, tag, logoUrl, formatType, discipline } = body;
       if (!name || name.trim().length < 2) {
         return NextResponse.json({ error: "Название команды должно быть не менее 2 символов" }, { status: 400 });
       }
@@ -403,13 +434,14 @@ export async function POST(request: Request) {
 
       const inviteCode = generateInviteCode();
       const cleanTag = tag ? tag.trim().toUpperCase().slice(0, 8) : null;
-      const cleanFormat = formatType === "2vs2" ? "2vs2" : "5vs5";
+      const cleanDiscipline = discipline === "dota2" ? "dota2" : "cs2";
+      const cleanFormat = cleanDiscipline === "dota2" ? "5vs5" : (formatType === "2vs2" ? "2vs2" : "5vs5");
 
       await client.query("BEGIN");
       const insertTeamRes = await client.query(
-        `INSERT INTO promo_teams (club_id, name, tag, logo_url, format_type, captain_phone, join_code)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [activeClubId, name.trim(), cleanTag, logoUrl || null, cleanFormat, phone, inviteCode]
+        `INSERT INTO promo_teams (club_id, name, tag, logo_url, format_type, discipline, captain_phone, join_code)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        [activeClubId, name.trim(), cleanTag, logoUrl || null, cleanFormat, cleanDiscipline, phone, inviteCode]
       );
       const newTeamId = insertTeamRes.rows[0].id;
 
@@ -429,14 +461,15 @@ export async function POST(request: Request) {
     if (action === "edit") {
       if (!teamId) return NextResponse.json({ error: "ID команды обязателен" }, { status: 400 });
 
-      const teamInfo = await client.query(`SELECT captain_phone, format_type FROM promo_teams WHERE id = $1`, [teamId]);
+      const teamInfo = await client.query(`SELECT captain_phone, format_type, discipline FROM promo_teams WHERE id = $1`, [teamId]);
       if (teamInfo.rows.length === 0 || teamInfo.rows[0].captain_phone !== phone) {
         return NextResponse.json({ error: "Только капитан может редактировать команду" }, { status: 403 });
       }
 
-      const { name, tag, logoUrl, formatType } = body;
+      const { name, tag, logoUrl, formatType, discipline } = body;
       const cleanTag = tag ? tag.trim().toUpperCase().slice(0, 8) : null;
-      const cleanFormat = formatType === "2vs2" || formatType === "5vs5" ? formatType : null;
+      const cleanDiscipline = discipline === "dota2" || discipline === "cs2" ? discipline : null;
+      const cleanFormat = cleanDiscipline === "dota2" ? "5vs5" : (formatType === "2vs2" || formatType === "5vs5" ? formatType : null);
 
       // If switching to 2vs2, check if current member count <= 3
       if (cleanFormat === "2vs2") {
@@ -453,9 +486,9 @@ export async function POST(request: Request) {
 
       await client.query(
         `UPDATE promo_teams 
-         SET name = COALESCE($1, name), tag = $2, logo_url = $3, format_type = COALESCE($4, format_type)
-         WHERE id = $5`,
-        [name ? name.trim() : null, cleanTag, logoUrl || null, cleanFormat, teamId]
+         SET name = COALESCE($1, name), tag = $2, logo_url = $3, format_type = COALESCE($4, format_type), discipline = COALESCE($5, discipline)
+         WHERE id = $6`,
+        [name ? name.trim() : null, cleanTag, logoUrl || null, cleanFormat, cleanDiscipline, teamId]
       );
       return NextResponse.json({ success: true });
     }

@@ -453,21 +453,6 @@ export default function EmployeeSalaryPage() {
                         </div>
                       )}
 
-                      {/* Leaderboard bonus */}
-                      {emp.breakdown?.leaderboard_bonuses?.map((lb: any, idx: number) => (
-                        <div key={`lb-bonus-${idx}`} className="flex justify-between items-center py-2 border-b border-border/30 gap-2">
-                          <div className="space-y-0.5 min-w-0 flex-1">
-                            <p className="text-sm font-medium text-foreground truncate">{lb.name || "Премия за рейтинг"}</p>
-                            <p className="text-xs text-muted-foreground truncate">
-                              Место #{lb.rank || emp.leaderboard?.rank} ({lb.score || emp.leaderboard?.score} баллов)
-                            </p>
-                          </div>
-                          <span className="text-sm font-bold text-emerald-400 shrink-0 whitespace-nowrap">
-                            +{formatCurrency(lb.amount || lb.bonus_amount || 0)}
-                          </span>
-                        </div>
-                      ))}
-
                       {/* Total Accrued Line */}
                       <div className="flex justify-between items-center pt-3 font-bold text-base gap-2">
                         <span className="text-foreground shrink-0">Итого начислено</span>
@@ -812,63 +797,6 @@ export default function EmployeeSalaryPage() {
                         )}
                     </CardContent>
                   </Card>
-
-                  {/* Leaderboard Position */}
-                  {emp.leaderboard && (
-                    <Card className="border-border bg-card">
-                      <CardHeader className="pb-3 border-b border-border/40">
-                        <CardTitle className="text-base font-bold text-foreground">
-                          Рейтинг сотрудников
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="p-5 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="text-2xl font-black text-amber-400">
-                              #{emp.leaderboard.rank || "-"}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              из {emp.leaderboard.total_participants || 1} участников
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xl font-bold text-foreground">
-                              {Number(emp.leaderboard.score || 0).toFixed(1)}
-                            </p>
-                            <p className="text-xs text-muted-foreground">баллов рейтинга</p>
-                          </div>
-                        </div>
-                        {emp.leaderboard.breakdown && (
-                          <div className="pt-3 border-t border-border/30 grid grid-cols-2 gap-2 text-xs">
-                            <div className="text-muted-foreground">
-                              Выручка:{" "}
-                              <span className="text-foreground font-medium">
-                                {Number(emp.leaderboard.breakdown.revenue || 0).toFixed(1)}
-                              </span>
-                            </div>
-                            <div className="text-muted-foreground">
-                              Чек-листы:{" "}
-                              <span className="text-foreground font-medium">
-                                {Number(emp.leaderboard.breakdown.checklist || 0).toFixed(1)}
-                              </span>
-                            </div>
-                            <div className="text-muted-foreground">
-                              ТО ПК:{" "}
-                              <span className="text-foreground font-medium">
-                                {Number(emp.leaderboard.breakdown.maintenance || 0).toFixed(1)}
-                              </span>
-                            </div>
-                            <div className="text-muted-foreground">
-                              График:{" "}
-                              <span className="text-foreground font-medium">
-                                {Number(emp.leaderboard.breakdown.schedule || 0).toFixed(1)}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  )}
                 </div>
               </div>
             </TabsContent>

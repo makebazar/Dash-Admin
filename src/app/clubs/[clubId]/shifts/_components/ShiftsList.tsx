@@ -9,18 +9,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Loader2,
-  Clock,
   CalendarDays,
-  RefreshCw,
-  AlertTriangle,
   SlidersHorizontal,
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
+import { EmptyState, FilterBar } from "@/components/layout/PageShell";
 import { ShiftsMobileList } from "./ShiftsMobileList";
 import { ShiftsDesktopTable } from "./ShiftsDesktopTable";
-import { ShiftExcelImport } from "@/components/payroll/ShiftExcelImport";
 import { cn } from "@/lib/utils";
 import { Shift } from "../_types";
 import { MaskedDateInput } from "./MaskedInputs";
@@ -261,36 +257,156 @@ export function ShiftsList({
 
 
   return (
-    <div>
-      {/* Header Controls */}
-      <div className="mb-12">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-          <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900">
-            Смены
-          </h1>
-          <div className="flex items-center gap-3">
-            <ShiftExcelImport
-              clubId={clubId}
-              employees={employees}
-              customFields={reportFields.map((f) => ({
-                metric_key: f.metric_key,
-                custom_label: f.custom_label || f.label || f.metric_key,
-              }))}
-              onSuccess={onRefresh}
-            />
+    <div className="space-y-6">
+      {/* Date & Employee Filters */}
+      <FilterBar className="p-2 flex flex-col lg:flex-row items-start lg:items-center gap-4 space-y-0">
+        <div className="w-full lg:w-auto min-w-50">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                className={cn(
+                  "h-11 w-full justify-start text-left font-medium text-base capitalize rounded-xl hover:bg-slate-50",
+                  !selectedMonth && "text-slate-400",
+                )}
+              >
+                <CalendarDays className="mr-3 h-5 w-5 text-slate-400 shrink-0" />
+                <span className="truncate">
+                  {selectedMonth
+                    ? (() => {
+                        const now = new Date();
+                        const target = new Date(
+                          now.getFullYear(),
+                          now.getMonth() + parseInt(selectedMonth),
+                          1,
+                        );
+                        return target.toLocaleString("ru-RU", {
+                          month: "long",
+                          year: "numeric",
+                        });
+                      })()
+                    : "Выберите месяц"}
+                </span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              className="w-50 p-2 rounded-xl border-slate-200 max-h-80 overflow-y-auto"
+              align="start"
+            >
+              <div className="grid gap-1">
+                {(availableMonthOffsets.length > 0
+                  ? availableMonthOffsets
+                  : Array.from({ length: 4 }, (_, i) => -i).map((offset) => {
+                      const now = new Date();
+                      const target = new Date(
+                        now.getFullYear(),
+                        now.getMonth() + offset,
+                        1,
+                      );
+                      return {
+                        offset,
+                        label: target.toLocaleString("ru-RU", {
+                          month: "long",
+                          year: "numeric",
+                        }),
+                      };
+                    })
+                ).map(({ offset, label }) => {
+                  return (
+                    <Button
+                      key={offset}
+                      variant={selectedMonth === String(offset) ? "secondary" : "ghost"}
+                      className="justify-start w-full capitalize h-10 px-3 font-medium rounded-lg"
+                      onClick={() => onMonthSelect(offset)}
+                    >
+                      {label}
+                    </Button>
+                  );
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
 
+        <div className="h-8 w-px bg-slate-200 hidden lg:block" />
+
+        <div className="flex flex-col sm:flex-row flex-1 w-full lg:w-auto gap-2">
+          <MaskedDateInput
+            value={filterStartDateDisplay}
+            onValueChange={onFilterStartDateChange}
+            className="h-11 rounded-xl border-slate-200 bg-slate-50 focus-visible:ring-1 focus-visible:ring-black focus-visible:bg-white text-base transition-all w-full"
+            placeholder="С (ДД.ММ.ГГГГ)"
+          />
+          <MaskedDateInput
+            value={filterEndDateDisplay}
+            onValueChange={onFilterEndDateChange}
+            className="h-11 rounded-xl border-slate-200 bg-slate-50 focus-visible:ring-1 focus-visible:ring-black focus-visible:bg-white text-base transition-all w-full"
+            placeholder="По (ДД.ММ.ГГГГ)"
+          />
+          <Button
+            variant="secondary"
+            onClick={onCustomDateFilter}
+            className="h-11 rounded-xl px-6 bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium transition-all w-full sm:w-auto"
+          >
+            Найти
+          </Button>
+        </div>
+
+        <div className="h-8 w-px bg-slate-200 hidden lg:block" />
+
+        <div className="flex-1 w-full lg:w-auto min-w-50">
+          <Select
+            value={filterEmployee || "all"}
+            onValueChange={(val) => onFilterEmployeeChange(val === "all" ? "" : val)}
+          >
+            <SelectTrigger className="h-11 w-full rounded-xl border-transparent hover:bg-slate-50 focus:ring-0 font-medium text-base shadow-none">
+              <SelectValue placeholder="Сотрудник" />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl border-slate-200">
+              <SelectItem value="all" className="font-medium">
+                Все сотрудники
+              </SelectItem>
+              {reportEmployees.map((emp) => (
+                <SelectItem key={emp.id} value={emp.id} className="font-medium">
+                  {emp.full_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {(filterStartDate || filterEndDate || (selectedMonth && selectedMonth !== "0")) && (
+          <>
+            <div className="h-8 w-px bg-slate-200 hidden lg:block" />
+            <Button
+              variant="ghost"
+              onClick={onClearFilters}
+              className="h-11 rounded-xl px-4 text-slate-400 hover:text-slate-700 hover:bg-slate-50 font-medium w-full lg:w-auto"
+            >
+              Сбросить
+            </Button>
+          </>
+        )}
+      </FilterBar>
+
+      {/* Shifts History List */}
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">История смен</h2>
+          <div className="flex items-center gap-2">
             {/* Column Order/Visibility Settings Button */}
             <Popover>
               <PopoverTrigger asChild>
                 <Button
                   variant="outline"
                   title="Настройка колонок"
-                  className="h-12 rounded-xl px-4 border-slate-200 text-slate-600 hover:bg-slate-50 font-medium transition-all"
+                  className="h-10 rounded-xl px-3 border-slate-200 text-slate-600 hover:bg-slate-50 font-medium"
                 >
-                  <SlidersHorizontal className="h-5 w-5" />
+                  <SlidersHorizontal className="h-4 w-4 sm:mr-1.5" />
+                  <span className="hidden sm:inline">Колонки</span>
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-80 p-4 rounded-2xl border-slate-200 shadow-xl" align="end">
+              <PopoverContent className="w-80 p-4 rounded-2xl border-slate-200" align="end">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="font-bold text-sm text-slate-800">Колонки таблицы</h3>
                   <Button
@@ -362,167 +478,14 @@ export function ShiftsList({
                 </div>
               </PopoverContent>
             </Popover>
-
-            <Button
-              variant="outline"
-              onClick={onRefresh}
-              disabled={isLoading}
-              title="Обновить данные"
-              className="h-12 rounded-xl px-4 border-slate-200 text-slate-600 hover:bg-slate-50 font-medium transition-all"
-            >
-              <RefreshCw className={cn("h-5 w-5", isLoading && "animate-spin")} />
-            </Button>
-            <Button
-              onClick={openCreateModal}
-              className="h-12 min-w-12 rounded-xl px-4 sm:px-6 bg-black text-white hover:bg-slate-800 font-medium transition-all"
-            >
-              <span className="sm:hidden text-lg leading-none">+</span>
-              <span className="hidden sm:inline">Добавить смену</span>
-            </Button>
           </div>
         </div>
-      </div>
-
-      {/* Date Filters Popovers */}
-      <div className="mb-12 flex flex-col lg:flex-row gap-4 items-start lg:items-center bg-white p-2 rounded-2xl border border-slate-200 shadow-sm">
-        <div className="w-full lg:w-auto min-w-50">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant="ghost"
-                className={cn(
-                  "h-12 w-full justify-start text-left font-medium text-base capitalize rounded-xl hover:bg-slate-50",
-                  !selectedMonth && "text-slate-400",
-                )}
-              >
-                <CalendarDays className="mr-3 h-5 w-5 text-slate-400 shrink-0" />
-                <span className="truncate">
-                  {selectedMonth
-                    ? (() => {
-                        const now = new Date();
-                        const target = new Date(
-                          now.getFullYear(),
-                          now.getMonth() + parseInt(selectedMonth),
-                          1,
-                        );
-                        return target.toLocaleString("ru-RU", {
-                          month: "long",
-                          year: "numeric",
-                        });
-                      })()
-                    : "Выберите месяц"}
-                </span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent
-              className="w-50 p-2 rounded-xl border-slate-200 shadow-lg max-h-80 overflow-y-auto"
-              align="start"
-            >
-              <div className="grid gap-1">
-                {(availableMonthOffsets.length > 0
-                  ? availableMonthOffsets
-                  : Array.from({ length: 4 }, (_, i) => -i).map((offset) => {
-                      const now = new Date();
-                      const target = new Date(
-                        now.getFullYear(),
-                        now.getMonth() + offset,
-                        1,
-                      );
-                      return {
-                        offset,
-                        label: target.toLocaleString("ru-RU", {
-                          month: "long",
-                          year: "numeric",
-                        }),
-                      };
-                    })
-                ).map(({ offset, label }) => {
-                  return (
-                    <Button
-                      key={offset}
-                      variant={selectedMonth === String(offset) ? "secondary" : "ghost"}
-                      className="justify-start w-full capitalize h-10 px-3 font-medium rounded-lg"
-                      onClick={() => onMonthSelect(offset)}
-                    >
-                      {label}
-                    </Button>
-                  );
-                })}
-              </div>
-            </PopoverContent>
-          </Popover>
-        </div>
-
-        <div className="h-8 w-px bg-slate-200 hidden lg:block" />
-
-        <div className="flex flex-col sm:flex-row flex-1 w-full lg:w-auto gap-2">
-          <MaskedDateInput
-            value={filterStartDateDisplay}
-            onValueChange={onFilterStartDateChange}
-            className="h-12 rounded-xl border-slate-200 bg-slate-50 focus-visible:ring-1 focus-visible:ring-black focus-visible:bg-white text-base transition-all w-full"
-            placeholder="С (ДД.ММ.ГГГГ)"
-          />
-          <MaskedDateInput
-            value={filterEndDateDisplay}
-            onValueChange={onFilterEndDateChange}
-            className="h-12 rounded-xl border-slate-200 bg-slate-50 focus-visible:ring-1 focus-visible:ring-black focus-visible:bg-white text-base transition-all w-full"
-            placeholder="По (ДД.ММ.ГГГГ)"
-          />
-          <Button
-            variant="secondary"
-            onClick={onCustomDateFilter}
-            className="h-12 rounded-xl px-6 bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium transition-all w-full sm:w-auto"
-          >
-            Найти
-          </Button>
-        </div>
-
-        <div className="h-8 w-px bg-slate-200 hidden lg:block" />
-
-        <div className="flex-1 w-full lg:w-auto min-w-50">
-          <Select
-            value={filterEmployee || "all"}
-            onValueChange={(val) => onFilterEmployeeChange(val === "all" ? "" : val)}
-          >
-            <SelectTrigger className="h-12 w-full rounded-xl border-transparent hover:bg-slate-50 focus:ring-0 font-medium text-base shadow-none">
-              <SelectValue placeholder="Сотрудник" />
-            </SelectTrigger>
-            <SelectContent className="rounded-xl border-slate-200 shadow-lg">
-              <SelectItem value="all" className="font-medium">
-                Все сотрудники
-              </SelectItem>
-              {reportEmployees.map((emp) => (
-                <SelectItem key={emp.id} value={emp.id} className="font-medium">
-                  {emp.full_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {(filterStartDate || filterEndDate || (selectedMonth && selectedMonth !== "0")) && (
-          <>
-            <div className="h-8 w-px bg-slate-200 hidden lg:block" />
-            <Button
-              variant="ghost"
-              onClick={onClearFilters}
-              className="h-12 rounded-xl px-4 text-slate-400 hover:text-slate-700 hover:bg-slate-50 font-medium w-full lg:w-auto"
-            >
-              Сбросить
-            </Button>
-          </>
-        )}
-      </div>
-
-      {/* Shifts History List */}
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight mb-6">История смен</h2>
 
         {sortedShifts.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 border-dashed">
-            <Clock className="h-8 w-8 text-slate-300 mx-auto mb-3" />
-            <p className="text-slate-500 text-lg">Смен за этот период не найдено</p>
-          </div>
+          <EmptyState
+            title="Смен за этот период не найдено"
+            description="Попробуйте изменить фильтр по дате или сотруднику"
+          />
         ) : (
           <>
             <ShiftsMobileList

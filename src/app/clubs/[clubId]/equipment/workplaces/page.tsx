@@ -4,16 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  ChevronLeft,
-  Loader2,
-  MapPin,
-  Plus,
-  Settings2,
-} from "lucide-react";
+import { Loader2, Plus, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PageShell } from "@/components/layout/PageShell";
+import { PageShell, PageHeader } from "@/components/layout/PageShell";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +17,6 @@ import {
 } from "@/components/ui/dialog";
 import ZoneSection from "./ZoneSection";
 import type { Equipment, EquipmentType, Workstation } from "./types";
-import { renderEquipmentIcon } from "@/lib/equipment-icons";
 
 const AssignEquipmentDialog = dynamic(() => import("./AssignEquipmentDialog"), {
   ssr: false,
@@ -661,12 +653,6 @@ export default function WorkplacesPage() {
     return workstations.find((w) => w.id === selectedWorkstationId) || null;
   }, [workstations, selectedWorkstationId]);
 
-  const getEquipmentIcon = useCallback(
-    (type: string, typeIcon?: string | null) =>
-      renderEquipmentIcon(type, typeIcon, "h-4 w-4"),
-    [],
-  );
-
   const handleOpenDetails = useCallback(
     (wsId: string) => {
       router.push(`/clubs/${clubId}/equipment/workplaces/${wsId}`);
@@ -677,16 +663,12 @@ export default function WorkplacesPage() {
   const zonesContent = useMemo(() => {
     if (zones.length === 0 && !isLoading) {
       return (
-        <div className="text-center py-20 bg-slate-50 rounded-[40px] border-2 border-dashed border-slate-200">
-          <div className="h-20 w-20 bg-white rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-sm">
-            <MapPin className="h-10 w-10 text-slate-300" />
-          </div>
-          <h3 className="text-lg font-bold">Зоны не созданы</h3>
-          <p className="text-sm text-muted-foreground mb-6">
-            Сначала настройте зоны клуба, после этого можно будет создавать
-            рабочие места.
+        <div className="rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center">
+          <h3 className="text-base font-semibold text-slate-900">Зоны не созданы</h3>
+          <p className="mt-1 mb-6 text-xs sm:text-sm text-slate-500">
+            Сначала настройте зоны клуба, после этого можно будет создавать рабочие места.
           </p>
-          <Button asChild variant="outline">
+          <Button asChild variant="outline" className="h-10 rounded-xl border-slate-200 bg-white px-5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50">
             <Link href={`/clubs/${clubId}/equipment/settings?tab=zones`}>
               Перейти к зонам
             </Link>
@@ -762,52 +744,54 @@ export default function WorkplacesPage() {
   ]);
 
   return (
-    <PageShell maxWidth="5xl">
-      <div className="space-y-8 pb-28 sm:pb-12">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-8">
-            <div className="min-w-0">
-              <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 truncate">
-                Рабочие места
-              </h1>
-              <p className="text-slate-500 text-lg mt-2">
-                Обзор зон, мест и подключенного оборудования
-              </p>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
+    <PageShell maxWidth="6xl">
+      <div className="space-y-6 sm:space-y-8">
+        <PageHeader
+          title="Рабочие места"
+          description="Зоны, посадочные места и подключённая периферия"
+          backHref={`/clubs/${clubId}/equipment`}
+          backLabel="Оборудование"
+          mobileActions={
+            <>
               <Button
                 asChild
                 variant="outline"
-                className="hidden w-full md:inline-flex md:w-auto rounded-xl h-11 px-6 font-medium"
-              >
-                <Link href={`/clubs/${clubId}/equipment`}>
-                  <ChevronLeft className="mr-2 h-4 w-4" />
-                  Назад
-                </Link>
-              </Button>
-              <Button
-                asChild
-                variant="outline"
-                className="w-full sm:w-auto rounded-xl h-11 px-6 font-medium"
+                size="icon"
+                className="shrink-0"
+                title="Настройки зон"
+                aria-label="Настройки зон"
               >
                 <Link href={`/clubs/${clubId}/equipment/settings?tab=zones`}>
-                  <Settings2 className="mr-2 h-4 w-4" />
-                  Настройки зон
+                  <Settings2 className="h-4 w-4" />
                 </Link>
               </Button>
               <Button
                 onClick={() => handleCreate()}
                 disabled={zones.length === 0}
-                className="w-full bg-slate-900 text-white shadow-sm hover:bg-slate-800 disabled:opacity-60 sm:w-auto rounded-xl h-11 px-6 font-medium"
+                className="flex-1 min-w-0"
               >
-                <Plus className="mr-2 h-4 w-4" />
-                Создать место
+                <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+                <span className="truncate">Создать место</span>
               </Button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        >
+          <Button asChild variant="outline">
+            <Link href={`/clubs/${clubId}/equipment/settings?tab=zones`}>
+              <Settings2 className="mr-2 h-4 w-4" />
+              Настройки зон
+            </Link>
+          </Button>
+          <Button
+            onClick={() => handleCreate()}
+            disabled={zones.length === 0}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Создать место
+          </Button>
+        </PageHeader>
 
-        <div className="space-y-12">{zonesContent}</div>
+        <div className="space-y-8 sm:space-y-10">{zonesContent}</div>
 
         <WorkplaceFormDialog
           clubId={clubId as string}
@@ -829,7 +813,6 @@ export default function WorkplacesPage() {
           equipmentTypes={equipmentTypes}
           workstationName={selectedWorkstation?.name ?? null}
           onAssignEquipment={handleAssignEquipment}
-          renderEquipmentIcon={getEquipmentIcon}
         />
 
         <Dialog
@@ -840,13 +823,12 @@ export default function WorkplacesPage() {
             }
           }}
         >
-          <DialogContent className="[&>button]:hidden sm:max-w-md rounded-3xl p-6 sm:p-8">
+          <DialogContent className="[&>button]:hidden sm:max-w-md rounded-2xl border-slate-200 p-6">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900 mb-2">
-                <AlertTriangle className="h-5 w-5 text-amber-500" />
+              <DialogTitle className="text-lg font-bold tracking-tight text-slate-900">
                 Убрать оборудование с места?
               </DialogTitle>
-              <DialogDescription className="space-y-2 text-left">
+              <DialogDescription className="space-y-2 pt-1 text-left text-xs sm:text-sm text-slate-500">
                 <span className="block">
                   Оборудование{" "}
                   <span className="font-medium text-slate-900">
@@ -873,15 +855,15 @@ export default function WorkplacesPage() {
             </DialogHeader>
             <DialogFooter className="gap-2">
               <Button
-                variant="ghost"
-                className="rounded-xl font-bold"
+                variant="outline"
+                className="h-10 rounded-xl border-slate-200 font-medium"
                 onClick={() => setPendingUnassignEquipmentId(null)}
                 disabled={Boolean(isUnassigningEquipmentId)}
               >
                 Отмена
               </Button>
               <Button
-                className="rounded-xl font-bold bg-rose-600 hover:bg-rose-700 text-white"
+                className="h-10 rounded-xl bg-rose-600 font-medium text-white hover:bg-rose-700"
                 onClick={confirmUnassignEquipment}
                 disabled={Boolean(isUnassigningEquipmentId)}
               >
@@ -893,21 +875,6 @@ export default function WorkplacesPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/80 p-4 backdrop-blur-xl md:hidden pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <div className="mx-auto flex max-w-400 gap-2">
-            <Button
-              asChild
-              variant="outline"
-              className="flex-1 h-12 rounded-xl border-slate-200 text-slate-700 bg-white font-medium"
-            >
-              <Link href={`/clubs/${clubId}/equipment`}>
-                <ChevronLeft className="mr-2 h-4 w-4" />
-                Назад
-              </Link>
-            </Button>
-          </div>
-        </div>
       </div>
     </PageShell>
   );

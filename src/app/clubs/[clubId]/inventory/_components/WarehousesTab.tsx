@@ -95,7 +95,7 @@ export function WarehousesTab({ warehouses, currentUserId, cashboxWarehouseIds, 
 
     return (
         <div className="space-y-4">
-            <div className="flex justify-between items-center bg-card p-4 rounded-lg border shadow-sm">
+            <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-200">
                 <h3 className="font-semibold text-slate-900 text-sm">
                     Складские помещения
                 </h3>
@@ -107,7 +107,7 @@ export function WarehousesTab({ warehouses, currentUserId, cashboxWarehouseIds, 
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {warehouses.map(wh => (
-                    <div key={wh.id} className="bg-card border rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow group">
+                    <div key={wh.id} className="bg-white border border-slate-200 rounded-2xl p-5 group">
                         <div className="flex justify-between items-start mb-2">
                             <div>
                                 <h4 className="font-bold text-slate-900 text-base">{wh.name}</h4>

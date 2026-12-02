@@ -1,10 +1,9 @@
 "use client"
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
 import { useParams } from "next/navigation"
-import { ArrowLeft, Loader2, Wallet, PackageX, Info, PackageCheck, X } from "lucide-react"
-import { PageHeader, PageShell } from "@/components/layout/PageShell"
+import { Info, PackageCheck, PackageX, Wallet, X, Loader2 } from "lucide-react"
+import { EmptyState, PageHeader, PageShell, PageSkeleton, PillTabs, StatCard } from "@/components/layout/PageShell"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -80,6 +79,7 @@ interface ShiftHandoverDetailsResponse {
     shift: ShiftInfo
     handover_source?: HandoverSourceInfo | null
     shift_zone_discrepancies: ShiftZoneDiscrepancy[]
+    shift_zone_matched_items?: ShiftZoneDiscrepancy[]
 }
 
 function formatDateTime(value: string | null) {
@@ -179,6 +179,17 @@ function getMovementsShort(row: ShiftZoneDiscrepancy) {
     return null
 }
 
+function hasManualResolution(row: ShiftZoneDiscrepancy) {
+    return Boolean(row.resolution && row.resolution.id > 0)
+}
+
+function getRowDisplayDelta(row: ShiftZoneDiscrepancy, tab: "open" | "close" | "full" | "matched") {
+    if (tab === "open" && row.opening_counted_quantity !== null && row.opening_system_quantity !== null) {
+        return Number(row.opening_counted_quantity) - Number(row.opening_system_quantity)
+    }
+    return getDiscrepancyValue(row)
+}
+
 export default function InventoryHandoverDetailsPage() {
     const params = useParams<{ clubId: string; shiftId: string }>()
     const clubId = params.clubId
@@ -194,17 +205,23 @@ export default function InventoryHandoverDetailsPage() {
     const [resolutionAmount, setResolutionAmount] = useState("")
     const [resolutionNote, setResolutionNote] = useState("")
     const [isResolutionSaving, setIsResolutionSaving] = useState(false)
-    const [activeTab, setActiveTab] = useState<"open" | "close" | "full">("close")
-    const [page, setPage] = useState(1)
+    const [activeTab, setActiveTab] = useState<"open" | "close" | "full" | "matched">("close")
     const [isDetailsOpen, setIsDetailsOpen] = useState(false)
-    const [detailsTarget, setDetailsTarget] = useState<ShiftZoneDiscrepancy | null>(null)
+    const [detailsKey, setDetailsKey] = useState<{ warehouse_id: number; product_id: number } | null>(null)
     const [isUnresolving, setIsUnresolving] = useState(false)
+
+    const detailsTarget = useMemo(() => {
+        if (!detailsKey || !details) return null
+        return [...details.shift_zone_discrepancies, ...(details.shift_zone_matched_items || [])].find(
+            (r) => r.warehouse_id === detailsKey.warehouse_id && r.product_id === detailsKey.product_id
+        ) || null
+    }, [details, detailsKey])
 
     const fetchDetails = useCallback(async () => {
         setIsLoading(true)
         setError(null)
         try {
-            const res = await fetch(`/api/clubs/${clubId}/shifts/${shiftId}`, { cache: "no-store" })
+            const res = await fetch(`/api/clubs/${clubId}/shifts/${shiftId}?include_matched=1`, { cache: "no-store" })
             const data = await res.json()
             if (!res.ok) {
                 setError(data.error || "Не удалось загрузить детализацию передачи остатков")
@@ -215,6 +232,7 @@ export default function InventoryHandoverDetailsPage() {
                 shift: data.shift,
                 handover_source: data.handover_source || null,
                 shift_zone_discrepancies: data.shift_zone_discrepancies || [],
+                shift_zone_matched_items: data.shift_zone_matched_items || [],
             })
         } catch (requestError) {
             console.error("Error fetching handover details:", requestError)
@@ -236,7 +254,7 @@ export default function InventoryHandoverDetailsPage() {
     ), [details])
 
     const unresolvedCount = useMemo(() => (
-        (details?.shift_zone_discrepancies || []).filter((row) => isShortage(row) && !row.resolution).length
+        (details?.shift_zone_discrepancies || []).filter((row) => isShortage(row) && !hasManualResolution(row)).length
     ), [details])
 
     const openingDiscrepancyRows = useMemo(
@@ -254,6 +272,11 @@ export default function InventoryHandoverDetailsPage() {
         [details]
     )
 
+    const matchedRows = useMemo(
+        () => details?.shift_zone_matched_items || [],
+        [details]
+    )
+
     useEffect(() => {
         if (!details) return
         const openCount = openingDiscrepancyRows.length
@@ -262,13 +285,15 @@ export default function InventoryHandoverDetailsPage() {
         if (closeCount > 0) setActiveTab("close")
         else if (openCount > 0) setActiveTab("open")
         else if (fullCount > 0) setActiveTab("full")
-    }, [details, openingDiscrepancyRows.length, closingDiscrepancyRows.length, fullCycleRows.length])
+        else if (matchedRows.length > 0) setActiveTab("matched")
+    }, [details, openingDiscrepancyRows.length, closingDiscrepancyRows.length, fullCycleRows.length, matchedRows.length])
 
     const currentRows = useMemo(() => {
         if (activeTab === "open") return openingDiscrepancyRows
         if (activeTab === "close") return closingDiscrepancyRows
+        if (activeTab === "matched") return matchedRows
         return fullCycleRows
-    }, [activeTab, openingDiscrepancyRows, closingDiscrepancyRows, fullCycleRows])
+    }, [activeTab, openingDiscrepancyRows, closingDiscrepancyRows, fullCycleRows, matchedRows])
 
     const filteredRows = useMemo(() => {
         return currentRows
@@ -323,50 +348,50 @@ export default function InventoryHandoverDetailsPage() {
     }, [isResolutionSaving])
 
     const openDetailsDialog = useCallback((row: ShiftZoneDiscrepancy) => {
-        setDetailsTarget(row)
+        setDetailsKey({ warehouse_id: row.warehouse_id, product_id: row.product_id })
         setIsDetailsOpen(true)
     }, [])
 
     const closeDetailsDialog = useCallback(() => {
         setIsDetailsOpen(false)
-        setDetailsTarget(null)
+        setDetailsKey(null)
     }, [])
 
     const renderMovementFeed = useCallback((row: ShiftZoneDiscrepancy) => {
         const movements = row.movements || []
         if (movements.length === 0) return (
-            <div className="text-[11px] text-slate-400 italic py-2">
+            <div className="text-xs text-slate-400 italic py-2">
                 Движений товара в этой смене не было.
             </div>
         )
 
         return (
             <div className="mt-3 space-y-1.5">
-                <div className="text-[10px] uppercase font-black tracking-widest text-slate-400 mb-2">
+                <div className="text-[11px] uppercase font-bold tracking-wider text-slate-400 mb-2">
                     Движения за смену
                 </div>
                 {movements.map((movement, index) => {
                     const meta = getMovementMeta(movement.type)
                     const amount = Number(movement.change_amount || 0)
                     return (
-                        <div key={`${movement.created_at}-${movement.type}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2 bg-white border rounded-lg shadow-sm">
-                            <div className="flex flex-col gap-0.5">
-                                <div className="flex items-center gap-2">
-                                    <Badge variant="outline" className={cn("text-[9px] px-1.5 py-0 border-none font-bold uppercase", meta.className)}>
+                        <div key={`${movement.created_at}-${movement.type}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2 bg-white border border-slate-200 rounded-xl">
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0 border-none font-semibold", meta.className)}>
                                         {meta.label}
                                     </Badge>
-                                    <span className="text-[10px] text-slate-400 font-medium">
+                                    <span className="text-[11px] text-slate-400">
                                         {formatDateTime(movement.created_at)}
                                     </span>
                                 </div>
                                 {movement.reason && (
-                                    <span className="text-xs text-slate-600 truncate max-w-50 sm:max-w-75">
+                                    <span className="text-xs text-slate-600 truncate">
                                         {movement.reason}
                                     </span>
                                 )}
                             </div>
                             <span className={cn(
-                                "text-sm font-black tabular-nums",
+                                "text-sm font-bold tabular-nums shrink-0",
                                 amount > 0 ? "text-emerald-600" : amount < 0 ? "text-rose-600" : "text-slate-400"
                             )}>
                                 {amount > 0 ? "+" : ""}{amount}
@@ -457,6 +482,9 @@ export default function InventoryHandoverDetailsPage() {
             if (isSurplus(row)) {
                 return <span className="text-xs text-emerald-700">Излишек, удержание не требуется</span>
             }
+            if (getDiscrepancyValue(row) === 0) {
+                return <span className="text-xs font-medium text-emerald-700">Сошлось, решение не требуется</span>
+            }
             return <span className="text-xs text-muted-foreground">Не обработано</span>
         }
         return (
@@ -464,11 +492,15 @@ export default function InventoryHandoverDetailsPage() {
                 <Badge variant="outline" className={cn(
                     row.resolution.resolution_type === "SALARY_DEDUCTION"
                         ? "border-rose-200 bg-rose-50 text-rose-700"
-                        : "border-border bg-muted text-foreground"
+                        : row.resolution.resolution_type === "NO_DEDUCTION"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border-border bg-muted text-foreground"
                 )}>
                     {row.resolution.resolution_type === "SALARY_DEDUCTION"
                         ? `В счет ЗП · ${formatMoney(row.resolution.resolution_amount)}`
-                        : `Потери клуба · ${formatMoney(row.resolution.resolution_amount)}`}
+                        : row.resolution.resolution_type === "NO_DEDUCTION"
+                            ? "Без удержания"
+                            : `Потери клуба · ${formatMoney(row.resolution.resolution_amount)}`}
                 </Badge>
                 <div className="text-xs text-muted-foreground">
                     {formatDateTime(row.resolution.resolved_at)}
@@ -481,379 +513,340 @@ export default function InventoryHandoverDetailsPage() {
         )
     }, [])
 
-    const renderActions = useCallback((row: ShiftZoneDiscrepancy) => {
-        if (row.resolution) {
-            return (
-                <div className="flex justify-end items-center gap-2">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-[10px] font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                        onClick={() => handleUnresolve(row)}
-                        disabled={isUnresolving}
-                    >
-                        <X className="mr-1 h-3 w-3" />
-                        {isUnresolving ? "..." : "Отменить"}
-                    </Button>
-                </div>
-            )
-        }
-        if (isSurplus(row)) {
-            return <span className="text-xs font-bold text-emerald-600 uppercase tracking-widest">Без удержания</span>
-        }
-        return (
-            <div className="flex justify-end gap-2">
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    onClick={() => openResolutionDialog(row, "SALARY_DEDUCTION")}
-                >
-                    <Wallet className="mr-1.5 h-3.5 w-3.5" />
-                    В счет ЗП
-                </Button>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                    onClick={() => openResolutionDialog(row, "LOSS")}
-                >
-                    <PackageCheck className="mr-1.5 h-3.5 w-3.5" />
-                    В потери
-                </Button>
-            </div>
-        )
-    }, [openResolutionDialog, handleUnresolve, isUnresolving])
-
     return (
-        <PageShell maxWidth="7xl" className="h-[calc(100vh-64px)] flex flex-col overflow-hidden">
-            <div className="flex-none pb-4">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <Button asChild variant="outline" size="sm" className="h-8 hidden md:inline-flex">
-                            <Link href={`/clubs/${clubId}/inventory?tab=zones`}>
-                                <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-                                Назад
-                            </Link>
-                        </Button>
-                        <h1 className="text-lg font-black text-slate-900">Передача смены</h1>
-                    </div>
-                    <div className="text-xs font-bold text-slate-500">
-                        {details?.shift ? formatDateTime(details.shift.check_in) : "—"}
-                    </div>
-                </div>
+        <PageShell maxWidth="6xl">
+            <div className="space-y-6">
+                <PageHeader
+                    title="Передача смены"
+                    description={
+                        details?.shift
+                            ? `${details.shift.employee_name} · ${formatDateTime(details.shift.check_in)}${details.handover_source?.accepted_from_employee_name ? ` · принял от ${details.handover_source.accepted_from_employee_name}` : ""}`
+                            : "Детализация передачи остатков и расхождений"
+                    }
+                    backHref={`/clubs/${clubId}/inventory?tab=zones`}
+                    backLabel="Передача смен"
+                />
 
                 {isLoading ? (
-                    <div className="mt-4 flex items-center gap-2 text-sm text-slate-500">
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Загрузка...
-                    </div>
+                    <PageSkeleton variant="detail" />
                 ) : error ? (
-                    <div className="mt-4 rounded-lg bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700 flex justify-between items-center">
+                    <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-4 text-sm text-rose-700 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                         <span>{error}</span>
                         <Button variant="outline" size="sm" onClick={fetchDetails}>Повторить</Button>
                     </div>
                 ) : details ? (
-                    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border bg-slate-50 px-3 py-2 text-sm">
-                        <div className="flex items-center gap-2 pr-3 border-r">
-                            <span className="font-black text-slate-900">{details.shift.employee_name}</span>
-                            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">принял от</span>
-                            <span className="font-bold text-slate-700">{details.handover_source?.accepted_from_employee_name || "—"}</span>
-                        </div>
-                        <div className="flex items-center gap-4">
-                            <div className="flex items-center">
-                                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mr-1.5">Риск</span>
-                                <span className="font-black text-rose-600">{formatMoney(totalDiscrepancyAmount)}</span>
-                            </div>
-                            <div className="flex items-center">
-                                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mr-1.5">Без решения</span>
-                                <span className="font-black text-amber-600">{unresolvedCount}</span>
-                            </div>
-                            <div className="flex items-center">
-                                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mr-1.5">Строк</span>
-                                <span className="font-bold text-slate-700">{details.shift_zone_discrepancies.length}</span>
-                            </div>
-                        </div>
-                    </div>
-                ) : null}
-            </div>
-
-            {details && details.shift_zone_discrepancies.length === 0 ? (
-                <div className="flex-1 min-h-0 flex items-center justify-center rounded-xl border border-dashed text-slate-500">
-                    Нет расхождений по этой передаче.
-                </div>
-            ) : details ? (
-                <div className="flex-1 min-h-0 flex flex-col border rounded-xl bg-white overflow-hidden shadow-sm">
-                    <div className="flex-none px-3 py-2 border-b bg-slate-50">
-                        <div className="hidden md:flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-1.5">
-                                <Button type="button" variant={activeTab === "open" ? "default" : "outline"} size="sm" className="h-7 text-xs px-3 font-bold" onClick={() => setActiveTab("open")}>
-                                    Приемка <span className="ml-1 opacity-70">({openingDiscrepancyRows.length})</span>
-                                </Button>
-                                <Button type="button" variant={activeTab === "close" ? "default" : "outline"} size="sm" className="h-7 text-xs px-3 font-bold" onClick={() => setActiveTab("close")}>
-                                    Сдача <span className="ml-1 opacity-70">({closingDiscrepancyRows.length})</span>
-                                </Button>
-                                <Button type="button" variant={activeTab === "full" ? "default" : "outline"} size="sm" className="h-7 text-xs px-3 font-bold" onClick={() => setActiveTab("full")}>
-                                    Цикл <span className="ml-1 opacity-70">({fullCycleRows.length})</span>
-                                </Button>
-                            </div>
+                    <>
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+                            <StatCard
+                                label="Риск недостачи"
+                                value={formatMoney(totalDiscrepancyAmount)}
+                                tone={totalDiscrepancyAmount > 0 ? "danger" : "neutral"}
+                            />
+                            <StatCard
+                                label="Без решения"
+                                value={unresolvedCount}
+                                tone={unresolvedCount > 0 ? "warning" : "success"}
+                            />
+                            <StatCard
+                                label="Позиций с расхождением"
+                                value={details.shift_zone_discrepancies.length}
+                                className="col-span-2 sm:col-span-1"
+                            />
                         </div>
 
-                        <div className="md:hidden space-y-2">
-                            <div className="grid grid-cols-3 gap-2">
-                                <Button type="button" variant={activeTab === "open" ? "default" : "outline"} size="sm" className="h-9 text-[11px] px-2 font-black" onClick={() => setActiveTab("open")}>
-                                    Приемка <span className="ml-1 opacity-70">({openingDiscrepancyRows.length})</span>
-                                </Button>
-                                <Button type="button" variant={activeTab === "close" ? "default" : "outline"} size="sm" className="h-9 text-[11px] px-2 font-black" onClick={() => setActiveTab("close")}>
-                                    Сдача <span className="ml-1 opacity-70">({closingDiscrepancyRows.length})</span>
-                                </Button>
-                                <Button type="button" variant={activeTab === "full" ? "default" : "outline"} size="sm" className="h-9 text-[11px] px-2 font-black" onClick={() => setActiveTab("full")}>
-                                    Цикл <span className="ml-1 opacity-70">({fullCycleRows.length})</span>
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
+                        {details.shift_zone_discrepancies.length === 0 && matchedRows.length === 0 ? (
+                            <EmptyState
+                                title="Нет данных по этой передаче"
+                                description="По этой смене ещё не было приёмки или сдачи остатков"
+                            />
+                        ) : (
+                            <div className="space-y-4">
+                                <PillTabs
+                                    items={[
+                                        { value: "open", label: "Приемка", count: openingDiscrepancyRows.length },
+                                        { value: "close", label: "Сдача", count: closingDiscrepancyRows.length },
+                                        { value: "full", label: "Цикл", count: fullCycleRows.length },
+                                        { value: "matched", label: "Сошлись", count: matchedRows.length },
+                                    ]}
+                                    value={activeTab}
+                                    onChange={(val) => setActiveTab(val as "open" | "close" | "full" | "matched")}
+                                    fullWidthOnMobile
+                                />
 
-                    <div className="flex-1 min-h-0 overflow-auto pb-16 md:pb-0">
-                        <div className="hidden md:block">
-                            <table className="w-full text-left text-sm">
-                                <thead className="sticky top-0 bg-white z-10 shadow-[0_1px_0_0_#e2e8f0]">
-                                    <tr className="text-[10px] uppercase font-black tracking-widest text-slate-400 bg-white">
-                                        <th className="px-4 py-2.5 w-[34%]">Товар / Склад</th>
-                                        <th className="px-4 py-2.5 w-[14%] text-right">Отклонение</th>
-                                        <th className="px-4 py-2.5 w-[32%]">Ответственность / Решение</th>
-                                        <th className="px-4 py-2.5 w-[20%] text-right">Действия</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {filteredRows.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={4} className="px-4 py-8 text-center text-slate-500 italic">
-                                                Ничего не найдено.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        groupedRows.map((group) => (
-                                            <Fragment key={`${activeTab}-wh-${group.warehouse_id}`}>
-                                                <tr className="bg-slate-50/80">
-                                                    <td colSpan={4} className="px-4 py-2.5">
-                                                        <div className="flex items-center justify-between gap-4">
-                                                            <div className="text-xs font-black text-slate-900">
-                                                                {group.warehouse_name} · {group.shift_zone_label}
-                                                            </div>
-                                                            <div className="text-[11px] font-black text-slate-500">
-                                                                Риск: {formatMoney(group.risk)}
-                                                            </div>
-                                                        </div>
-                                                    </td>
+                                <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                                    {/* Desktop Table */}
+                                    <div className="hidden md:block overflow-x-auto">
+                                        <table className="w-full text-left text-sm">
+                                            <thead>
+                                                <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] uppercase font-semibold tracking-wider text-slate-500">
+                                                    <th className="px-4 py-3 w-[34%]">Товар / Склад</th>
+                                                    <th className="px-4 py-3 w-[16%] text-right">{activeTab === "matched" ? "Остаток" : "Отклонение"}</th>
+                                                    <th className="px-4 py-3 w-[30%]">Ответственность / Решение</th>
+                                                    <th className="px-4 py-3 w-[20%] text-right">Действия</th>
                                                 </tr>
-                                                {group.rows.map((row, index) => {
-                                                    const delta = getDiscrepancyValue(row)
-                                                    const deltaColor = delta > 0 ? "text-emerald-600" : delta < 0 ? "text-rose-600" : "text-slate-500"
-                                                    const canResolve = isShortage(row) && !row.resolution
-                                                    const responsibilityText = row.responsibility_type === "SHIFT_RESPONSIBILITY" && details?.shift.employee_name
-                                                        ? `Ответственность: ${details.shift.employee_name}`
-                                                        : row.responsibility_type === "INHERITED_FROM_PREVIOUS_SHIFT" && details?.handover_source?.accepted_from_employee_name
-                                                            ? `Тянется от: ${details.handover_source.accepted_from_employee_name}`
-                                                            : row.responsibility_label
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {filteredRows.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={4} className="px-4 py-12 text-center text-slate-400">
+                                                            {activeTab === "matched" ? "Нет позиций, сошедшихся без расхождений" : "В этой вкладке расхождений нет"}
+                                                        </td>
+                                                    </tr>
+                                                ) : (
+                                                    groupedRows.map((group) => (
+                                                        <Fragment key={`${activeTab}-wh-${group.warehouse_id}`}>
+                                                            <tr className="bg-slate-50/80">
+                                                                <td colSpan={4} className="px-4 py-2.5">
+                                                                    <div className="flex items-center justify-between gap-4">
+                                                                        <div className="text-xs font-semibold text-slate-900">
+                                                                            {group.warehouse_name} · {group.shift_zone_label}
+                                                                        </div>
+                                                                        <div className="text-xs font-medium text-slate-500 tabular-nums">
+                                                                            {activeTab === "matched" ? `${group.rows.length} поз.` : `Риск: ${formatMoney(group.risk)}`}
+                                                                        </div>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                            {group.rows.map((row, index) => {
+                                                                const delta = getRowDisplayDelta(row, activeTab)
+                                                                const isMatchedRow = delta === 0
+                                                                const deltaColor = delta > 0 ? "text-emerald-600" : delta < 0 ? "text-rose-600" : "text-emerald-600"
+                                                                const manualResolved = hasManualResolution(row)
+                                                                const canResolve = isShortage(row) && !manualResolved
+                                                                const responsibilityText = isMatchedRow
+                                                                    ? (row.responsibility_label || "Сошлось")
+                                                                    : row.responsibility_type === "SHIFT_RESPONSIBILITY" && details?.shift.employee_name
+                                                                        ? `Ответственность: ${details.shift.employee_name}`
+                                                                        : row.responsibility_type === "INHERITED_FROM_PREVIOUS_SHIFT" && details?.handover_source?.accepted_from_employee_name
+                                                                            ? `Тянется от: ${details.handover_source.accepted_from_employee_name}`
+                                                                            : row.responsibility_label
+                                                                const acceptedSummary = row.opening_counted_quantity !== null && row.actual_closing_quantity !== null
+                                                                    ? `Принято ${row.opening_counted_quantity} → Сдано ${row.actual_closing_quantity}`
+                                                                    : row.opening_counted_quantity !== null
+                                                                        ? `Принято ${row.opening_counted_quantity}`
+                                                                        : row.actual_closing_quantity !== null
+                                                                            ? `Сдано ${row.actual_closing_quantity}`
+                                                                            : null
 
-                                                    return (
-                                                        <tr key={`${activeTab}-${row.warehouse_id}-${row.product_id}-${index}`} className="hover:bg-slate-50/50 transition-colors">
-                                                            <td className="px-4 py-2 align-middle">
-                                                                <div className="font-bold text-slate-900 leading-tight">{row.product_name}</div>
-                                                                <div className="text-[10px] font-bold text-slate-400 mt-0.5">
-                                                                    {row.warehouse_name} · {row.shift_zone_label}
+                                                                return (
+                                                                    <tr key={`${activeTab}-${row.warehouse_id}-${row.product_id}-${index}`} className="hover:bg-slate-50/50 transition-colors">
+                                                                        <td className="px-4 py-3 align-middle">
+                                                                            <div className="font-semibold text-slate-900 leading-tight">{row.product_name}</div>
+                                                                            <div className="text-xs text-slate-400 mt-0.5">
+                                                                                {row.warehouse_name} · {row.shift_zone_label}
+                                                                            </div>
+                                                                        </td>
+                                                                        <td className="px-4 py-3 align-middle text-right tabular-nums">
+                                                                            <div className={cn("font-bold text-base leading-tight", deltaColor)}>
+                                                                                {delta > 0 ? "+" : ""}{delta}
+                                                                            </div>
+                                                                            {acceptedSummary && isMatchedRow ? (
+                                                                                <div className="text-[11px] text-slate-500 mt-0.5">
+                                                                                    {acceptedSummary}
+                                                                                </div>
+                                                                            ) : (
+                                                                                <div className="text-[11px] text-slate-400 mt-0.5">
+                                                                                    {formatMoney(row.selling_price)} / шт
+                                                                                </div>
+                                                                            )}
+                                                                            {(row.inflow_quantity > 0 || row.outflow_quantity > 0) && (
+                                                                                <div className="text-[10px] font-medium mt-1 flex justify-end gap-1.5">
+                                                                                    {row.inflow_quantity > 0 && <span className="text-emerald-600">+{row.inflow_quantity} прих</span>}
+                                                                                    {row.outflow_quantity > 0 && <span className="text-rose-600">-{row.outflow_quantity} расх</span>}
+                                                                                </div>
+                                                                            )}
+                                                                        </td>
+                                                                        <td className="px-4 py-3 align-middle">
+                                                                            <div className={cn(
+                                                                                "text-xs font-semibold leading-tight line-clamp-2",
+                                                                                isMatchedRow ? "text-emerald-700" :
+                                                                                row.responsibility_type === "SHIFT_RESPONSIBILITY" ? "text-rose-700" :
+                                                                                row.responsibility_type === "INHERITED_FROM_PREVIOUS_SHIFT" ? "text-amber-700" :
+                                                                                "text-slate-700"
+                                                                            )} title={row.explanation}>
+                                                                                {responsibilityText}
+                                                                            </div>
+                                                                            <div className="text-xs text-slate-500 leading-tight mt-1">
+                                                                                {manualResolved && row.resolution ? (
+                                                                                    <span className="font-medium text-slate-900">
+                                                                                        Решено: {row.resolution.resolution_type === "SALARY_DEDUCTION" ? `В счет ЗП (${formatMoney(row.resolution.resolution_amount)})` : row.resolution.resolution_type === "LOSS" ? `В потери (${formatMoney(row.resolution.resolution_amount)})` : "Без удержания"}
+                                                                                    </span>
+                                                                                ) : isSurplus(row) ? (
+                                                                                    <span className="font-medium text-emerald-600">Излишек (без удержания)</span>
+                                                                                ) : isMatchedRow ? (
+                                                                                    <span className="text-slate-500">
+                                                                                        {row.actual_closing_quantity !== null ? "Принято и сдано без расхождений" : "Принято без расхождения"}
+                                                                                    </span>
+                                                                                ) : (
+                                                                                    <span className="font-medium text-amber-600">Ждет решения</span>
+                                                                                )}
+                                                                            </div>
+                                                                        </td>
+                                                                        <td className="px-4 py-3 align-middle text-right">
+                                                                            <div className="flex justify-end items-center gap-1.5">
+                                                                                {manualResolved ? (
+                                                                                    <Button type="button" variant="ghost" size="sm" className="h-8 px-2.5 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50" onClick={() => handleUnresolve(row)} disabled={isUnresolving}>
+                                                                                        <X className="mr-1 h-3.5 w-3.5" /> {isUnresolving ? "..." : "Отменить"}
+                                                                                    </Button>
+                                                                                ) : canResolve ? (
+                                                                                    <>
+                                                                                        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => openResolutionDialog(row, "SALARY_DEDUCTION")}>
+                                                                                            <Wallet className="mr-1 h-3.5 w-3.5" /> ЗП
+                                                                                        </Button>
+                                                                                        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => openResolutionDialog(row, "NO_DEDUCTION")}>
+                                                                                            <PackageCheck className="mr-1 h-3.5 w-3.5" /> Без удержания
+                                                                                        </Button>
+                                                                                        <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50" onClick={() => openResolutionDialog(row, "LOSS")}>
+                                                                                            <PackageX className="mr-1 h-3.5 w-3.5" /> Потери
+                                                                                        </Button>
+                                                                                    </>
+                                                                                ) : null}
+                                                                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-slate-900" onClick={() => openDetailsDialog(row)} title="Детали">
+                                                                                    <Info className="h-4 w-4" />
+                                                                                </Button>
+                                                                            </div>
+                                                                        </td>
+                                                                    </tr>
+                                                                )
+                                                            })}
+                                                        </Fragment>
+                                                    ))
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    {/* Mobile Flat List */}
+                                    <div className="md:hidden divide-y divide-slate-100">
+                                        {filteredRows.length === 0 ? (
+                                            <div className="px-4 py-10 text-center text-sm text-slate-400">
+                                                {activeTab === "matched" ? "Нет позиций, сошедшихся без расхождений" : "В этой вкладке расхождений нет"}
+                                            </div>
+                                        ) : (
+                                            groupedRows.map((group) => (
+                                                <Fragment key={`m-${activeTab}-wh-${group.warehouse_id}`}>
+                                                    <div className="px-4 py-2.5 bg-slate-50/80 flex items-center justify-between gap-3">
+                                                        <span className="text-xs font-semibold text-slate-900 truncate">
+                                                            {group.warehouse_name} · {group.shift_zone_label}
+                                                        </span>
+                                                        <span className="text-xs font-medium text-slate-500 shrink-0 tabular-nums">
+                                                            {activeTab === "matched" ? `${group.rows.length} поз.` : `Риск: ${formatMoney(group.risk)}`}
+                                                        </span>
+                                                    </div>
+                                                    {group.rows.map((row, index) => {
+                                                        const delta = getRowDisplayDelta(row, activeTab)
+                                                        const isMatchedRow = delta === 0
+                                                        const deltaColor = delta > 0 ? "text-emerald-600" : delta < 0 ? "text-rose-600" : "text-emerald-600"
+                                                        const manualResolved = hasManualResolution(row)
+                                                        const canResolve = isShortage(row) && !manualResolved
+                                                        const responsibilityText = isMatchedRow
+                                                            ? (row.responsibility_label || "Сошлось")
+                                                            : row.responsibility_type === "SHIFT_RESPONSIBILITY" && details?.shift.employee_name
+                                                                ? `Ответственность: ${details.shift.employee_name}`
+                                                                : row.responsibility_type === "INHERITED_FROM_PREVIOUS_SHIFT" && details?.handover_source?.accepted_from_employee_name
+                                                                    ? `Тянется от: ${details.handover_source.accepted_from_employee_name}`
+                                                                    : row.responsibility_label
+                                                        const acceptedSummary = row.opening_counted_quantity !== null && row.actual_closing_quantity !== null
+                                                            ? `Принято ${row.opening_counted_quantity} → Сдано ${row.actual_closing_quantity}`
+                                                            : row.opening_counted_quantity !== null
+                                                                ? `Принято ${row.opening_counted_quantity}`
+                                                                : row.actual_closing_quantity !== null
+                                                                    ? `Сдано ${row.actual_closing_quantity}`
+                                                                    : null
+
+                                                        return (
+                                                            <div key={`m-${activeTab}-${row.warehouse_id}-${row.product_id}-${index}`} className="px-4 py-3.5 space-y-2.5">
+                                                                <div className="flex items-start justify-between gap-3">
+                                                                    <div className="min-w-0">
+                                                                        <div className="text-sm font-semibold text-slate-900 leading-snug">{row.product_name}</div>
+                                                                        <div className="text-xs text-slate-400 mt-0.5">
+                                                                            {row.warehouse_name} · {row.shift_zone_label}
+                                                                        </div>
+                                                                    </div>
+                                                                    <div className="text-right shrink-0 tabular-nums">
+                                                                        <div className={cn("text-lg font-bold leading-none", deltaColor)}>
+                                                                            {delta > 0 ? "+" : ""}{delta}
+                                                                        </div>
+                                                                        <div className="text-[11px] text-slate-400 mt-0.5">
+                                                                            {acceptedSummary && isMatchedRow ? acceptedSummary : `${formatMoney(row.selling_price)} / шт`}
+                                                                        </div>
+                                                                    </div>
                                                                 </div>
-                                                            </td>
-                                                            <td className="px-4 py-2 align-middle text-right">
-                                                                <div className={cn("font-black tabular-nums text-base leading-tight", deltaColor)}>
-                                                                    {delta > 0 ? "+" : ""}{delta}
-                                                                </div>
-                                                                <div className="text-[10px] font-bold text-slate-400 mt-0.5">
-                                                                    {formatMoney(row.selling_price)} / шт
-                                                                </div>
+
                                                                 {(row.inflow_quantity > 0 || row.outflow_quantity > 0) && (
-                                                                    <div className="text-[9px] font-bold mt-1 flex justify-end gap-1.5">
-                                                                        {row.inflow_quantity > 0 && <span className="text-emerald-500">+{row.inflow_quantity} прих</span>}
-                                                                        {row.outflow_quantity > 0 && <span className="text-rose-500">-{row.outflow_quantity} расх</span>}
+                                                                    <div className="flex gap-2.5 text-xs font-medium tabular-nums">
+                                                                        {row.inflow_quantity > 0 && <span className="text-emerald-600">+{row.inflow_quantity} приход</span>}
+                                                                        {row.outflow_quantity > 0 && <span className="text-rose-600">-{row.outflow_quantity} расход</span>}
                                                                     </div>
                                                                 )}
-                                                            </td>
-                                                            <td className="px-4 py-2 align-middle">
-                                                                <div className={cn(
-                                                                    "text-xs font-black leading-tight line-clamp-2",
-                                                                    row.responsibility_type === "SHIFT_RESPONSIBILITY" ? "text-rose-700" :
-                                                                    row.responsibility_type === "INHERITED_FROM_PREVIOUS_SHIFT" ? "text-amber-700" :
-                                                                    "text-slate-700"
-                                                                )} title={row.explanation}>
-                                                                    {responsibilityText}
+
+                                                                <div>
+                                                                    <div className={cn(
+                                                                        "text-xs font-medium leading-tight",
+                                                                        isMatchedRow ? "text-emerald-700" :
+                                                                        row.responsibility_type === "SHIFT_RESPONSIBILITY" ? "text-rose-700" :
+                                                                        row.responsibility_type === "INHERITED_FROM_PREVIOUS_SHIFT" ? "text-amber-700" :
+                                                                        "text-slate-700"
+                                                                    )}>
+                                                                        {responsibilityText}
+                                                                    </div>
+                                                                    <div className="text-xs text-slate-500 mt-0.5">
+                                                                        {manualResolved && row.resolution ? (
+                                                                            <span className="font-medium text-slate-900">
+                                                                                Решено: {row.resolution.resolution_type === "SALARY_DEDUCTION" ? `В счет ЗП (${formatMoney(row.resolution.resolution_amount)})` : row.resolution.resolution_type === "LOSS" ? `В потери (${formatMoney(row.resolution.resolution_amount)})` : "Без удержания"}
+                                                                            </span>
+                                                                        ) : isSurplus(row) ? (
+                                                                            <span className="font-medium text-emerald-600">Излишек (без удержания)</span>
+                                                                        ) : isMatchedRow ? (
+                                                                            <span className="text-slate-500">
+                                                                                {row.actual_closing_quantity !== null ? "Принято и сдано без расхождений" : "Принято без расхождения"}
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span className="font-medium text-amber-600">Ждет решения</span>
+                                                                        )}
+                                                                    </div>
                                                                 </div>
-                                                                <div className="text-[10px] text-slate-500 leading-tight mt-0.5 line-clamp-1">
-                                                                    {row.resolution ? (
-                                                                        <span className="font-bold text-indigo-600">Решено: {row.resolution.resolution_type === "SALARY_DEDUCTION" ? "В счет ЗП" : row.resolution.resolution_type === "LOSS" ? "В потери" : "Без удержания"}</span>
-                                                                    ) : isSurplus(row) ? (
-                                                                        <span className="font-bold text-emerald-600">Излишек (без удержания)</span>
-                                                                    ) : (
-                                                                        <span className="font-bold text-amber-600">Ждет решения</span>
-                                                                    )}
-                                                                </div>
-                                                            </td>
-                                                            <td className="px-4 py-2 align-middle text-right">
-                                                                <div className="flex justify-end items-center gap-2">
-                                                                    {row.resolution ? (
-                                                                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-[10px] font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50" onClick={() => handleUnresolve(row)} disabled={isUnresolving}>
-                                                                            <X className="mr-1 h-3 w-3" /> {isUnresolving ? "..." : "Отменить"}
+
+                                                                <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                                                                    {manualResolved ? (
+                                                                        <Button type="button" variant="ghost" size="sm" className="h-8 px-2.5 text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50" onClick={() => handleUnresolve(row)} disabled={isUnresolving}>
+                                                                            <X className="mr-1 h-3.5 w-3.5" /> {isUnresolving ? "..." : "Отменить"}
                                                                         </Button>
                                                                     ) : canResolve ? (
                                                                         <>
-                                                                            <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[10px] font-bold" onClick={() => openResolutionDialog(row, "SALARY_DEDUCTION")}>
-                                                                                <Wallet className="mr-1 h-3 w-3" /> ЗП
+                                                                            <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => openResolutionDialog(row, "SALARY_DEDUCTION")}>
+                                                                                <Wallet className="mr-1 h-3.5 w-3.5" /> ЗП
                                                                             </Button>
-                                                                            <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[10px] font-bold" onClick={() => openResolutionDialog(row, "NO_DEDUCTION")}>
-                                                                                <PackageCheck className="mr-1 h-3 w-3" /> Без удержания
+                                                                            <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => openResolutionDialog(row, "NO_DEDUCTION")}>
+                                                                                <PackageCheck className="mr-1 h-3.5 w-3.5" /> Без удерж.
                                                                             </Button>
-                                                                            <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[10px] font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50" onClick={() => openResolutionDialog(row, "LOSS")}>
-                                                                                <PackageX className="mr-1 h-3 w-3" /> Потери
+                                                                            <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50" onClick={() => openResolutionDialog(row, "LOSS")}>
+                                                                                <PackageX className="mr-1 h-3.5 w-3.5" /> Потери
                                                                             </Button>
                                                                         </>
                                                                     ) : null}
-                                                                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-slate-900" onClick={() => openDetailsDialog(row)}>
-                                                                        <Info className="h-4 w-4" />
+                                                                    <Button type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => openDetailsDialog(row)}>
+                                                                        <Info className="mr-1 h-3.5 w-3.5" /> Детали
                                                                     </Button>
                                                                 </div>
-                                                            </td>
-                                                        </tr>
-                                                    )
-                                                })}
-                                            </Fragment>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <div className="md:hidden divide-y divide-slate-100">
-                            {filteredRows.length === 0 ? (
-                                <div className="px-4 py-8 text-center text-slate-500 italic">
-                                    Ничего не найдено.
+                                                            </div>
+                                                        )
+                                                    })}
+                                                </Fragment>
+                                            ))
+                                        )}
+                                    </div>
                                 </div>
-                            ) : (
-                                groupedRows.map((group) => (
-                                    <Fragment key={`m-${activeTab}-wh-${group.warehouse_id}`}>
-                                        <div className="px-3 py-2.5 bg-slate-50/80">
-                                            <div className="flex items-center justify-between gap-3">
-                                                <div className="min-w-0">
-                                                    <div className="text-[11px] font-black text-slate-900 truncate">
-                                                        {group.warehouse_name} · {group.shift_zone_label}
-                                                    </div>
-                                                </div>
-                                                <div className="text-[11px] font-black text-slate-500 shrink-0">
-                                                    Риск: {formatMoney(group.risk)}
-                                                </div>
-                                            </div>
-                                        </div>
-                                        {group.rows.map((row, index) => {
-                                            const delta = getDiscrepancyValue(row)
-                                            const deltaColor = delta > 0 ? "text-emerald-600" : delta < 0 ? "text-rose-600" : "text-slate-500"
-                                            const canResolve = isShortage(row) && !row.resolution
-                                            const responsibilityText = row.responsibility_type === "SHIFT_RESPONSIBILITY" && details?.shift.employee_name
-                                                ? `Ответственность: ${details.shift.employee_name}`
-                                                : row.responsibility_type === "INHERITED_FROM_PREVIOUS_SHIFT" && details?.handover_source?.accepted_from_employee_name
-                                                    ? `Тянется от: ${details.handover_source.accepted_from_employee_name}`
-                                                    : row.responsibility_label
-
-                                            return (
-                                                <div key={`m-${activeTab}-${row.warehouse_id}-${row.product_id}-${index}`} className="px-3 py-2.5">
-                                                    <div className="flex items-start justify-between gap-3">
-                                                        <div className="min-w-0">
-                                                            <div className="font-bold text-slate-900 leading-tight truncate">{row.product_name}</div>
-                                                            <div className="text-[11px] font-bold text-slate-400 mt-0.5 truncate">
-                                                                {row.warehouse_name} · {row.shift_zone_label}
-                                                            </div>
-                                                        </div>
-                                                        <div className="text-right shrink-0">
-                                                            <div className={cn("text-xl font-black tabular-nums leading-none", deltaColor)}>
-                                                                {delta > 0 ? "+" : ""}{delta}
-                                                            </div>
-                                                            <div className="text-[10px] font-bold text-slate-400 mt-0.5">
-                                                                {formatMoney(row.selling_price)} / шт
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    {(row.inflow_quantity > 0 || row.outflow_quantity > 0) && (
-                                                        <div className="mt-1.5 flex gap-2 text-[11px] font-bold">
-                                                            {row.inflow_quantity > 0 && <span className="text-emerald-600">+{row.inflow_quantity} приход</span>}
-                                                            {row.outflow_quantity > 0 && <span className="text-rose-600">-{row.outflow_quantity} расход</span>}
-                                                        </div>
-                                                    )}
-
-                                                    <div className="mt-1.5">
-                                                        <div className={cn(
-                                                            "text-xs font-black leading-tight",
-                                                            row.responsibility_type === "SHIFT_RESPONSIBILITY" ? "text-rose-700" :
-                                                            row.responsibility_type === "INHERITED_FROM_PREVIOUS_SHIFT" ? "text-amber-700" :
-                                                            "text-slate-700"
-                                                        )}>
-                                                            {responsibilityText}
-                                                        </div>
-                                                        <div className="text-[11px] text-slate-500 mt-0.5">
-                                                            {row.resolution ? (
-                                                                <span className="font-bold text-indigo-600">Решено: {row.resolution.resolution_type === "SALARY_DEDUCTION" ? "В счет ЗП" : row.resolution.resolution_type === "LOSS" ? "В потери" : "Без удержания"}</span>
-                                                            ) : isSurplus(row) ? (
-                                                                <span className="font-bold text-emerald-600">Излишек (без удержания)</span>
-                                                            ) : (
-                                                                <span className="font-bold text-amber-600">Ждет решения</span>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="mt-2 flex items-center justify-end gap-1.5">
-                                                        {row.resolution ? (
-                                                            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-[11px] font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50" onClick={() => handleUnresolve(row)} disabled={isUnresolving}>
-                                                                <X className="mr-1.5 h-4 w-4" /> {isUnresolving ? "..." : "Отменить"}
-                                                            </Button>
-                                                        ) : canResolve ? (
-                                                            <>
-                                                                <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px] font-bold" onClick={() => openResolutionDialog(row, "SALARY_DEDUCTION")}>
-                                                                    <Wallet className="mr-1.5 h-4 w-4" /> ЗП
-                                                                </Button>
-                                                                <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px] font-bold" onClick={() => openResolutionDialog(row, "NO_DEDUCTION")}>
-                                                                    <PackageCheck className="mr-1.5 h-4 w-4" /> Без удержания
-                                                                </Button>
-                                                                <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px] font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50" onClick={() => openResolutionDialog(row, "LOSS")}>
-                                                                    <PackageX className="mr-1.5 h-4 w-4" /> Потери
-                                                                </Button>
-                                                            </>
-                                                        ) : null}
-                                                        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px] font-bold" onClick={() => openDetailsDialog(row)}>
-                                                            <Info className="mr-1.5 h-4 w-4" /> Детали
-                                                        </Button>
-                                                    </div>
-                                                </div>
-                                            )
-                                        })}
-                                    </Fragment>
-                                ))
-                            )}
-                        </div>
-                    </div>
-                </div>
-            ) : null}
-
-            <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t bg-white/95 backdrop-blur px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
-                <Button asChild variant="outline" className="h-11 w-full font-bold">
-                    <Link href={`/clubs/${clubId}/inventory?tab=zones`}>
-                        <ArrowLeft className="mr-2 h-4 w-4" />
-                        Назад в склад
-                    </Link>
-                </Button>
+                            </div>
+                        )}
+                    </>
+                ) : null}
             </div>
 
             <Dialog open={isDetailsOpen} onOpenChange={(open) => !open && closeDetailsDialog()}>
-                <DialogContent className="sm:max-w-125 w-full h-dvh sm:h-auto sm:max-h-[90vh] p-0 sm:p-6 overflow-hidden flex flex-col gap-0 border-0 sm:border sm:rounded-xl [&>button]:hidden sm:[&>button]:inline-flex">
-                    <div className="sm:hidden flex items-center justify-between p-4 border-b bg-white">
-                        <div className="font-black text-lg text-slate-900 truncate pr-4">
+                <DialogContent className="sm:max-w-[560px] w-full h-dvh sm:h-auto sm:max-h-[90vh] p-0 overflow-hidden flex flex-col gap-0 border-0 sm:border sm:border-slate-200 sm:rounded-2xl [&>button]:hidden sm:[&>button]:inline-flex sm:[&>button]:top-4 sm:[&>button]:right-4">
+                    <div className="sm:hidden flex items-center justify-between px-4 py-3.5 border-b border-slate-100 bg-white">
+                        <div className="font-bold text-base text-slate-900 truncate pr-4">
                             {detailsTarget ? `${detailsTarget.product_name}` : "Детали"}
                         </div>
                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full shrink-0 bg-slate-100" onClick={closeDetailsDialog}>
@@ -861,69 +854,68 @@ export default function InventoryHandoverDetailsPage() {
                         </Button>
                     </div>
 
-                    <DialogHeader className="hidden sm:block">
-                        <DialogTitle className="text-xl font-black">
+                    <DialogHeader className="hidden sm:flex px-6 pt-5 pb-4 pr-12 border-b border-slate-100 bg-white">
+                        <DialogTitle className="text-lg font-bold tracking-tight text-slate-900 leading-snug">
                             {detailsTarget ? `${detailsTarget.product_name} · ${detailsTarget.warehouse_name}` : "Детали"}
                         </DialogTitle>
                     </DialogHeader>
 
-                    <div className="flex-1 overflow-y-auto p-4 sm:p-0 bg-slate-50 sm:bg-white">
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/70">
                         {detailsTarget && (
-                            <div className="space-y-4 max-w-lg mx-auto">
-                                {/* Склад для мобилки */}
-                                <div className="sm:hidden text-center text-sm font-bold text-slate-500 mb-2">
+                            <div className="space-y-3.5">
+                                <div className="sm:hidden text-xs font-medium text-slate-500">
                                     {detailsTarget.warehouse_name} · {detailsTarget.shift_zone_label}
                                 </div>
 
-                                <div className="rounded-xl border bg-white shadow-sm p-4">
-                                    <div className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400 mb-2.5">
+                                <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                                         Причина
                                     </div>
-                                    <div className="text-sm font-medium text-slate-700 leading-relaxed">
-                                        <span className="font-black text-slate-900 block mb-1">
-                                            {detailsTarget.responsibility_type === "SHIFT_RESPONSIBILITY" && details?.shift.employee_name 
-                                                ? `Ответственность: ${details.shift.employee_name}` 
+                                    <div className="text-sm text-slate-600 leading-relaxed">
+                                        <span className="font-semibold text-slate-900 block mb-0.5">
+                                            {detailsTarget.responsibility_type === "SHIFT_RESPONSIBILITY" && details?.shift.employee_name
+                                                ? `Ответственность: ${details.shift.employee_name}`
                                                 : detailsTarget.responsibility_type === "INHERITED_FROM_PREVIOUS_SHIFT" && details?.handover_source?.accepted_from_employee_name
                                                     ? `Тянется от: ${details.handover_source.accepted_from_employee_name}`
-                                                    : detailsTarget.responsibility_label}:
+                                                    : detailsTarget.responsibility_label}
                                         </span>
                                         {detailsTarget.explanation}
                                     </div>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
-                                    <div className="rounded-xl border bg-white shadow-sm p-4 flex flex-col justify-center">
-                                        <div className="text-[10px] uppercase font-black tracking-widest text-slate-400 mb-1.5">
+                                    <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-center">
+                                        <div className="text-[11px] uppercase font-semibold tracking-wider text-slate-400 mb-1.5">
                                             Отклонение
                                         </div>
                                         <div className={cn(
-                                            "text-2xl font-black tabular-nums leading-none",
+                                            "text-2xl font-bold tabular-nums leading-none",
                                             getDiscrepancyValue(detailsTarget) > 0
                                                 ? "text-emerald-600"
                                                 : getDiscrepancyValue(detailsTarget) < 0
                                                     ? "text-rose-600"
-                                                    : "text-slate-700"
+                                                    : "text-emerald-600"
                                         )}>
                                             {getDiscrepancyValue(detailsTarget) > 0 ? "+" : ""}{getDiscrepancyValue(detailsTarget)} шт
                                         </div>
-                                        <div className="text-[11px] font-bold text-slate-400 mt-1.5">
+                                        <div className="text-xs text-slate-400 mt-1.5">
                                             Цена: {formatMoney(detailsTarget.selling_price)}
                                         </div>
                                     </div>
-                                    <div className="rounded-xl border bg-white shadow-sm p-4 flex flex-col justify-center">
-                                        <div className="text-[10px] uppercase font-black tracking-widest text-slate-400 mb-1.5">
+                                    <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-center">
+                                        <div className="text-[11px] uppercase font-semibold tracking-wider text-slate-400 mb-1.5">
                                             Решение
                                         </div>
-                                        <div className="mt-1">{renderResolution(detailsTarget)}</div>
+                                        <div className="mt-0.5">{renderResolution(detailsTarget)}</div>
                                     </div>
                                 </div>
 
-                                <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
-                                    <div className="p-4 bg-slate-50 border-b border-slate-100">
-                                        <div className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400 mb-2">
+                                <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                                    <div className="p-4 bg-slate-50/70 border-b border-slate-100">
+                                        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                                             Остатки
                                         </div>
-                                        <div className="text-sm font-black text-slate-900 tabular-nums">
+                                        <div className="text-sm font-semibold text-slate-900 tabular-nums">
                                             {(() => {
                                                 const was = getBaseQuantity(detailsTarget)
                                                 const shouldBe = getExpectedQuantity(detailsTarget)
@@ -949,37 +941,37 @@ export default function InventoryHandoverDetailsPage() {
                         )}
                     </div>
 
-                    <div className="p-4 bg-white border-t sm:border-t-0 mt-auto">
-                        <div className="max-w-lg mx-auto flex flex-col gap-2">
-                            {detailsTarget && isShortage(detailsTarget) && !detailsTarget.resolution && (
-                                <div className="grid grid-cols-3 gap-2 w-full">
+                    <div className="px-4 py-3.5 sm:px-6 sm:py-4 bg-white border-t border-slate-100 mt-auto">
+                        <div className="flex flex-col gap-2">
+                            {detailsTarget && isShortage(detailsTarget) && !hasManualResolution(detailsTarget) && (
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
                                     <Button
                                         variant="outline"
-                                        className="h-12 font-bold"
+                                        className="h-10 px-3 text-xs font-medium whitespace-nowrap"
                                         onClick={() => openResolutionDialog(detailsTarget, "SALARY_DEDUCTION")}
                                     >
-                                        <Wallet className="mr-2 h-4 w-4" />
+                                        <Wallet className="mr-1.5 h-3.5 w-3.5 shrink-0" />
                                         В счет ЗП
                                     </Button>
                                     <Button
                                         variant="outline"
-                                        className="h-12 font-bold"
+                                        className="h-10 px-3 text-xs font-medium whitespace-nowrap"
                                         onClick={() => openResolutionDialog(detailsTarget, "NO_DEDUCTION")}
                                     >
-                                        <PackageCheck className="mr-2 h-4 w-4" />
+                                        <PackageCheck className="mr-1.5 h-3.5 w-3.5 shrink-0" />
                                         Без удержания
                                     </Button>
                                     <Button
                                         variant="outline"
-                                        className="h-12 font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                        className="h-10 px-3 text-xs font-medium whitespace-nowrap text-rose-600 hover:text-rose-700 hover:bg-rose-50"
                                         onClick={() => openResolutionDialog(detailsTarget, "LOSS")}
                                     >
-                                        <PackageX className="mr-2 h-4 w-4" />
+                                        <PackageX className="mr-1.5 h-3.5 w-3.5 shrink-0" />
                                         В потери
                                     </Button>
                                 </div>
                             )}
-                            <Button variant="outline" className="h-12 w-full font-bold sm:hidden" onClick={closeDetailsDialog}>
+                            <Button variant="outline" className="h-10 w-full font-medium sm:hidden" onClick={closeDetailsDialog}>
                                 Закрыть
                             </Button>
                         </div>

@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useTransition } from "react"
+import { useParams, useRouter } from "next/navigation"
 import { updateInventorySettings } from "../actions"
 import type { PriceTagTemplate, PriceTagSettings, Product } from "../types"
 import { Input } from "@/components/ui/input"
@@ -16,9 +17,11 @@ import { v4 as uuidv4 } from "uuid"
 
 interface PriceTagTemplateTabProps {
     products: Product[]
+    currentUserId?: string
     initialSettings?: PriceTagSettings
-    onSave: (settings: PriceTagSettings) => void
-    isPending: boolean
+    inventorySettings?: Record<string, any>
+    onSave?: (settings: PriceTagSettings) => void
+    isPending?: boolean
 }
 
 function getPreviewFieldText(
@@ -47,7 +50,27 @@ function getAutoScaleFontSize(
     return Math.min(95, viewBoxWidth / (safeLength * 0.55))
 }
 
-export function PriceTagTemplateTab({ products, initialSettings, onSave, isPending }: PriceTagTemplateTabProps) {
+export function PriceTagTemplateTab({ products, currentUserId = "", initialSettings, inventorySettings, onSave, isPending }: PriceTagTemplateTabProps) {
+    const params = useParams()
+    const router = useRouter()
+    const clubId = params.clubId as string
+    const [isInternalPending, startInternalTransition] = useTransition()
+    const saving = Boolean(isPending || isInternalPending)
+
+    const handleSaveTemplates = (next: PriceTagSettings) => {
+        if (onSave) {
+            onSave(next)
+            return
+        }
+        startInternalTransition(async () => {
+            await updateInventorySettings(clubId, currentUserId, {
+                ...(inventorySettings || {}),
+                price_tag_settings: next,
+            })
+            router.refresh()
+        })
+    }
+
     const [settings, setSettings] = useState<PriceTagSettings>(initialSettings || {
             templates: [{
                 id: uuidv4(),
@@ -657,8 +680,8 @@ export function PriceTagTemplateTab({ products, initialSettings, onSave, isPendi
                         </CardContent>
                     </Card>
 
-                    <Button className="w-full h-10 font-bold text-xs" onClick={() => onSave({ ...settings, active_template_id: activeTemplateId })} disabled={isPending}>
-                        {isPending ? <Loader2 className="h-3 w-3 animate-spin mr-2" /> : null}
+                    <Button className="w-full h-10 font-bold text-xs" onClick={() => handleSaveTemplates({ ...settings, active_template_id: activeTemplateId })} disabled={saving}>
+                        {saving ? <Loader2 className="h-3 w-3 animate-spin mr-2" /> : null}
                         Сохранить
                     </Button>
                 </div>

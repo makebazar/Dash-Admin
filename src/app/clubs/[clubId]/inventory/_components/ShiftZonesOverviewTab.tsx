@@ -106,7 +106,7 @@ export function ShiftZonesOverviewTab({ clubId, overview, currentMonth }: ShiftZ
             <h3 className="text-xl font-bold tracking-tight text-slate-900">Журнал передач смен</h3>
 
             {/* Filter Bar matching Shifts page style */}
-            <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center bg-white p-2 rounded-2xl border border-slate-200 shadow-sm">
+            <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center bg-white p-2 rounded-2xl border border-slate-200">
                 {/* Month Selector Pill */}
                 <div className="flex items-center justify-between bg-slate-50 border border-slate-200/80 rounded-xl overflow-hidden shadow-none w-full sm:w-auto">
                     <button 
@@ -156,7 +156,7 @@ export function ShiftZonesOverviewTab({ clubId, overview, currentMonth }: ShiftZ
                             
                             return (
                                 <Link key={shift.shift_id} href={`/clubs/${clubId}/inventory/handovers/${shift.shift_id}`} className="block group">
-                                    <div className="bg-white rounded-xl border border-rose-100 p-4 shadow-sm hover:shadow-md hover:border-rose-300 transition-all h-full flex flex-col">
+                                    <div className="bg-white rounded-2xl border border-rose-200 p-4 hover:border-rose-300 transition-colors h-full flex flex-col">
                                         <div className="flex justify-between items-start mb-3">
                                             <div className="flex flex-col">
                                                 <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider mb-0.5">
@@ -208,7 +208,7 @@ export function ShiftZonesOverviewTab({ clubId, overview, currentMonth }: ShiftZ
                 <h4 className="text-xs font-bold uppercase tracking-widest text-slate-400 ml-1">
                     История смен
                 </h4>
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                     {normalShifts.length === 0 && problematicShifts.length === 0 ? (
                         <div className="px-6 py-14 text-center text-sm text-muted-foreground italic">
                             Пока нет ни одной записи о передаче остатков.

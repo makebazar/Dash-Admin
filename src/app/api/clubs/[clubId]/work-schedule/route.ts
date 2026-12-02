@@ -80,6 +80,21 @@ export async function GET(
                     UNIQUE(club_id, user_id, date)
                 );
                 CREATE INDEX IF NOT EXISTS idx_work_schedules_club_date ON work_schedules(club_id, date);
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='work_schedules' AND column_name='attendance_status') THEN
+                        ALTER TABLE work_schedules ADD COLUMN attendance_status VARCHAR(20) DEFAULT 'PLANNED';
+                    END IF;
+                    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='work_schedules' AND column_name='replaced_by_user_id') THEN
+                        ALTER TABLE work_schedules ADD COLUMN replaced_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+                    END IF;
+                    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='work_schedules' AND column_name='replaces_user_id') THEN
+                        ALTER TABLE work_schedules ADD COLUMN replaces_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+                    END IF;
+                    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='work_schedules' AND column_name='note') THEN
+                        ALTER TABLE work_schedules ADD COLUMN note TEXT;
+                    END IF;
+                END $$;
             `);
     } catch (dbError: any) {
       console.error(
@@ -185,9 +200,12 @@ export async function GET(
     }
 
     let schedule = {};
+    let scheduleMeta: Record<string, Record<string, { status: string; replaced_by_user_id: string | null; replaces_user_id: string | null; note: string | null }>> = {};
     try {
       const scheduleRes = await query(
-        `SELECT user_id, TO_CHAR(date, 'YYYY-MM-DD') as date, shift_type
+        `SELECT user_id, TO_CHAR(date, 'YYYY-MM-DD') as date, shift_type,
+                COALESCE(attendance_status, 'PLANNED') as attendance_status,
+                replaced_by_user_id, replaces_user_id, note
                  FROM work_schedules
                  WHERE club_id = $1 AND date >= $2 AND date <= $3`,
         [clubId, startDate, endOfMonth],
@@ -197,17 +215,51 @@ export async function GET(
       scheduleRes.rows.forEach((row) => {
         if (!scheduleMap[row.user_id]) scheduleMap[row.user_id] = {};
         scheduleMap[row.user_id][row.date] = row.shift_type;
+        if (
+          row.attendance_status !== "PLANNED" ||
+          row.replaced_by_user_id ||
+          row.replaces_user_id ||
+          row.note
+        ) {
+          if (!scheduleMeta[row.user_id]) scheduleMeta[row.user_id] = {};
+          scheduleMeta[row.user_id][row.date] = {
+            status: row.attendance_status || "PLANNED",
+            replaced_by_user_id: row.replaced_by_user_id || null,
+            replaces_user_id: row.replaces_user_id || null,
+            note: row.note || null,
+          };
+        }
       });
       schedule = scheduleMap;
     } catch (err: any) {
       console.error("Failed to fetch schedule:", err);
-      // Don't throw here, return empty schedule if table is missing
       schedule = {};
+    }
+
+    const actualShifts: Record<string, Record<string, boolean>> = {};
+    try {
+      const shiftsRes = await query(
+        `SELECT user_id,
+                TO_CHAR((check_in AT TIME ZONE 'UTC' AT TIME ZONE $4)::date, 'YYYY-MM-DD') as shift_date
+         FROM shifts
+         WHERE club_id = $1
+           AND (check_in AT TIME ZONE 'UTC' AT TIME ZONE $4)::date >= $2::date
+           AND (check_in AT TIME ZONE 'UTC' AT TIME ZONE $4)::date <= $3::date`,
+        [clubId, startDate, endOfMonth, clubSettings.timezone || "Europe/Moscow"],
+      );
+      for (const row of shiftsRes.rows) {
+        if (!actualShifts[row.user_id]) actualShifts[row.user_id] = {};
+        actualShifts[row.user_id][row.shift_date] = true;
+      }
+    } catch (err: any) {
+      console.error("Failed to fetch actual shifts for schedule:", err);
     }
 
     return NextResponse.json({
       employees,
       schedule,
+      scheduleMeta,
+      actualShifts,
       clubSettings,
     });
   } catch (error: any) {
@@ -248,6 +300,157 @@ export async function PATCH(
 
     const guard = await ensureClubSubscriptionActive(clubId);
     if (!guard.ok) return guard.response;
+
+    if (body.action === "replace") {
+      const { fromUserId, toUserId, reason, status } = body;
+      const replacementShiftType = shiftType || "DAY";
+      if (!fromUserId || !toUserId || !date || fromUserId === toUserId) {
+        return NextResponse.json({ error: "Invalid replacement payload" }, { status: 400 });
+      }
+      const attendanceStatus = status === "NO_SHOW" ? "NO_SHOW" : "REPLACED";
+      const cleanNote = typeof reason === "string" && reason.trim() ? reason.trim() : null;
+
+      await query(
+        `INSERT INTO work_schedules (club_id, user_id, date, shift_type, attendance_status, replaced_by_user_id, replaces_user_id, note)
+         VALUES ($1, $2, $3, $4, $5, $6, NULL, $7)
+         ON CONFLICT (club_id, user_id, date)
+         DO UPDATE SET
+           attendance_status = EXCLUDED.attendance_status,
+           replaced_by_user_id = EXCLUDED.replaced_by_user_id,
+           replaces_user_id = NULL,
+           note = EXCLUDED.note`,
+        [clubId, fromUserId, date, replacementShiftType, attendanceStatus, toUserId, cleanNote],
+      );
+
+      await query(
+        `INSERT INTO work_schedules (club_id, user_id, date, shift_type, attendance_status, replaced_by_user_id, replaces_user_id, note)
+         VALUES ($1, $2, $3, $4, 'PLANNED', NULL, $5, $6)
+         ON CONFLICT (club_id, user_id, date)
+         DO UPDATE SET
+           shift_type = EXCLUDED.shift_type,
+           attendance_status = 'PLANNED',
+           replaced_by_user_id = NULL,
+           replaces_user_id = EXCLUDED.replaces_user_id,
+           note = EXCLUDED.note`,
+        [clubId, toUserId, date, replacementShiftType, fromUserId, cleanNote],
+      );
+
+      return NextResponse.json({ success: true });
+    }
+
+    if (body.action === "clear_replacement") {
+      if (!userId || !date) {
+        return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+      }
+      const metaRes = await query(
+        `SELECT replaced_by_user_id, replaces_user_id FROM work_schedules WHERE club_id = $1 AND user_id = $2 AND date = $3`,
+        [clubId, userId, date],
+      );
+      const row = metaRes.rows[0];
+      await query(
+        `UPDATE work_schedules
+         SET attendance_status = 'PLANNED', replaced_by_user_id = NULL, replaces_user_id = NULL, note = NULL
+         WHERE club_id = $1 AND user_id = $2 AND date = $3`,
+        [clubId, userId, date],
+      );
+      if (row?.replaced_by_user_id) {
+        await query(
+          `DELETE FROM work_schedules
+           WHERE club_id = $1 AND user_id = $2 AND date = $3 AND replaces_user_id = $4`,
+          [clubId, row.replaced_by_user_id, date, userId],
+        );
+      }
+      if (row?.replaces_user_id) {
+        await query(
+          `UPDATE work_schedules
+           SET attendance_status = 'PLANNED', replaced_by_user_id = NULL, note = NULL
+           WHERE club_id = $1 AND user_id = $2 AND date = $3 AND replaced_by_user_id = $4`,
+          [clubId, row.replaces_user_id, date, userId],
+        );
+        await query(
+          `DELETE FROM work_schedules
+           WHERE club_id = $1 AND user_id = $2 AND date = $3`,
+          [clubId, userId, date],
+        );
+      }
+      return NextResponse.json({ success: true });
+    }
+
+    if (body.action === "bulk_fill") {
+      const entries: Array<{ userId: string; date: string; shiftType: string | null }> = Array.isArray(body.entries) ? body.entries : [];
+      const overwriteExisting = Boolean(body.overwriteExisting);
+      if (entries.length === 0) {
+        return NextResponse.json({ error: "No entries provided" }, { status: 400 });
+      }
+      for (const entry of entries) {
+        if (!entry.userId || !entry.date) continue;
+        if (entry.shiftType === null) {
+          if (overwriteExisting) {
+            await query(
+              `DELETE FROM work_schedules WHERE club_id = $1 AND user_id = $2 AND date = $3`,
+              [clubId, entry.userId, entry.date],
+            );
+          }
+          continue;
+        }
+        await query(
+          overwriteExisting
+            ? `INSERT INTO work_schedules (club_id, user_id, date, shift_type)
+               VALUES ($1, $2, $3, $4)
+               ON CONFLICT (club_id, user_id, date)
+               DO UPDATE SET shift_type = EXCLUDED.shift_type, attendance_status = 'PLANNED', replaced_by_user_id = NULL, replaces_user_id = NULL, note = NULL`
+            : `INSERT INTO work_schedules (club_id, user_id, date, shift_type)
+               VALUES ($1, $2, $3, $4)
+               ON CONFLICT (club_id, user_id, date) DO NOTHING`,
+          [clubId, entry.userId, entry.date, entry.shiftType],
+        );
+      }
+      return NextResponse.json({ success: true });
+    }
+
+    if (body.action === "copy_prev_month") {
+      const targetYear = Number(body.year);
+      const targetMonth = Number(body.month);
+      const targetUserId = body.userId ? String(body.userId) : null;
+      const overwriteExisting = Boolean(body.overwriteExisting);
+      if (!Number.isFinite(targetYear) || !Number.isFinite(targetMonth) || targetMonth < 1 || targetMonth > 12) {
+        return NextResponse.json({ error: "Invalid month or year" }, { status: 400 });
+      }
+      const prevDate = new Date(targetYear, targetMonth - 2, 1);
+      const prevYear = prevDate.getFullYear();
+      const prevMonth = prevDate.getMonth() + 1;
+      const prevStart = `${prevYear}-${String(prevMonth).padStart(2, "0")}-01`;
+      const prevEnd = formatLocalDate(new Date(prevYear, prevMonth, 0));
+      const daysInTargetMonth = new Date(targetYear, targetMonth, 0).getDate();
+
+      const prevRes = await query(
+        `SELECT user_id, EXTRACT(DAY FROM date)::int as day_num, shift_type
+         FROM work_schedules
+         WHERE club_id = $1
+           AND date >= $2::date
+           AND date <= $3::date
+           AND ($4::uuid IS NULL OR user_id = $4::uuid)`,
+        [clubId, prevStart, prevEnd, targetUserId],
+      );
+
+      for (const row of prevRes.rows) {
+        const dayNum = Number(row.day_num);
+        if (dayNum < 1 || dayNum > daysInTargetMonth) continue;
+        const targetDateStr = `${targetYear}-${String(targetMonth).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+        await query(
+          overwriteExisting
+            ? `INSERT INTO work_schedules (club_id, user_id, date, shift_type)
+               VALUES ($1, $2, $3, $4)
+               ON CONFLICT (club_id, user_id, date)
+               DO UPDATE SET shift_type = EXCLUDED.shift_type, attendance_status = 'PLANNED', replaced_by_user_id = NULL, replaces_user_id = NULL, note = NULL`
+            : `INSERT INTO work_schedules (club_id, user_id, date, shift_type)
+               VALUES ($1, $2, $3, $4)
+               ON CONFLICT (club_id, user_id, date) DO NOTHING`,
+          [clubId, row.user_id, targetDateStr, row.shift_type],
+        );
+      }
+      return NextResponse.json({ success: true });
+    }
 
     const [clubRes, prevSchedRes] = await Promise.all([
       query(

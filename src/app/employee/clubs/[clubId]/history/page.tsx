@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Loader2, Clock, DollarSign, FileText, Eye, TrendingUp, Wallet, CheckCircle, CalendarDays, Sun, Moon, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { getShiftMetricValue } from "@/lib/shift-metrics"
 
 interface Shift {
     id: string
@@ -191,39 +192,10 @@ export default function EmployeeShiftHistoryPage() {
     }
 
     // Robust metric calculation for UI cards and table
-    const getMetricValue = useCallback((shift: Shift | null, field: string) => {
-        if (!shift) return 0;
-        
-        // If it's one of the main system fields
-        if (field === 'expenses' || field === 'cash_income' || field === 'card_income') {
-            // Mapping for report_data keys
-            const keyMap: Record<string, string> = {
-                'expenses': 'expenses_cash',
-                'cash_income': 'cash_income',
-                'card_income': 'card_income'
-            };
-            
-            const reportKey = keyMap[field];
-            const reportVal = shift.report_data?.[reportKey];
-            
-            if (reportVal !== undefined) {
-                if (Array.isArray(reportVal)) {
-                    return reportVal.reduce((sum, item: any) => sum + (Number(item.amount) || 0), 0);
-                }
-                return parseFloat(String(reportVal)) || 0;
-            }
-            
-            // Fallback to the main column value if not in report_data
-            return Number((shift as any)[field]) || 0;
-        }
-
-        // For custom report fields
-        const val = shift.report_data?.[field];
-        if (Array.isArray(val)) {
-            return val.reduce((sum, item: any) => sum + (Number(item.amount) || 0), 0);
-        }
-        return parseFloat(String(val)) || 0;
-    }, []);
+    const getMetricValue = useCallback(
+        (shift: Shift | null, field: string) => getShiftMetricValue(shift, field),
+        [],
+    );
 
     const formatMoney = useCallback((amount: number | string | any[] | null) => {
         if (amount === null || amount === undefined) return '0 ₽'

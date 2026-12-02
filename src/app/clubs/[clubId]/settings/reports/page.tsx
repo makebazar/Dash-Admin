@@ -14,6 +14,12 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 
+import {
+    SMARTSHELL_REPORT_SOURCES,
+    inferDefaultFieldType,
+    normalizeFieldType,
+} from "@/lib/shift-metrics"
+
 interface SystemMetric {
     id: number | string
     key: string
@@ -37,19 +43,6 @@ interface TemplateField {
     id: string // for frontend dnd (required for sortable)
 }
 
-const SMARTSHELL_SOURCES = [
-    { value: 'none', label: 'Вручную (Без SmartShell)' },
-    { value: 'money.sum.cash', label: 'SmartShell: Выручка Наличные (cash)' },
-    { value: 'money.sum.card', label: 'SmartShell: Выручка Безнал (card)' },
-    { value: 'goods.total', label: 'SmartShell: Выручка Бара / Товаров (goods)' },
-    { value: 'services.total', label: 'SmartShell: Выручка за Время / Услуги (time)' },
-    { value: 'money.sum.deposit', label: 'SmartShell: Списания с Депозита (deposit)' },
-    { value: 'money.sum.bonus', label: 'SmartShell: Списания Бонусов (bonus)' },
-    { value: 'money.sum.total', label: 'SmartShell: Итого выручка (total)' },
-    { value: 'money.cash_on_start', label: 'SmartShell: Касса на начало (cash_on_start)' },
-    { value: 'payments.count', label: 'SmartShell: Количество чеков (payments.count)' },
-]
-
 interface Account {
     id: number
     name: string
@@ -63,11 +56,13 @@ const normalizeTemplateFields = (fields: TemplateField[]) =>
         metric_key: field.metric_key,
         custom_label: field.custom_label,
         is_required: field.is_required,
-        field_type: field.field_type === 'EXPENSE_LIST' ? 'EXPENSE' : field.field_type,
+        field_type: normalizeFieldType(field.field_type, field.metric_key),
         show_in_stats: field.show_in_stats,
         show_for_employee: field.show_for_employee ?? true,
         account_id: field.account_id ?? null,
-        smartshell_source: field.smartshell_source ?? null,
+        smartshell_source: field.smartshell_source && field.smartshell_source !== 'none'
+            ? field.smartshell_source
+            : null,
     }))
 
 function SortableField({ 
@@ -286,7 +281,7 @@ function SortableField({
                                     <SelectValue placeholder="Выберите источник" />
                                 </SelectTrigger>
                                 <SelectContent className="rounded-xl border-slate-200">
-                                    {SMARTSHELL_SOURCES.map((src) => (
+                                    {SMARTSHELL_REPORT_SOURCES.map((src) => (
                                         <SelectItem key={src.value} value={src.value} className="rounded-lg">
                                             {src.label}
                                         </SelectItem>
@@ -382,7 +377,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
                             metric_key: m.key,
                             custom_label: m.label,
                             is_required: true,
-                            field_type: 'OTHER',
+                            field_type: inferDefaultFieldType(m.key),
                             show_in_stats: true,
                             id: `${m.key}-${Math.random().toString(36).slice(2, 11)}`
                         }))
@@ -406,7 +401,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
                 metric_key: metric.key,
                 custom_label: metric.label,
                 is_required: metric.is_required,
-                field_type: 'OTHER',
+                field_type: inferDefaultFieldType(metric.key),
                 show_in_stats: true,
                 id: `${metric.key}-${Math.random().toString(36).slice(2, 11)}`
             }
@@ -513,14 +508,15 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
     const handleSave = async () => {
         setIsSaving(true)
         try {
+            const normalized = normalizeTemplateFields(selectedFields)
             const res = await fetch(`/api/clubs/${clubId}/settings/reports`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ schema: selectedFields }),
+                body: JSON.stringify({ schema: normalized }),
             })
 
             if (res.ok) {
-                setSavedFieldsSnapshot(JSON.stringify(normalizeTemplateFields(selectedFields)))
+                setSavedFieldsSnapshot(JSON.stringify(normalized))
                 // We could use a toast here, but since the project doesn't have one, 
                 // we'll use a more professional message.
                 alert('✅ Шаблон отчета успешно обновлен! Все изменения вступят в силу немедленно.')

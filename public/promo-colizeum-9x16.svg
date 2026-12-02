@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920" fill="none">
+  <defs>
+    <radialGradient id="glowTop" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(880 200) rotate(90) scale(520 520)">
+      <stop stop-color="#FFE600" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFE600" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowBottom" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(180 1580) rotate(90) scale(480 480)">
+      <stop stop-color="#FFE600" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#FFE600" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- BACKGROUND -->
+  <g id="Background">
+    <rect width="1080" height="1920" fill="#070709"/>
+    <rect width="1080" height="1920" fill="url(#grid)"/>
+    <rect width="1080" height="1920" fill="url(#glowTop)"/>
+    <rect width="1080" height="1920" fill="url(#glowBottom)"/>
+  </g>
+
+  <!-- 1. TOP BAR -->
+  <g id="TopBar" transform="translate(48, 52)">
+    <polygon points="10,0 232,0 232,46 222,56 0,56 0,10" fill="#FFE600"/>
+    <text x="116" y="37" text-anchor="middle" fill="#000000" font-family="Russo One, Arial Black, sans-serif" font-size="28" font-weight="900" letter-spacing="2">COLIZEUM</text>
+
+    <text x="256" y="38" text-anchor="middle" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="30" font-weight="900">×</text>
+
+    <polygon points="290,0 562,0 562,46 552,56 280,56 280,10" fill="#18181E" stroke="#FFE600" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="421" y="37" text-anchor="middle" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="28" font-weight="900" letter-spacing="1.5">CLUB <tspan fill="#FFE600">PROMO</tspan></text>
+
+    <polygon points="694,4 984,4 984,42 974,52 684,52 684,14" fill="#111115" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5"/>
+    <circle cx="712" cy="28" r="7" fill="#FFE600"/>
+    <text x="732" y="35" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="20" font-weight="800" letter-spacing="1">СПРОСИ У АДМИНА</text>
+  </g>
+
+  <!-- 2. HERO -->
+  <g id="Hero" transform="translate(48, 160)">
+    <text x="0" y="24" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="800" letter-spacing="3">ПРИЗОВЫЕ ИГРЫ И БОНУСЫ КЛУБА</text>
+
+    <text x="0" y="104" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="70" font-weight="900">КОПИ БИЛЕТЫ —</text>
+    <text x="0" y="182" fill="#FFE600" font-family="Russo One, Arial Black, sans-serif" font-size="70" font-weight="900">ВЫИГРЫВАЙ ПРИЗЫ</text>
+    <text x="0" y="260" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="70" font-weight="900">КАЖДЫЙ ВИЗИТ</text>
+
+    <text x="0" y="314" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="26" font-weight="600">Получай билеты за пополнение, пакеты и бар —</text>
+    <text x="0" y="350" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="26" font-weight="600">крути мини-игры, открывай кейсы и выводи бонусы на ПК.</text>
+  </g>
+
+  <!-- 3. STEPS -->
+  <g id="Steps" transform="translate(48, 548)">
+    <!-- Step 1 -->
+    <g id="Step_01">
+      <polygon points="10,0 984,0 984,102 974,112 0,112 0,10" fill="#141419" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="5" height="102" fill="#FFE600"/>
+      <text x="34" y="72" fill="#FFE600" font-family="Russo One, Arial Black, sans-serif" font-size="48" font-weight="900">01</text>
+      <text x="132" y="48" fill="#FFFFFF" font-family="Montserrat, Arial, sans-serif" font-size="27" font-weight="900">ПОЛУЧАЙ БИЛЕТЫ</text>
+      <text x="132" y="82" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="600">За пополнение баланса, пакеты времени и покупки в баре.</text>
+    </g>
+
+    <!-- Step 2 -->
+    <g id="Step_02" transform="translate(0, 130)">
+      <polygon points="10,0 984,0 984,102 974,112 0,112 0,10" fill="#141419" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="5" height="102" fill="#FFE600"/>
+      <text x="34" y="72" fill="#FFE600" font-family="Russo One, Arial Black, sans-serif" font-size="48" font-weight="900">02</text>
+      <text x="132" y="48" fill="#FFFFFF" font-family="Montserrat, Arial, sans-serif" font-size="27" font-weight="900">ИГРАЙ В МИНИ-ИГРЫ И КЕЙСЫ</text>
+      <text x="132" y="82" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="600">Выбирай любую из 5 игр за билеты или открывай кейсы за бонусы.</text>
+    </g>
+
+    <!-- Step 3 -->
+    <g id="Step_03" transform="translate(0, 260)">
+      <polygon points="10,0 984,0 984,102 974,112 0,112 0,10" fill="#141419" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="5" height="102" fill="#FFE600"/>
+      <text x="34" y="72" fill="#FFE600" font-family="Russo One, Arial Black, sans-serif" font-size="48" font-weight="900">03</text>
+      <text x="132" y="48" fill="#FFFFFF" font-family="Montserrat, Arial, sans-serif" font-size="27" font-weight="900">ВЫВОДИ И ЗАБИРАЙ ПРИЗЫ</text>
+      <text x="132" y="82" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="600">Переводи бонусы на счёт ПК, а напитки и часы забирай у админа.</text>
+    </g>
+  </g>
+
+  <!-- 4. MINI-GAMES -->
+  <g id="Games" transform="translate(48, 956)">
+    <text x="0" y="24" fill="#9CA3AF" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="800" letter-spacing="2.5">5 ПРИЗОВЫХ ИГР В ЛИЧНОМ КАБИНЕТЕ</text>
+    <polygon points="750,0 984,0 984,26 976,34 742,34 742,8" fill="#FFE600"/>
+    <text x="863" y="24" text-anchor="middle" fill="#000000" font-family="Montserrat, Arial, sans-serif" font-size="19" font-weight="900">ИГРА ЗА БИЛЕТЫ</text>
+
+    <!-- Row 1 Left: Wheel -->
+    <g id="Game_Wheel" transform="translate(0, 50)">
+      <polygon points="10,0 482,0 482,126 472,136 0,136 0,10" fill="#111115" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="4" height="126" fill="#FFE600"/>
+      <text x="24" y="54" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="29" font-weight="900">КОЛЕСО ФОРТУНЫ</text>
+      <text x="24" y="92" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="600">Игровое время, билеты</text>
+      <text x="24" y="118" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="600">и бонусы на счёт</text>
+    </g>
+
+    <!-- Row 1 Right: Safe -->
+    <g id="Game_Safe" transform="translate(502, 50)">
+      <polygon points="10,0 482,0 482,126 472,136 0,136 0,10" fill="#111115" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="4" height="126" fill="#FFE600"/>
+      <text x="24" y="54" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="29" font-weight="900">ВЗЛОМ СЕЙФА</text>
+      <text x="24" y="92" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="600">Угадай секретный код</text>
+      <text x="24" y="118" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="600">и забери джекпот</text>
+    </g>
+
+    <!-- Row 2 Left: Dice -->
+    <g id="Game_Dice" transform="translate(0, 204)">
+      <polygon points="10,0 482,0 482,126 472,136 0,136 0,10" fill="#111115" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="4" height="126" fill="#FFE600"/>
+      <text x="24" y="54" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="29" font-weight="900">БРОСОК УДАЧИ</text>
+      <text x="24" y="92" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="600">Собирай победные</text>
+      <text x="24" y="118" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="600">комбинации на костях</text>
+    </g>
+
+    <!-- Row 2 Right: Cards & Defuse -->
+    <g id="Game_Cards_Defuse" transform="translate(502, 204)">
+      <polygon points="10,0 482,0 482,126 472,136 0,136 0,10" fill="#111115" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="4" height="126" fill="#FFE600"/>
+      <text x="24" y="54" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="29" font-weight="900">КАРТЫ И САПЁР C4</text>
+      <text x="24" y="92" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="600">Удвой шанс в картах</text>
+      <text x="24" y="118" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="600">или обезвредь бомбу</text>
+    </g>
+
+    <!-- Row 3 Wide: Cases & Boost -->
+    <g id="Cases_Boost" transform="translate(0, 358)">
+      <polygon points="10,0 984,0 984,114 974,124 0,124 0,10" fill="#171612" stroke="#FFE600" stroke-opacity="0.35" stroke-width="1.5"/>
+      <rect x="0" y="10" width="4" height="114" fill="#FFE600"/>
+      <text x="24" y="52" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="29" font-weight="900">КЕЙСЫ И БУСТ ВЫВОДА</text>
+      <text x="24" y="92" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="600">Открывай кейсы за бонусы и увеличивай лимит вывода</text>
+      <polygon points="804,38 954,38 954,78 946,86 796,86 796,46" fill="#FFE600" fill-opacity="0.14" stroke="#FFE600" stroke-opacity="0.5" stroke-width="1.5"/>
+      <text x="875" y="69" text-anchor="middle" fill="#FFE600" font-family="Russo One, Arial Black, sans-serif" font-size="22" font-weight="900">BOOST +%</text>
+    </g>
+  </g>
+
+  <!-- 5. QR BLOCK -->
+  <g id="QR_Block" transform="translate(48, 1472)">
+    <polygon points="16,0 984,0 984,234 968,250 0,250 0,16" fill="#14141A" stroke="#FFE600" stroke-width="2.5"/>
+    <rect x="34" y="30" width="190" height="190" rx="10" fill="#FFFFFF"/>
+    <text x="129" y="132" text-anchor="middle" fill="#111115" font-family="Montserrat, Arial, sans-serif" font-size="20" font-weight="900">QR-КОД</text>
+
+    <polygon points="270,38 468,38 468,68 460,76 262,76 262,46" fill="#FFE600"/>
+    <text x="365" y="64" text-anchor="middle" fill="#000000" font-family="Montserrat, Arial, sans-serif" font-size="19" font-weight="900" letter-spacing="1">НАВЕДИ КАМЕРУ</text>
+
+    <text x="262" y="124" fill="#FFFFFF" font-family="Montserrat, Arial, sans-serif" font-size="35" font-weight="900">ВОЙТИ В ЛИЧНЫЙ КАБИНЕТ</text>
+    <text x="262" y="168" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="23" font-weight="600">Проверь билеты, бонусный баланс,</text>
+    <text x="262" y="200" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="23" font-weight="600">правила начислений и доступные игры</text>
+  </g>
+
+  <!-- 6. BOTTOM BAR -->
+  <g id="BottomBar" transform="translate(48, 1762)">
+    <polygon points="10,0 984,0 984,68 974,78 0,78 0,10" fill="#FFE600"/>
+    <polygon points="26,16 156,16 156,54 148,62 18,62 18,24" fill="#000000"/>
+    <text x="87" y="46" text-anchor="middle" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="20" font-weight="900" letter-spacing="1">ПРИЗЫ:</text>
+
+    <text x="196" y="48" fill="#000000" font-family="Montserrat, Arial, sans-serif" font-size="23" font-weight="900">⏱ ЧАСЫ НА ПК</text>
+    <text x="454" y="48" fill="#000000" font-family="Montserrat, Arial, sans-serif" font-size="23" font-weight="900">🥤 БАР И НАПИТКИ</text>
+    <text x="726" y="48" fill="#000000" font-family="Montserrat, Arial, sans-serif" font-size="23" font-weight="900">💰 ВЫВОД НА БАЛАНС</text>
+
+    <text x="492" y="114" text-anchor="middle" fill="#9CA3AF" font-family="Montserrat, Arial, sans-serif" font-size="19" font-weight="600">Вывод бонусов зависит от лимита пополнений · Подарки выдаёт админ</text>
+  </g>
+</svg>

@@ -9,8 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
-import { PageShell } from "@/components/layout/PageShell"
-import { Clipboard, Plus, ExternalLink, Edit2, Loader2, QrCode, Trash2, ArrowLeft } from "lucide-react"
+import { EmptyState, PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell"
+import { Clipboard, Plus, ExternalLink, Edit2, Loader2, QrCode, Trash2 } from "lucide-react"
 import { QRCode } from "@/components/qr/QRCode"
 
 type TemplateRow = {
@@ -161,42 +161,31 @@ export default function RecruitmentTemplatesPage() {
 
     if (isLoading) {
         return (
-            <div className="flex h-screen items-center justify-center bg-slate-50">
-                <div className="flex flex-col items-center gap-4">
-                    <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-                    <p className="text-sm font-medium text-slate-500 animate-pulse">Загрузка шаблонов...</p>
-                </div>
-            </div>
+            <PageShell maxWidth="6xl">
+                <PageSkeleton />
+            </PageShell>
         )
     }
 
     return (
-        <PageShell maxWidth="5xl">
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-12">
-                <div className="space-y-3">
-                    <div className="mb-4 hidden sm:block">
-                        <Button variant="ghost" asChild className="h-9 px-3 -ml-3 text-slate-500 hover:text-slate-900 rounded-lg">
-                            <Link href={`/clubs/${clubId}/employees`}>
-                                <ArrowLeft className="mr-2 h-4 w-4" />
-                                К сотрудникам
-                            </Link>
-                        </Button>
-                    </div>
-                    <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900">Настройки подбора</h1>
-                    <p className="text-slate-500 text-lg">Шаблоны анкет + шаблоны тестов</p>
-                </div>
-            </div>
+        <PageShell maxWidth="6xl">
+            <PageHeader
+                title="Настройки подбора"
+                description="Шаблоны анкет и тестов"
+                backHref={`/clubs/${clubId}/employees`}
+                backLabel="Сотрудники"
+            />
 
-            <div className="space-y-12">
+            <div className="space-y-10">
                 {/* Шаблоны анкет */}
-                <div className="space-y-6">
+                <div className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                         <div className="space-y-1">
-                            <h2 className="text-2xl font-bold tracking-tight text-slate-900">Шаблоны анкет</h2>
+                            <h2 className="text-xl font-bold tracking-tight text-slate-900">Шаблоны анкет</h2>
                             <p className="text-sm text-slate-500">Анкета → после неё привязанные тесты</p>
                         </div>
-                        <Button onClick={() => setIsCreateOpen(true)} className="bg-slate-900 text-white hover:bg-slate-800 rounded-xl h-11 px-6 font-medium shadow-sm w-full sm:w-auto">
-                            <Plus className="h-5 w-5 mr-2" />
+                        <Button onClick={() => setIsCreateOpen(true)} className="w-full sm:w-auto">
+                            <Plus className="h-4 w-4 mr-2" />
                             Создать анкету
                         </Button>
                     </div>
@@ -205,7 +194,7 @@ export default function RecruitmentTemplatesPage() {
                         {templates.map(t => {
                             const publicUrl = origin && t.public_token ? `${origin}/apply/${t.public_token}` : ""
                             return (
-                                <div key={t.id} className="bg-white rounded-3xl border border-slate-200 p-6 flex flex-col h-full">
+                                <div key={t.id} className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col h-full">
                                     <div className="flex items-start justify-between gap-4 mb-4">
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-3 mb-2">
@@ -456,15 +445,6 @@ export default function RecruitmentTemplatesPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-
-            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/80 p-4 backdrop-blur-xl sm:hidden pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                <Button asChild variant="outline" className="w-full h-12 rounded-xl border-slate-200 text-slate-700 bg-white font-medium">
-                    <Link href={`/clubs/${clubId}/employees`}>
-                        <ArrowLeft className="mr-2 h-4 w-4" />
-                        К сотрудникам
-                    </Link>
-                </Button>
-            </div>
         </PageShell>
     )
 }

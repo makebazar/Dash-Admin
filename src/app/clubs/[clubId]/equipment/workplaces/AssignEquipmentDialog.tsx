@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { Loader2, Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -41,18 +40,15 @@ interface AssignEquipmentDialogProps {
   equipmentTypes: EquipmentType[];
   workstationName?: string | null;
   onAssignEquipment: (equipmentId: string) => Promise<void>;
-  renderEquipmentIcon: (type: string, typeIcon?: string | null) => ReactNode;
 }
 
 const VirtualizedAssignEquipmentList = memo(
   function VirtualizedAssignEquipmentList({
     items,
-    renderEquipmentIcon,
     onAssignEquipment,
     assigningEquipmentId,
   }: {
     items: Equipment[];
-    renderEquipmentIcon: (type: string, typeIcon?: string | null) => ReactNode;
     onAssignEquipment: (equipmentId: string) => void;
     assigningEquipmentId: string | null;
   }) {
@@ -97,12 +93,9 @@ const VirtualizedAssignEquipmentList = memo(
             {visibleItems.map((item) => (
               <div
                 key={item.id}
-                className="flex h-[70px] items-center justify-between rounded-xl border bg-card p-3 shadow-sm transition-all hover:border-primary/50"
+                className="flex h-[70px] items-center justify-between rounded-xl border border-slate-200 bg-white p-3 transition-all hover:border-slate-300"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent text-muted-foreground">
-                    {renderEquipmentIcon(item.type, item.type_icon)}
-                  </div>{" "}
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">
                       {item.name}
@@ -150,7 +143,6 @@ export default function AssignEquipmentDialog({
   equipmentTypes,
   workstationName,
   onAssignEquipment,
-  renderEquipmentIcon,
 }: AssignEquipmentDialogProps) {
   const [selectedEquipmentType, setSelectedEquipmentType] =
     useState<string>("all");
@@ -237,8 +229,8 @@ export default function AssignEquipmentDialog({
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Поиск по названию, бренду или ID..."
                 className="pl-9"
+                placeholder="Поиск по названию, бренду или ID..."
                 value={searchEquipment}
                 onChange={(e) => setSearchEquipment(e.target.value)}
               />
@@ -288,7 +280,6 @@ export default function AssignEquipmentDialog({
           ) : (
             <VirtualizedAssignEquipmentList
               items={availableEquipment}
-              renderEquipmentIcon={renderEquipmentIcon}
               onAssignEquipment={handleAssign}
               assigningEquipmentId={assigningEquipmentId}
             />

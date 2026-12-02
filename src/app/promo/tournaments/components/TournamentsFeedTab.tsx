@@ -85,11 +85,14 @@ export function TournamentsFeedTab({
   const searchParams = useSearchParams();
   const urlDetailTab = searchParams.get("detailTab");
 
-  // Search & Filter states for Feed List
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "registration" | "active" | "finished">("all");
-  const [formatFilter, setFormatFilter] = useState<"all" | "team" | "solo">("all");
-  const [disciplineFilter, setDisciplineFilter] = useState<"all" | "cs2" | "fifa" | "ufc">("all");
+  const upcomingCount = tournaments.filter((t) => t.status !== "DRAFT" && !isStatusFinished(t.status)).length;
+  const finishedCount = tournaments.filter((t) => t.status !== "DRAFT" && isStatusFinished(t.status)).length;
+
+  // Filter states for Feed List: default to "upcoming" if any exist, otherwise "finished"
+  const [timelineFilter, setTimelineFilter] = useState<"upcoming" | "finished" | "all">(() => {
+    return upcomingCount > 0 ? "upcoming" : finishedCount > 0 ? "finished" : "upcoming";
+  });
+  const [disciplineFilter, setDisciplineFilter] = useState<"all" | "cs2" | "dota2" | "fifa" | "ufc">("all");
   const [onlyMyTournaments, setOnlyMyTournaments] = useState(false);
 
   // Inner navigation tabs in Tournament Detail view
@@ -199,8 +202,11 @@ export function TournamentsFeedTab({
     if (!consentChecked) return;
     setRegistering(true);
     const chosenMode = customRegMode || regMode;
+    const tourneyDiscipline = (activeTournament?.discipline || "cs2").toLowerCase();
     const captainTeams = teams.filter(
-      (t) => t.isCaptain || t.captainPhone === player?.phoneNumber || t.captainPhone === player?.phone_number
+      (t) =>
+        (t.isCaptain || t.captainPhone === player?.phoneNumber || t.captainPhone === player?.phone_number) &&
+        (t.discipline || "cs2").toLowerCase() === tourneyDiscipline
     );
     const targetTeamId = chosenMode === "team" ? selectedRegTeamId || captainTeams[0]?.id || null : null;
 
@@ -361,14 +367,27 @@ export function TournamentsFeedTab({
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-[#0c0c0e]/95 border border-white/5 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl relative overflow-hidden"
+          className="bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-3xl p-4 sm:p-7 space-y-4 sm:space-y-6 shadow-2xl relative overflow-hidden"
         >
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-6">
             {/* Left: Clean Typography & Meta Line */}
-            <div className="space-y-2 min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider flex-wrap">
-                <span className="text-orange-500 font-black">
-                  {(activeTournament.discipline || "CS2").toUpperCase()}
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold text-gray-400 uppercase tracking-wider flex-wrap">
+                <span
+                  className={cn(
+                    "font-black",
+                    activeTournament.discipline === "dota2"
+                      ? "text-rose-500"
+                      : activeTournament.discipline === "fifa"
+                      ? "text-emerald-500"
+                      : activeTournament.discipline === "ufc"
+                      ? "text-red-500"
+                      : "text-orange-500"
+                  )}
+                >
+                  {activeTournament.discipline === "dota2"
+                    ? "DOTA 2"
+                    : (activeTournament.discipline || "CS2").toUpperCase()}
                 </span>
                 <span className="text-gray-600">•</span>
                 <span className="text-white font-bold">
@@ -386,452 +405,79 @@ export function TournamentsFeedTab({
                 </span>
               </div>
 
-              <h1 className="text-2xl sm:text-4xl font-black uppercase tracking-tight text-white leading-tight">
+              <h1 className="text-xl sm:text-3xl lg:text-4xl font-black uppercase tracking-tight text-white leading-tight">
                 {activeTournament.name}
               </h1>
 
               {activeTournament.starts_at && (
-                <div className="flex items-center gap-1.5 text-xs text-gray-400 font-medium">
-                  <Clock className="w-3.5 h-3.5 text-orange-500" />
-                  <span>
-                    Старт:{" "}
-                    <strong className="text-white font-bold">
-                      {new Date(activeTournament.starts_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })},{" "}
-                      {new Date(activeTournament.starts_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
-                    </strong>
-                  </span>
+                <div className="text-[11px] sm:text-xs text-gray-400 font-medium">
+                  Старт:{" "}
+                  <strong className="text-white font-bold">
+                    {new Date(activeTournament.starts_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })},{" "}
+                    {new Date(activeTournament.starts_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
+                  </strong>
                 </div>
               )}
             </div>
 
-            {/* Right: Clean Status Typography without container clutter */}
-            <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-2.5 shrink-0">
+            {/* Right: Clean Status Indicators (without container pills) */}
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0 text-xs">
               {isStatusActive(activeTournament.status) ? (
-                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-red-400">
-                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-                  <span>LIVE • Идет турнир</span>
+                <div className="flex items-center gap-1.5 text-red-400 font-black uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
+                  <span>LIVE</span>
                 </div>
               ) : isStatusRegistration(activeTournament.status) ? (
-                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-400">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Регистрация открыта</span>
+                <div className="flex items-center gap-1.5 text-emerald-400 font-black uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>Регистрация</span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-gray-400">
-                  <span className="w-2 h-2 rounded-full bg-yellow-500" />
-                  <span className="text-yellow-400">Завершен</span>
+                <div className="flex items-center gap-1.5 text-yellow-400 font-black uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-yellow-400" />
+                  <span>Завершен</span>
                 </div>
               )}
 
               {isRegistered && (
-                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Вы участвуете ({userCompetitor?.display_name})</span>
+                <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
+                  <span className="text-gray-600 font-bold">•</span>
+                  <span>Участвуете ({userCompetitor?.display_name})</span>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Player Active Match Hero Banner */}
-          {userActiveMatch && (() => {
-            const compA = competitors.find((c) => String(c.id) === String(userActiveMatch.competitor_a_id));
-            const compB = competitors.find((c) => String(c.id) === String(userActiveMatch.competitor_b_id));
-            const isUserCompA = String(userActiveMatch.competitor_a_id) === String(userCompetitor?.id);
-            const opponent = isUserCompA ? compB : compA;
-            const opponentName = opponent?.display_name || "Ожидает соперника";
-
-            const teamSize =
-              activeTournament.type === "2vs2" || activeTournament.type === "mix_2vs2"
-                ? 2
-                : activeTournament.type === "5vs5" || activeTournament.type === "mix_5vs5"
-                ? 5
-                : 1;
-            const rosterCountA = compA?.team_members?.length || (compA ? teamSize : 0);
-            const rosterCountB = compB?.team_members?.length || (compB ? teamSize : 0);
-            const totalRequired = Math.max(teamSize * 2, rosterCountA + rosterCountB);
-            const readyCount = userActiveMatch.ready_count ?? 0;
-            const allReady = readyCount >= totalRequired && totalRequired > 0;
-
-            const isThirdPlace = userActiveMatch.result?.isThirdPlace || userActiveMatch.result?.stage === "bronze";
-            const isFinal = userActiveMatch.result?.stage === "final" || userActiveMatch.round === 200;
-            const stageLabel = isThirdPlace
-              ? "Матч за 3-е место 🥉"
-              : isFinal
-              ? "Гранд-Финал 🏆"
-              : userActiveMatch.round === 0
-              ? "Групповой этап"
-              : userActiveMatch.round === 1
-              ? "1/4 Финала"
-              : userActiveMatch.round === 2
-              ? "1/2 Финала"
-              : `Раунд ${userActiveMatch.round}`;
-
-            const isVetoStage = userActiveMatch.status === "VETO";
-            const isLiveStage = userActiveMatch.status === "LIVE";
-
-            return (
-              <motion.div
-                initial={{ scale: 0.98, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                className="bg-gradient-to-r from-orange-500/15 via-[#161414] to-orange-500/10 border border-orange-500/30 hover:border-orange-500/50 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 transition-all"
-              >
-                <div className="space-y-1.5 min-w-0 flex-1">
-                  {/* Top line: Stage badge + Opponent */}
-                  <div className="flex items-center gap-2 flex-wrap text-xs">
-                    <span className="px-2 py-0.5 rounded-md bg-orange-500/20 text-orange-400 font-black text-[10px] uppercase tracking-wider border border-orange-500/30">
-                      {stageLabel}
-                    </span>
-                    <span className="text-gray-400 font-medium">
-                      Противник: <strong className="text-white font-bold">{opponentName}</strong>
-                    </span>
-                  </div>
-
-                  {/* Main line: Readiness / Stage status */}
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <h4 className="text-base sm:text-lg font-black uppercase tracking-tight text-white flex items-center gap-2">
-                      {isLiveStage ? (
-                        <>
-                          <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
-                          <span className="text-red-400">Матч идет • Счет {userActiveMatch.score1 ?? 0}:{userActiveMatch.score2 ?? 0}</span>
-                        </>
-                      ) : isVetoStage ? (
-                        <>
-                          <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
-                          <span className="text-amber-400">Стадия выбора карт (VETO)</span>
-                        </>
-                      ) : allReady ? (
-                        <>
-                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                          <span className="text-emerald-400">Все игроки готовы ({readyCount} из {totalRequired}) • Запуск CS2</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="w-2.5 h-2.5 rounded-full bg-orange-400 animate-pulse" />
-                          <span>Готовность: <span className="text-orange-400 font-mono">{readyCount} из {totalRequired}</span> вошли в лобби</span>
-                        </>
-                      )}
-                    </h4>
-                  </div>
-
-                  {/* Subline: helpful status hint */}
-                  <p className="text-xs text-gray-400">
-                    {isLiveStage
-                      ? "Сервер CS2 запущен, подключайтесь к матчу"
-                      : isVetoStage
-                      ? "Капитаны выбирают и банят карты для игры"
-                      : allReady
-                      ? "Все участники подтвердили места за ПК в клубе"
-                      : "Зайдите в лобби и подтвердите номер вашего ПК для старта сервера"}
-                  </p>
-                </div>
-
-                {/* Enter Lobby Button */}
-                <Link
-                  href={`/promo/tournaments/match/${userActiveMatch.id}${clubId ? `?clubId=${clubId}` : ""}`}
-                  className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white font-black text-xs uppercase tracking-widest px-6 py-3.5 rounded-xl transition-all shadow-lg shadow-orange-500/30 flex items-center justify-center gap-2 shrink-0 active:scale-95 text-center"
-                >
-                  <span>Войти в лобби матча</span>
-                  <ExternalLink className="w-4 h-4" />
-                </Link>
-              </motion.div>
-            );
-          })()}
-
-          {/* Tournament Champions / Final Standings Banner when tournament is finished */}
-          {isTournamentFinished && (
-            <motion.div
-              initial={{ scale: 0.98, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              className="bg-gradient-to-b from-yellow-500/10 via-[#141418] to-[#0c0c0e] border border-yellow-500/30 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-5 relative overflow-hidden"
-            >
-              <div className="absolute top-0 right-0 w-64 h-64 bg-yellow-500/10 rounded-full blur-3xl pointer-events-none" />
-
-              {/* Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative z-10 border-b border-white/5 pb-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span className="text-xs font-black uppercase tracking-wider text-amber-400">
-                      Турнир завершен
-                    </span>
-                    <span className="text-zinc-600 font-bold">•</span>
-                    <span className="text-xs text-zinc-400 font-medium">Пьедестал призеров</span>
-                  </div>
-                  <h3 className="text-lg sm:text-xl font-black uppercase tracking-tight text-white flex items-center gap-2">
-                    Итоги и победители турнира
-                  </h3>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailTab("prizes");
-                    updateUrlQuery({ detailTab: "prizes" });
-                  }}
-                  className="text-xs font-bold text-yellow-400 hover:text-yellow-300 flex items-center gap-1 transition-colors self-start sm:self-auto"
-                >
-                  <span>Подробные призы и правила</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Personal congratulations for winner */}
-              {userStanding && (
-                <div
-                  className={cn(
-                    "p-4 rounded-2xl border flex items-center gap-3.5 relative z-10",
-                    userStanding.place === 1
-                      ? "bg-yellow-500/15 border-yellow-500/40 text-yellow-300"
-                      : userStanding.place === 2
-                      ? "bg-slate-400/15 border-slate-400/40 text-slate-200"
-                      : userStanding.place === 3
-                      ? "bg-amber-600/15 border-amber-600/40 text-amber-300"
-                      : "bg-white/5 border-white/10 text-white"
-                  )}
-                >
-                  <Crown className="w-7 h-7 text-yellow-400 shrink-0" />
-                  <div className="text-xs leading-relaxed">
-                    <p className="font-black text-sm uppercase">
-                      🎉 Поздравляем! Ваша команда «{userStanding.display_name}» заняла {userStanding.place}-е место!
-                    </p>
-                    <p className="text-gray-300 text-[11px] mt-0.5">
-                      Для получения денежных и клубных призов обратитесь к администратору клуба.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Top Podium Winners Grid */}
-              {standings.length > 0 ? (
-                (() => {
-                  const hasThirdStanding = standings.some((s) => s.place === 3);
-                  return (
-                    <div
-                      className={cn(
-                        "grid gap-3.5 relative z-10",
-                        hasThirdStanding
-                          ? "grid-cols-1 sm:grid-cols-3"
-                          : "grid-cols-1 sm:grid-cols-2 max-w-2xl mx-auto"
-                      )}
-                    >
-                      {/* 1st Place */}
-                      {(() => {
-                        const s1 = standings.find((s) => s.place === 1);
-                        const comp1 = competitors.find((c: any) => String(c.id) === String(s1?.competitor_id) || (s1?.display_name && c.display_name?.toLowerCase() === s1.display_name?.toLowerCase()));
-                        const avatar1 =
-                          comp1?.player_avatar_url ||
-                          comp1?.avatar_url ||
-                          comp1?.faceit_avatar ||
-                          comp1?.team_logo ||
-                          (Array.isArray(comp1?.team_members) && comp1.team_members[0]?.avatarUrl);
-                        const p1 = activePlacements.find((p: any) => p.label?.includes("1") || p.id === "1");
-                        const cash1 = p1 ? Math.round((activePrizePool * (p1.cashPct || 0)) / 100) : 0;
-                        return s1 ? (
-                          <div
-                            className={cn(
-                              "bg-gradient-to-b from-amber-500/20 via-[#18181c] to-[#101014] border border-amber-500/40 rounded-2xl p-4 space-y-3 relative shadow-lg shadow-amber-500/5",
-                              hasThirdStanding ? "sm:order-2" : "order-1"
-                            )}
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                                🥇 1-е Место • Чемпион
-                              </span>
-                              <Crown className="w-5 h-5 text-amber-400 fill-amber-400/20" />
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2.5">
-                                {avatar1 ? (
-                                  <img
-                                    src={avatar1}
-                                    alt={s1.display_name}
-                                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/10"
-                                  />
-                                ) : null}
-                                <p className="text-base font-black text-white uppercase italic truncate">
-                                  {s1.display_name}
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                                {cash1 > 0 && (
-                                  <span className="text-xs font-black text-amber-400 font-mono">
-                                    {formatCurrency(cash1)}
-                                  </span>
-                                )}
-                                {p1?.bonus > 0 && (
-                                  <span className="text-[11px] font-black text-orange-400">
-                                    +{p1.bonus} Б
-                                  </span>
-                                )}
-                                {p1?.item && (
-                                  <span className="text-[11px] font-bold text-purple-300 truncate">
-                                    {p1.item}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        ) : null;
-                      })()}
-
-                      {/* 2nd Place */}
-                      {(() => {
-                        const s2 = standings.find((s) => s.place === 2);
-                        const comp2 = competitors.find((c: any) => String(c.id) === String(s2?.competitor_id) || (s2?.display_name && c.display_name?.toLowerCase() === s2.display_name?.toLowerCase()));
-                        const avatar2 =
-                          comp2?.player_avatar_url ||
-                          comp2?.avatar_url ||
-                          comp2?.faceit_avatar ||
-                          comp2?.team_logo ||
-                          (Array.isArray(comp2?.team_members) && comp2.team_members[0]?.avatarUrl);
-                        const p2 = activePlacements.find((p: any) => p.label?.includes("2") || p.id === "2");
-                        const cash2 = p2 ? Math.round((activePrizePool * (p2.cashPct || 0)) / 100) : 0;
-                        return s2 ? (
-                          <div
-                            className={cn(
-                              "bg-gradient-to-b from-slate-400/15 via-[#18181c] to-[#101014] border border-slate-400/30 rounded-2xl p-4 space-y-3 relative shadow-lg",
-                              hasThirdStanding ? "sm:order-1" : "order-2"
-                            )}
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                                🥈 2-е Место • Серебро
-                              </span>
-                              <Award className="w-5 h-5 text-slate-300" />
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2.5">
-                                {avatar2 ? (
-                                  <img
-                                    src={avatar2}
-                                    alt={s2.display_name}
-                                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/10"
-                                  />
-                                ) : null}
-                                <p className="text-base font-black text-white uppercase italic truncate">
-                                  {s2.display_name}
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                                {cash2 > 0 && (
-                                  <span className="text-xs font-black text-white font-mono">
-                                    {formatCurrency(cash2)}
-                                  </span>
-                                )}
-                                {p2?.bonus > 0 && (
-                                  <span className="text-[11px] font-black text-orange-400">
-                                    +{p2.bonus} Б
-                                  </span>
-                                )}
-                                {p2?.item && (
-                                  <span className="text-[11px] font-bold text-purple-300 truncate">
-                                    {p2.item}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        ) : null;
-                      })()}
-
-                      {/* 3rd Place */}
-                      {(() => {
-                        const s3 = standings.find((s) => s.place === 3);
-                        const comp3 = competitors.find((c: any) => String(c.id) === String(s3?.competitor_id) || (s3?.display_name && c.display_name?.toLowerCase() === s3.display_name?.toLowerCase()));
-                        const avatar3 =
-                          comp3?.player_avatar_url ||
-                          comp3?.avatar_url ||
-                          comp3?.faceit_avatar ||
-                          comp3?.team_logo ||
-                          (Array.isArray(comp3?.team_members) && comp3.team_members[0]?.avatarUrl);
-                        const p3 = activePlacements.find((p: any) => p.label?.includes("3") || p.id === "3");
-                        const cash3 = p3 ? Math.round((activePrizePool * (p3.cashPct || 0)) / 100) : 0;
-                        return s3 ? (
-                          <div className="bg-gradient-to-b from-amber-700/15 via-[#18181c] to-[#101014] border border-amber-700/30 rounded-2xl p-4 space-y-3 relative sm:order-3 shadow-lg">
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-black uppercase tracking-wider text-amber-500 flex items-center gap-1.5">
-                                🥉 3-е Место • Бронза
-                              </span>
-                              <Award className="w-5 h-5 text-amber-500" />
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2.5">
-                                {avatar3 ? (
-                                  <img
-                                    src={avatar3}
-                                    alt={s3.display_name}
-                                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white/10"
-                                  />
-                                ) : null}
-                                <p className="text-base font-black text-white uppercase italic truncate">
-                                  {s3.display_name}
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                                {cash3 > 0 && (
-                                  <span className="text-xs font-black text-white font-mono">
-                                    {formatCurrency(cash3)}
-                                  </span>
-                                )}
-                                {p3?.bonus > 0 && (
-                                  <span className="text-[11px] font-black text-orange-400">
-                                    +{p3.bonus} Б
-                                  </span>
-                                )}
-                                {p3?.item && (
-                                  <span className="text-[11px] font-bold text-purple-300 truncate">
-                                    {p3.item}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        ) : null;
-                      })()}
-                    </div>
-                  );
-                })()
-              ) : (
-                <div className="p-4 rounded-2xl bg-white/5 text-center text-xs text-gray-400 font-medium">
-                  Турнир завершен. Все матчи сыграны.
-                </div>
-              )}
-            </motion.div>
-          )}
-
-          {/* 3 Metric Stats Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t border-white/5">
+          {/* 3 Metric Stats Row (Directly in Hero card, clean, breathable) */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-4 pt-4 border-t border-white/5">
             {/* Prize Pool */}
             <div className="space-y-0.5">
-              <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 block">
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-gray-500 block truncate">
                 Призовой фонд
               </span>
-              <div className="flex items-baseline gap-1.5 flex-wrap">
-                <span className="text-xl sm:text-2xl font-black font-mono text-yellow-400 leading-tight">
-                  {formatCurrency(
-                    activeTournament.prize_pool_mode === "dynamic" ? totalCombinedPrizePlanned : totalCombinedPrize
-                  )}
-                </span>
-                <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">общий фонд</span>
-              </div>
+              <span className="text-base sm:text-2xl font-black font-mono text-yellow-400 block truncate">
+                {formatCurrency(
+                  activeTournament.prize_pool_mode === "dynamic" ? totalCombinedPrizePlanned : totalCombinedPrize
+                )}
+              </span>
             </div>
 
             {/* Entry Fee */}
             <div className="space-y-0.5">
-              <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 block">
-                Взнос за участие
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-gray-500 block truncate">
+                Взнос
               </span>
-              <span className="text-xl sm:text-2xl font-black font-mono text-white block leading-tight">
+              <span className="text-base sm:text-2xl font-black font-mono text-white block truncate">
                 {activeTournament.entry_fee > 0 ? formatCurrency(activeTournament.entry_fee) : "Бесплатно"}
               </span>
             </div>
 
             {/* Participants */}
             <div className="space-y-0.5">
-              <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 block">
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-gray-500 block truncate">
                 Участники
               </span>
-              <span className="text-xl sm:text-2xl font-black font-mono text-orange-400 block leading-tight">
+              <span className="text-base sm:text-2xl font-black font-mono text-orange-400 block truncate">
                 {competitors.length}{" "}
                 {activeTournament.config?.maxParticipants ? `/ ${activeTournament.config.maxParticipants}` : ""}
               </span>
@@ -839,52 +485,283 @@ export function TournamentsFeedTab({
           </div>
         </motion.div>
 
+        {/* Player Active Match Hero Banner (if playing) */}
+        {userActiveMatch && (() => {
+          const compA = competitors.find((c) => String(c.id) === String(userActiveMatch.competitor_a_id));
+          const compB = competitors.find((c) => String(c.id) === String(userActiveMatch.competitor_b_id));
+          const isUserCompA = String(userActiveMatch.competitor_a_id) === String(userCompetitor?.id);
+          const opponent = isUserCompA ? compB : compA;
+          const opponentName = opponent?.display_name || "Ожидает соперника";
+
+          const teamSize =
+            activeTournament.type === "2vs2" || activeTournament.type === "mix_2vs2"
+              ? 2
+              : activeTournament.type === "5vs5" || activeTournament.type === "mix_5vs5"
+              ? 5
+              : 1;
+          const rosterCountA = compA?.team_members?.length || (compA ? teamSize : 0);
+          const rosterCountB = compB?.team_members?.length || (compB ? teamSize : 0);
+          const totalRequired = Math.max(teamSize * 2, rosterCountA + rosterCountB);
+          const readyCount = userActiveMatch.ready_count ?? 0;
+          const allReady = readyCount >= totalRequired && totalRequired > 0;
+
+          const isThirdPlace = userActiveMatch.result?.isThirdPlace || userActiveMatch.result?.stage === "bronze";
+          const isFinal = userActiveMatch.result?.stage === "final" || userActiveMatch.round === 200;
+          const stageLabel = isThirdPlace
+            ? "Матч за 3-е место"
+            : isFinal
+            ? "Гранд-Финал"
+            : userActiveMatch.round === 0
+            ? "Групповой этап"
+            : userActiveMatch.round === 1
+            ? "1/4 Финала"
+            : userActiveMatch.round === 2
+            ? "1/2 Финала"
+            : `Раунд ${userActiveMatch.round}`;
+
+          const isVetoStage = userActiveMatch.status === "VETO";
+          const isLiveStage = userActiveMatch.status === "LIVE";
+
+          return (
+            <motion.div
+              initial={{ scale: 0.98, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-gradient-to-r from-orange-500/15 via-[#161414] to-orange-500/10 border border-orange-500/30 hover:border-orange-500/50 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 transition-all"
+            >
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap text-xs">
+                  <span className="px-2 py-0.5 rounded-md bg-orange-500/20 text-orange-400 font-black text-[10px] uppercase tracking-wider border border-orange-500/30">
+                    {stageLabel}
+                  </span>
+                  <span className="text-gray-400 font-medium">
+                    Противник: <strong className="text-white font-bold">{opponentName}</strong>
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="text-sm sm:text-base font-black uppercase tracking-tight text-white flex items-center gap-2">
+                    {isLiveStage ? (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                        <span className="text-red-400">Матч идет • Счет {userActiveMatch.score1 ?? 0}:{userActiveMatch.score2 ?? 0}</span>
+                      </>
+                    ) : isVetoStage ? (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                        <span className="text-amber-400">Выбор карт (VETO)</span>
+                      </>
+                    ) : allReady ? (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="text-emerald-400">Все игроки готовы ({readyCount} из {totalRequired}) • Запуск</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
+                        <span>Готовность: <span className="text-orange-400 font-mono">{readyCount} из {totalRequired}</span> в лобби</span>
+                      </>
+                    )}
+                  </h4>
+                </div>
+              </div>
+
+              <Link
+                href={`/promo/tournaments/match/${userActiveMatch.id}${clubId ? `?clubId=${clubId}` : ""}`}
+                className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white font-black text-xs uppercase tracking-widest px-5 py-3 rounded-xl transition-all shadow-lg shadow-orange-500/30 flex items-center justify-center gap-2 shrink-0 active:scale-95 text-center"
+              >
+                <span>Войти в лобби матча</span>
+                <span className="text-sm">→</span>
+              </Link>
+            </motion.div>
+          );
+        })()}
+
+        {/* Personal winner alert if user placed */}
+        {isTournamentFinished && userStanding && (
+          <div className="bg-amber-500/10 border border-amber-500/25 rounded-2xl p-4 flex items-center justify-between gap-3 text-amber-300">
+            <div>
+              <p className="font-black text-xs sm:text-sm uppercase tracking-wide">
+                Ваша команда «{userStanding.display_name}» заняла {userStanding.place}-е место!
+              </p>
+              <p className="text-gray-400 text-[11px] mt-0.5">
+                Для получения призов обратитесь к администратору на кассе клуба.
+              </p>
+            </div>
+            <span className="text-lg sm:text-xl font-black font-mono text-amber-400 shrink-0">
+              #{userStanding.place}
+            </span>
+          </div>
+        )}
+
+        {/* Clean Tournament Winners Standings (No container inception, no emojis) */}
+        {isTournamentFinished && standings.length > 0 && (() => {
+          const s1 = standings.find((s) => s.place === 1);
+          const s2 = standings.find((s) => s.place === 2);
+          const s3 = standings.find((s) => s.place === 3);
+
+          const comp1 = competitors.find((c: any) => String(c.id) === String(s1?.competitor_id) || (s1?.display_name && c.display_name?.toLowerCase() === s1.display_name?.toLowerCase()));
+          const comp2 = competitors.find((c: any) => String(c.id) === String(s2?.competitor_id) || (s2?.display_name && c.display_name?.toLowerCase() === s2.display_name?.toLowerCase()));
+          const comp3 = competitors.find((c: any) => String(c.id) === String(s3?.competitor_id) || (s3?.display_name && c.display_name?.toLowerCase() === s3.display_name?.toLowerCase()));
+
+          const p1 = activePlacements.find((p: any) => p.label?.includes("1") || p.id === "1");
+          const p2 = activePlacements.find((p: any) => p.label?.includes("2") || p.id === "2");
+          const p3 = activePlacements.find((p: any) => p.label?.includes("3") || p.id === "3");
+
+          const cash1 = p1 ? Math.round((activePrizePool * (p1.cashPct || 0)) / 100) : 0;
+          const cash2 = p2 ? Math.round((activePrizePool * (p2.cashPct || 0)) / 100) : 0;
+          const cash3 = p3 ? Math.round((activePrizePool * (p3.cashPct || 0)) / 100) : 0;
+
+          return (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-black uppercase tracking-wider text-gray-400">
+                  Победители турнира
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTab("prizes");
+                    updateUrlQuery({ detailTab: "prizes" });
+                  }}
+                  className="text-xs font-bold text-orange-400 hover:text-orange-300 transition-colors"
+                >
+                  Все призы и правила →
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                {/* 1st Place */}
+                {s1 && (
+                  <div className="bg-[#0c0c0e] border border-amber-500/30 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 font-black text-xs flex items-center justify-center shrink-0 border border-amber-500/30">
+                        1
+                      </span>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 block">
+                          Чемпион
+                        </span>
+                        <span className="text-sm font-black text-white truncate block">
+                          {s1.display_name}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      {cash1 > 0 && (
+                        <span className="text-xs sm:text-sm font-black font-mono text-amber-400 block">
+                          {formatCurrency(cash1)}
+                        </span>
+                      )}
+                      {p1?.bonus > 0 && (
+                        <span className="text-[10px] font-bold text-orange-400 block">
+                          +{p1.bonus} Б
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* 2nd Place */}
+                {s2 && (
+                  <div className="bg-[#0c0c0e] border border-slate-400/20 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-slate-400/15 text-slate-300 font-black text-xs flex items-center justify-center shrink-0 border border-slate-400/30">
+                        2
+                      </span>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-300 block">
+                          2-е место
+                        </span>
+                        <span className="text-sm font-black text-white truncate block">
+                          {s2.display_name}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      {cash2 > 0 && (
+                        <span className="text-xs sm:text-sm font-black font-mono text-white block">
+                          {formatCurrency(cash2)}
+                        </span>
+                      )}
+                      {p2?.bonus > 0 && (
+                        <span className="text-[10px] font-bold text-orange-400 block">
+                          +{p2.bonus} Б
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3rd Place */}
+                {s3 && (
+                  <div className="bg-[#0c0c0e] border border-amber-700/20 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-8 h-8 rounded-xl bg-amber-700/15 text-amber-500 font-black text-xs flex items-center justify-center shrink-0 border border-amber-700/30">
+                        3
+                      </span>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-500 block">
+                          3-е место
+                        </span>
+                        <span className="text-sm font-black text-white truncate block">
+                          {s3.display_name}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      {cash3 > 0 && (
+                        <span className="text-xs sm:text-sm font-black font-mono text-white block">
+                          {formatCurrency(cash3)}
+                        </span>
+                      )}
+                      {p3?.bonus > 0 && (
+                        <span className="text-[10px] font-bold text-orange-400 block">
+                          +{p3.bonus} Б
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Inner Tab Navigation */}
-        <div className="flex gap-2 p-1.5 bg-[#0c0c0e] border border-white/5 rounded-2xl w-full sm:w-fit overflow-x-auto">
-          <button
-            onClick={() => {
-              setDetailTab("bracket");
-              updateUrlQuery({ detailTab: "bracket" });
-            }}
-            className={cn(
-              "px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0",
-              detailTab === "bracket"
-                ? "bg-orange-500 text-white shadow-lg shadow-orange-500/20"
-                : "text-gray-400 hover:text-white"
-            )}
-          >
-            <span>Сетка и матчи</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setDetailTab("competitors");
-              updateUrlQuery({ detailTab: "competitors" });
-            }}
-            className={cn(
-              "px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0",
-              detailTab === "competitors"
-                ? "bg-orange-500 text-white shadow-lg shadow-orange-500/20"
-                : "text-gray-400 hover:text-white"
-            )}
-          >
-            <span>Участники ({competitors.length})</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setDetailTab("prizes");
-              updateUrlQuery({ detailTab: "prizes" });
-            }}
-            className={cn(
-              "px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0",
-              detailTab === "prizes"
-                ? "bg-orange-500 text-white shadow-lg shadow-orange-500/20"
-                : "text-gray-400 hover:text-white"
-            )}
-          >
-            <span>Призовой фонд и правила</span>
-          </button>
+        <div className="w-full overflow-x-auto scrollbar-none border-b border-white/[0.08] pb-px">
+          <nav className="flex items-center gap-6 sm:gap-8">
+            {[
+              { id: "bracket", label: "Сетка и матчи" },
+              { id: "competitors", label: `Участники (${competitors.length})` },
+              { id: "prizes", label: "Призы и правила" },
+            ].map((tab) => {
+              const isSelected = detailTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => {
+                    setDetailTab(tab.id as any);
+                    updateUrlQuery({ detailTab: tab.id });
+                  }}
+                  className={cn(
+                    "relative pb-3 pt-1 text-xs sm:text-sm font-black uppercase tracking-wider transition-colors shrink-0 whitespace-nowrap cursor-pointer",
+                    isSelected
+                      ? "text-[#f5a623]"
+                      : "text-[#6c727f] hover:text-white"
+                  )}
+                >
+                  <span>{tab.label}</span>
+                  {isSelected && (
+                    <motion.div
+                      layoutId="tournament-detail-subtab-underline"
+                      className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#f5a623] rounded-full shadow-[0_0_8px_rgba(245,166,35,0.4)]"
+                      transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
         {/* TAB CONTENTS */}
@@ -940,17 +817,17 @@ export function TournamentsFeedTab({
 
         {/* REGISTRATION DRAWER (if in REGISTRATION mode) */}
         {activeTournament.status === "REGISTRATION" && (
-          <div className="bg-[#0c0c0e]/95 border border-white/5 rounded-[2.5rem] p-8 space-y-6 shadow-2xl">
-            <div className="flex items-center justify-between">
+          <div className="bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-8 space-y-4 sm:space-y-6 shadow-2xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-lg font-black uppercase italic tracking-tight text-white">
+                <h3 className="text-base sm:text-lg font-black uppercase italic tracking-tight text-white">
                   Регистрация на турнир
                 </h3>
-                <p className="text-xs text-gray-400 mt-1">
+                <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5 sm:mt-1">
                   Подтвердите заявку на участие в турнире.
                 </p>
               </div>
-              <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20">
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 self-start sm:self-center">
                 Слоты: {competitors.length} / {activeTournament.config?.maxParticipants || "16"}
               </span>
             </div>
@@ -973,36 +850,43 @@ export function TournamentsFeedTab({
               </div>
             ) : (
               <div className="space-y-4 pt-2 border-t border-white/5">
-                {isTeamFormat && (
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 block">
-                      Выберите команду для регистрации {activeTournament.type === "2vs2" ? "(Формат 2x2)" : "(Формат 5x5)"}
-                    </label>
-                    {teams.filter((t) => t.isCaptain || t.captainPhone === player?.phoneNumber).length === 0 ? (
-                      <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-400 font-bold">
-                        Вы не являетесь капитаном ни одной команды. Создайте команду во вкладке «Моя команда», чтобы зарегистрироваться на командный турнир.
-                      </div>
-                    ) : (
-                      <select
-                        value={
-                          selectedRegTeamId ||
-                          teams.filter((t) => t.isCaptain || t.captainPhone === player?.phoneNumber)[0]?.id ||
-                          ""
-                        }
-                        onChange={(e) => setSelectedRegTeamId(e.target.value)}
-                        className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3.5 text-xs text-white focus:outline-none focus:border-orange-500 font-bold"
-                      >
-                        {teams
-                          .filter((t) => t.isCaptain || t.captainPhone === player?.phoneNumber)
-                          .map((t) => (
-                            <option key={t.id} value={t.id}>
-                              [{t.formatType === "2vs2" ? "2x2" : "5x5"}] {t.name} (Состав: {t.members?.length || 0} игроков)
+                {isTeamFormat && (() => {
+                  const tourneyDiscipline = (activeTournament.discipline || "cs2").toLowerCase();
+                  const discName = tourneyDiscipline === "dota2" ? "Dota 2" : "CS2";
+                  const eligibleTeams = teams.filter(
+                    (t) =>
+                      (t.isCaptain || t.captainPhone === player?.phoneNumber || t.captainPhone === player?.phone_number) &&
+                      (t.discipline || "cs2").toLowerCase() === tourneyDiscipline
+                  );
+                  return (
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-black uppercase tracking-widest text-neutral-400 block">
+                        Выберите команду {discName} {activeTournament.type === "2vs2" ? "(Формат 2x2)" : "(Формат 5x5)"}
+                      </label>
+                      {eligibleTeams.length === 0 ? (
+                        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-400 font-bold">
+                          У вас нет команды по дисциплине {discName}, в которой вы являетесь капитаном. Создайте команду по {discName} во вкладке «Моя команда», чтобы зарегистрироваться на этот турнир.
+                        </div>
+                      ) : (
+                        <select
+                          value={
+                            selectedRegTeamId && eligibleTeams.some((t) => String(t.id) === String(selectedRegTeamId))
+                              ? selectedRegTeamId
+                              : eligibleTeams[0]?.id || ""
+                          }
+                          onChange={(e) => setSelectedRegTeamId(e.target.value)}
+                          className="w-full bg-[#141416] border border-white/10 rounded-2xl px-4 py-3.5 text-xs text-white focus:outline-none focus:border-[#f5a623] font-bold"
+                        >
+                          {eligibleTeams.map((t) => (
+                            <option key={t.id} value={t.id} className="bg-[#141416] text-white">
+                              [{discName} • {t.formatType === "2vs2" ? "2x2" : "5x5"}] {t.name} (Состав: {t.members?.length || 0} игроков)
                             </option>
                           ))}
-                      </select>
-                    )}
-                  </div>
-                )}
+                        </select>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <label className="flex items-start gap-3 cursor-pointer group">
                   <input
@@ -1039,28 +923,53 @@ export function TournamentsFeedTab({
   // 2. TOURNAMENTS FEED LIST
   const filteredTournaments = tournaments.filter((t) => {
     if (t.status === "DRAFT") return false;
-    if (searchQuery && !t.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
-    if (statusFilter !== "all") {
-      if (statusFilter === "registration") {
-        if (!isStatusRegistration(t.status)) return false;
-      } else if (statusFilter === "finished") {
-        if (!isStatusFinished(t.status)) return false;
-      } else if (statusFilter === "active") {
-        if (!isStatusActive(t.status)) return false;
-      }
-    }
-    if (formatFilter !== "all") {
-      const isTeam = t.type === "team" || t.type === "2vs2" || t.type === "5vs5";
-      if (formatFilter === "team" && !isTeam) return false;
-      if (formatFilter === "solo" && isTeam) return false;
-    }
-    if (disciplineFilter !== "all" && t.discipline !== disciplineFilter) return false;
     if (onlyMyTournaments && !t.is_joined) return false;
+    if (disciplineFilter !== "all" && t.discipline !== disciplineFilter) return false;
+
+    const isFinished = isStatusFinished(t.status);
+    if (timelineFilter === "upcoming") {
+      return !isFinished;
+    }
+    if (timelineFilter === "finished") {
+      return isFinished;
+    }
     return true;
   });
 
+  // Normal sorting logic:
+  // - Upcoming: LIVE matches first, then chronological ASC (soonest first)
+  // - Finished: reverse-chronological DESC (most recently finished first)
+  // - All: upcoming first (ASC), then finished (DESC)
+  const sortedTournaments = [...filteredTournaments].sort((a, b) => {
+    const aActive = isStatusActive(a.status);
+    const bActive = isStatusActive(b.status);
+
+    if (timelineFilter !== "finished") {
+      if (aActive && !bActive) return -1;
+      if (!aActive && bActive) return 1;
+    }
+
+    const aTime = a.starts_at ? new Date(a.starts_at).getTime() : a.created_at ? new Date(a.created_at).getTime() : 0;
+    const bTime = b.starts_at ? new Date(b.starts_at).getTime() : b.created_at ? new Date(b.created_at).getTime() : 0;
+
+    if (timelineFilter === "finished") {
+      return bTime - aTime;
+    } else if (timelineFilter === "upcoming") {
+      if (!aTime && bTime) return 1;
+      if (aTime && !bTime) return -1;
+      return aTime - bTime;
+    } else {
+      const aFin = isStatusFinished(a.status);
+      const bFin = isStatusFinished(b.status);
+      if (!aFin && bFin) return -1;
+      if (aFin && !bFin) return 1;
+      if (!aFin && !bFin) return aTime - bTime;
+      return bTime - aTime;
+    }
+  });
+
   const grouped: Record<string, any[]> = {};
-  filteredTournaments.forEach((t) => {
+  sortedTournaments.forEach((t) => {
     const dateKey = t.starts_at
       ? new Date(t.starts_at).toISOString().split("T")[0]
       : t.created_at
@@ -1073,15 +982,24 @@ export function TournamentsFeedTab({
   const sortedDateKeys = Object.keys(grouped).sort((a, b) => {
     if (a === "no-date") return 1;
     if (b === "no-date") return -1;
-    return new Date(b).getTime() - new Date(a).getTime();
+    const timeA = new Date(a).getTime();
+    const timeB = new Date(b).getTime();
+    if (timelineFilter === "finished") {
+      return timeB - timeA;
+    }
+    return timeA - timeB;
   });
 
   const formatDateGroup = (dateStr: string) => {
     if (dateStr === "no-date") return "Без даты";
-    const date = new Date(dateStr);
+    const [year, month, day] = dateStr.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
     const today = new Date();
-    const tomorrow = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
     tomorrow.setDate(today.getDate() + 1);
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
 
     const isSameDay = (d1: Date, d2: Date) =>
       d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth() && d1.getDate() === d2.getDate();
@@ -1089,160 +1007,219 @@ export function TournamentsFeedTab({
     const formatted = date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
     if (isSameDay(date, today)) return `Сегодня, ${formatted}`;
     if (isSameDay(date, tomorrow)) return `Завтра, ${formatted}`;
+    if (isSameDay(date, yesterday)) return `Вчера, ${formatted}`;
     return date.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
   };
 
   return (
     <div className="mt-8 space-y-6">
-      {/* Search & Filters Controls */}
-      <div className="bg-[#0c0c0e] border border-white/5 p-6 rounded-[2rem] space-y-4 shadow-xl">
-        <div className="flex flex-col lg:flex-row gap-4 justify-between">
-          <input
-            type="text"
-            placeholder="Поиск турнира по названию..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 bg-black/40 border border-white/10 rounded-2xl px-4 py-3.5 text-xs font-bold text-white focus:outline-none focus:border-orange-500"
-          />
-
-          <div className="flex items-center gap-3 bg-white/5 px-4 py-2 rounded-2xl border border-white/5 shrink-0 self-start lg:self-center">
-            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">
-              Только мои турниры
-            </span>
-            <button
-              type="button"
-              onClick={() => setOnlyMyTournaments(!onlyMyTournaments)}
-              className={cn(
-                "w-10 h-6 rounded-full transition-colors relative shrink-0 border border-white/10",
-                onlyMyTournaments ? "bg-orange-500" : "bg-black/40"
-              )}
-            >
+      {/* Clean Single-Row Filter Bar (No capsules, pure typography) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-white/[0.08] text-xs font-black uppercase tracking-wider">
+        {/* Left: Section switch (Предстоящие / Прошедшие / Все) */}
+        <div className="flex items-center gap-6 sm:gap-8">
+          <button
+            onClick={() => setTimelineFilter("upcoming")}
+            className={cn(
+              "relative pb-2 pt-1 transition-colors cursor-pointer flex items-center gap-2",
+              timelineFilter === "upcoming"
+                ? "text-[#f5a623]"
+                : "text-neutral-500 hover:text-white"
+            )}
+          >
+            <span>Предстоящие</span>
+            {upcomingCount > 0 && (
               <span
                 className={cn(
-                  "w-4 h-4 rounded-full bg-white absolute top-0.5 transition-all",
-                  onlyMyTournaments ? "left-5" : "left-0.5"
+                  "text-[10px] px-1.5 py-0.5 rounded font-mono font-bold leading-none",
+                  timelineFilter === "upcoming"
+                    ? "bg-[#f5a623]/20 text-[#f5a623]"
+                    : "bg-white/5 text-neutral-500"
                 )}
+              >
+                {upcomingCount}
+              </span>
+            )}
+            {timelineFilter === "upcoming" && (
+              <motion.div
+                layoutId="timeline-subtab-underline"
+                className="absolute -bottom-3 left-0 right-0 h-[2.5px] bg-[#f5a623] rounded-full shadow-[0_0_8px_rgba(245,166,35,0.4)]"
+                transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
               />
-            </button>
-          </div>
+            )}
+          </button>
+
+          <button
+            onClick={() => setTimelineFilter("finished")}
+            className={cn(
+              "relative pb-2 pt-1 transition-colors cursor-pointer flex items-center gap-2",
+              timelineFilter === "finished"
+                ? "text-[#f5a623]"
+                : "text-neutral-500 hover:text-white"
+            )}
+          >
+            <span>Прошедшие</span>
+            {finishedCount > 0 && (
+              <span
+                className={cn(
+                  "text-[10px] px-1.5 py-0.5 rounded font-mono font-bold leading-none",
+                  timelineFilter === "finished"
+                    ? "bg-[#f5a623]/20 text-[#f5a623]"
+                    : "bg-white/5 text-neutral-500"
+                )}
+              >
+                {finishedCount}
+              </span>
+            )}
+            {timelineFilter === "finished" && (
+              <motion.div
+                layoutId="timeline-subtab-underline"
+                className="absolute -bottom-3 left-0 right-0 h-[2.5px] bg-[#f5a623] rounded-full shadow-[0_0_8px_rgba(245,166,35,0.4)]"
+                transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
+              />
+            )}
+          </button>
+
+          <button
+            onClick={() => setTimelineFilter("all")}
+            className={cn(
+              "relative pb-2 pt-1 transition-colors cursor-pointer",
+              timelineFilter === "all"
+                ? "text-[#f5a623]"
+                : "text-neutral-500 hover:text-white"
+            )}
+          >
+            <span>Все</span>
+            {timelineFilter === "all" && (
+              <motion.div
+                layoutId="timeline-subtab-underline"
+                className="absolute -bottom-3 left-0 right-0 h-[2.5px] bg-[#f5a623] rounded-full shadow-[0_0_8px_rgba(245,166,35,0.4)]"
+                transition={{ type: "spring", bounce: 0.15, duration: 0.35 }}
+              />
+            )}
+          </button>
         </div>
 
-        {/* Discipline & Status Badges */}
-        <div className="flex flex-wrap gap-6 pt-2 border-t border-white/5 text-xs">
-          {/* Discipline */}
-          <div className="space-y-1.5">
-            <span className="text-[8px] font-black uppercase tracking-widest text-gray-500 block">
-              Дисциплина
-            </span>
-            <div className="flex bg-white/5 p-1 rounded-xl border border-white/5">
-              {[
-                { id: "all", label: "Все", dot: null },
-                { id: "cs2", label: "CS2", dot: "bg-orange-500" },
-                { id: "fifa", label: "FIFA", dot: "bg-emerald-500" },
-                { id: "ufc", label: "UFC", dot: "bg-red-500" },
-              ].map((disp) => (
+        {/* Right: Disciplines + My Tournaments */}
+        <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto scrollbar-none py-1">
+          <div className="flex items-center gap-3 sm:gap-5">
+            {[
+              { id: "all", label: "Все игры" },
+              { id: "cs2", label: "CS2" },
+              { id: "dota2", label: "Dota 2" },
+              { id: "fifa", label: "FIFA" },
+              { id: "ufc", label: "UFC" },
+            ].map((disp) => {
+              const isSelected = disciplineFilter === disp.id;
+              return (
                 <button
                   key={disp.id}
                   onClick={() => setDisciplineFilter(disp.id as any)}
                   className={cn(
-                    "px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all flex items-center gap-1.5",
-                    disciplineFilter === disp.id ? "bg-orange-500 text-white" : "text-gray-500 hover:text-white"
+                    "transition-colors cursor-pointer shrink-0 whitespace-nowrap text-[11px] font-bold tracking-wider",
+                    isSelected
+                      ? "text-[#f5a623]"
+                      : "text-neutral-500 hover:text-white"
                   )}
                 >
-                  {disp.dot && <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", disp.dot)} />}
                   {disp.label}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
 
-          {/* Status */}
-          <div className="space-y-1.5">
-            <span className="text-[8px] font-black uppercase tracking-widest text-gray-500 block">
-              Статус
-            </span>
-            <div className="flex bg-white/5 p-1 rounded-xl border border-white/5">
-              {[
-                { id: "all", label: "Все" },
-                { id: "registration", label: "Регистрация" },
-                { id: "active", label: "Идет игра" },
-                { id: "finished", label: "Завершенные" },
-              ].map((st) => (
-                <button
-                  key={st.id}
-                  onClick={() => setStatusFilter(st.id as any)}
-                  className={cn(
-                    "px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all",
-                    statusFilter === st.id ? "bg-orange-500 text-white" : "text-gray-500 hover:text-white"
-                  )}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <span className="w-px h-3.5 bg-white/10 shrink-0 hidden sm:block" />
+
+          {/* Only My Tournaments */}
+          <button
+            type="button"
+            onClick={() => setOnlyMyTournaments(!onlyMyTournaments)}
+            className={cn(
+              "flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap text-[11px] font-bold tracking-wider",
+              onlyMyTournaments
+                ? "text-[#f5a623]"
+                : "text-neutral-500 hover:text-white"
+            )}
+          >
+            <span
+              className={cn(
+                "w-1.5 h-1.5 rounded-full transition-colors",
+                onlyMyTournaments
+                  ? "bg-[#f5a623] shadow-[0_0_6px_rgba(245,166,35,0.8)]"
+                  : "bg-neutral-600"
+              )}
+            />
+            <span>Мои</span>
+          </button>
         </div>
       </div>
 
       {/* Grid Timeline */}
       {filteredTournaments.length === 0 ? (
-        <div className="bg-[#0c0c0e] border border-white/5 rounded-[2rem] p-16 text-center space-y-4">
-          <div className="text-5xl font-black text-white/5 select-none tracking-tighter uppercase">
-            [ — ]
-          </div>
-          <p className="text-gray-500 text-xs font-bold uppercase tracking-widest">
-            Турниры не найдены
+        <div className="py-20 text-center space-y-3">
+          <p className="text-neutral-400 text-sm font-bold uppercase tracking-wider">
+            {timelineFilter === "upcoming"
+              ? "Нет предстоящих турниров"
+              : timelineFilter === "finished"
+              ? "Нет прошедших турниров"
+              : "Турниры не найдены"}
           </p>
+          {timelineFilter === "upcoming" && finishedCount > 0 && (
+            <button
+              onClick={() => setTimelineFilter("finished")}
+              className="text-xs text-[#f5a623] hover:underline font-bold uppercase tracking-wider cursor-pointer transition-colors"
+            >
+              Смотреть прошедшие турниры ({finishedCount}) →
+            </button>
+          )}
         </div>
       ) : (
-        <div className="relative pl-0 md:pl-8 space-y-12">
-          <div className="absolute left-6 md:left-10 top-3 bottom-3 w-[2px] bg-gradient-to-b from-orange-500/40 via-purple-500/20 to-white/5 hidden md:block" />
-
+        <div className="space-y-8">
           {sortedDateKeys.map((dateKey) => {
             const groupTournaments = grouped[dateKey];
             return (
-              <div key={dateKey} className="relative space-y-4">
-                <div className="flex items-center gap-3 md:-ml-12 relative z-10">
-                  <div className="w-4 h-4 rounded-full bg-orange-500 ring-4 ring-orange-500/20 border-2 border-[#070708] hidden md:block" />
-                  <h4 className="text-xs font-black uppercase tracking-widest text-orange-500 bg-[#0c0c0e] py-1.5 px-4 rounded-full border border-orange-500/20 shadow-lg shadow-orange-500/5">
+              <div key={dateKey} className="space-y-3">
+                {/* Date header with clean line divider */}
+                <div className="flex items-center gap-3 pt-2">
+                  <span className="text-xs font-black uppercase tracking-wider text-white">
                     {formatDateGroup(dateKey)}
-                  </h4>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-gray-600 bg-[#0c0c0e] py-1 px-2.5 rounded-full border border-white/5">
-                    {groupTournaments.length}
                   </span>
+                  <span className="text-[10px] text-neutral-500 font-bold">
+                    ({groupTournaments.length})
+                  </span>
+                  <div className="flex-1 h-px bg-white/[0.06]" />
                 </div>
 
-                <div className="space-y-4 pl-0 md:pl-8">
+                <div className="space-y-3">
                   {groupTournaments.map((t) => {
                     const maxParticipants = t.config?.maxParticipants ? parseInt(t.config.maxParticipants) : 16;
                     const slotsPercent = Math.min(100, Math.round(((t.competitors_count || 0) / maxParticipants) * 100));
 
                     return (
                       <motion.div
-                        initial={{ opacity: 0, x: -15 }}
-                        animate={{ opacity: 1, x: 0 }}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
                         key={t.id}
                         onClick={() => {
                           updateUrlQuery({ tournamentId: String(t.id) });
                           fetchTournamentDetails(t.id);
                         }}
-                        className="bg-[#0c0c0e]/95 border border-white/5 rounded-[2rem] p-5 cursor-pointer hover:bg-white/5 transition-all group shadow-xl flex flex-col md:flex-row gap-5 items-stretch md:items-center justify-between overflow-hidden relative"
+                        className="bg-[#0e0e11] border border-white/[0.06] hover:border-white/15 rounded-2xl p-4 sm:p-5 cursor-pointer hover:bg-white/[0.02] transition-all group flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between"
                       >
                         {/* Game info */}
                         <div className="min-w-0 flex-1 md:flex-1 md:basis-0">
-                          <h3 className="text-base font-black uppercase tracking-tight truncate group-hover:text-orange-500 transition-colors mb-1.5">
+                          <h3 className="text-sm sm:text-base font-black uppercase tracking-tight text-white group-hover:text-[#f5a623] transition-colors mb-1 truncate">
                             {t.name}
                           </h3>
-                          <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider mt-1.5">
-                            <span className="text-orange-500 font-black">
-                              {(t.discipline || "CS2").toUpperCase()}
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-400">
+                            <span className="font-black text-[#f5a623]">
+                              {t.discipline === "dota2" ? "DOTA 2" : (t.discipline || "CS2").toUpperCase()}
                             </span>
-                            <span className="text-gray-600">•</span>
-                            <span className="text-gray-300 font-bold">{formatTypeLabel(t.type)}</span>
+                            <span className="text-neutral-600">•</span>
+                            <span>{formatTypeLabel(t.type)}</span>
                             {t.starts_at && (
                               <>
-                                <span className="text-gray-600">•</span>
-                                <span className="text-gray-400 font-medium">
+                                <span className="text-neutral-600">•</span>
+                                <span className="font-medium text-neutral-400">
                                   СТАРТ: {new Date(t.starts_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
                                 </span>
                               </>
@@ -1251,28 +1228,25 @@ export function TournamentsFeedTab({
                         </div>
 
                         {/* Slots */}
-                        <div className="flex flex-col gap-1.5 w-full md:flex-1 md:basis-0 md:items-center justify-center shrink-0">
-                          <div className="flex flex-col gap-1.5 w-full md:w-48 justify-center">
-                            <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-wider text-gray-400">
-                              <span>Слоты</span>
-                              <span className="text-white font-black">{t.competitors_count || 0} / {maxParticipants}</span>
-                            </div>
-                            <div className="w-full h-2 bg-black/40 rounded-full overflow-hidden border border-white/5">
-                              <div
-                                className={cn(
-                                  "h-full rounded-full transition-all duration-500",
-                                  t.discipline === "cs2" ? "bg-orange-500" : t.discipline === "fifa" ? "bg-emerald-500" : "bg-red-500"
-                                )}
-                                style={{ width: `${slotsPercent}%` }}
-                              />
-                            </div>
+                        <div className="flex flex-col gap-1.5 w-full md:w-44 md:items-center justify-center shrink-0">
+                          <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-wider text-neutral-400 w-full">
+                            <span>Слоты</span>
+                            <span className="text-white font-mono font-bold">
+                              {t.competitors_count || 0} / {maxParticipants}
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 bg-black/40 rounded-full overflow-hidden border border-white/5">
+                            <div
+                              className="h-full rounded-full bg-[#f5a623] transition-all duration-500"
+                              style={{ width: `${slotsPercent}%` }}
+                            />
                           </div>
                         </div>
 
                         {/* Status & Entry Fee */}
                         <div className="flex items-center justify-between md:justify-end gap-6 md:flex-1 md:basis-0 shrink-0">
                           <div>
-                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 block mb-0.5">
+                            <span className="text-[10px] font-black uppercase tracking-widest text-neutral-500 block mb-0.5">
                               Взнос
                             </span>
                             <span className="text-sm font-black text-white block leading-none">
@@ -1280,18 +1254,18 @@ export function TournamentsFeedTab({
                             </span>
                           </div>
 
-                          <div className="flex flex-col items-end gap-1 shrink-0">
+                          <div className="flex flex-col items-end shrink-0">
                             {isStatusActive(t.status) ? (
-                              <span className="relative overflow-hidden text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-xl border bg-red-500/10 text-red-400 border-red-500/20 block text-center">
-                                <span className="relative z-10">● LIVE</span>
+                              <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-lg border bg-rose-500/10 text-rose-400 border-rose-500/20">
+                                ● LIVE
                               </span>
                             ) : (
                               <span
                                 className={cn(
-                                  "text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-xl border block text-center",
+                                  "text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-lg border",
                                   isStatusRegistration(t.status)
-                                    ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
-                                    : "bg-white/5 text-gray-400 border-white/10"
+                                    ? "bg-[#f5a623]/10 text-[#f5a623] border-[#f5a623]/25"
+                                    : "bg-white/[0.03] text-neutral-500 border-white/[0.06]"
                                 )}
                               >
                                 {isStatusRegistration(t.status) ? "Регистрация" : "Завершен"}

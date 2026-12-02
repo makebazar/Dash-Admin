@@ -112,7 +112,6 @@ export async function GET(
           maintenance_status: null,
           payment_history: [],
           bar_details: [],
-          leaderboard: null,
         },
       });
     }
@@ -181,7 +180,6 @@ export async function GET(
         maintenance_status: legacyEmp.maintenance_status || null,
         payment_history: legacyEmp.payment_history || [],
         bar_details: legacyEmp.bar_details || [],
-        leaderboard: legacyEmp.leaderboard || null,
       },
     });
   } catch (error) {

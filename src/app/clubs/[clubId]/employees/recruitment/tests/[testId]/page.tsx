@@ -296,7 +296,7 @@ export default function RecruitmentTestEditPage() {
     }
 
     return (
-        <PageShell maxWidth="5xl">
+        <PageShell maxWidth="6xl">
             <div className="space-y-8 pb-28 sm:pb-12">
             <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-8">
                 <div className="min-w-0">

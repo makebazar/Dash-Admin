@@ -30,7 +30,7 @@ export async function GET(
       await requireModuleAccess(String(clubId), "salaries", "view");
     }
 
-    const { reports, leaderboardState, leaderboardTop } =
+    const { reports } =
       await generateMonthlySalaryReport(clubId, month, year);
 
     // Get club timezone
@@ -50,12 +50,6 @@ export async function GET(
     return NextResponse.json({
       summary: filteredSummary,
       timezone,
-      leaderboard: leaderboardState
-        ? {
-            ...leaderboardState.meta,
-            top: leaderboardTop,
-          }
-        : null,
     });
   } catch (error: any) {
     console.error("Salary Summary Error:", error);

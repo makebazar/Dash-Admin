@@ -572,6 +572,7 @@ export async function getShiftZoneDiscrepancyReportInternal(
   clubId: string,
   shiftId: string,
   sessionUserId: string,
+  options?: { includeMatched?: boolean },
 ) {
   const shift = await getShiftForZoneAccountability(
     client,
@@ -803,7 +804,11 @@ export async function getShiftZoneDiscrepancyReportInternal(
       } else if (hasOpening && !hasClosing) {
         responsibilityType = "PROCESS_GAP";
         responsibilityLabel = "Только приемка";
-        explanation = `Есть стартовая приемка, но нет сдачи зоны. На старте уже было отклонение: по системе ${entry.opening_system_quantity ?? 0}, принято ${openingCounted}.`;
+        explanation =
+          entry.opening_system_quantity !== null &&
+          openingCounted === entry.opening_system_quantity
+            ? `Принято ${openingCounted} по системе, сдача зоны еще не выполнена.`
+            : `Есть стартовая приемка, но нет сдачи зоны. На старте уже было отклонение: по системе ${entry.opening_system_quantity ?? 0}, принято ${openingCounted}.`;
       } else if (openingCounted === null || closingCounted === null) {
         responsibilityType = "PROCESS_GAP";
         responsibilityLabel = "Сбой процесса";
@@ -821,6 +826,10 @@ export async function getShiftZoneDiscrepancyReportInternal(
         responsibilityLabel = "Сбой процесса";
         explanation =
           "Во время смены были внешние или неразмеченные движения по этой зоне.";
+      } else if ((difference ?? 0) === 0) {
+        responsibilityLabel = "Сошлось";
+        explanation =
+          "Приемка, движения и сдача за смену сошлись без расхождений.";
       } else if ((difference ?? 0) > 0) {
         explanation =
           "В конце смены обнаружен излишек при чистой приемке зоны.";
@@ -851,7 +860,7 @@ export async function getShiftZoneDiscrepancyReportInternal(
         movements: entry.movements,
       } satisfies ShiftZoneDiscrepancyRow;
     })
-    .filter((row) => (row.difference_quantity ?? 0) !== 0)
+    .filter((row) => options?.includeMatched || (row.difference_quantity ?? 0) !== 0)
     .sort(
       (a, b) => (a.difference_quantity ?? 0) - (b.difference_quantity ?? 0),
     );
@@ -860,6 +869,7 @@ export async function getShiftZoneDiscrepancyReportInternal(
 export async function getShiftZoneDiscrepancyReport(
   clubId: string,
   shiftId: string,
+  options?: { includeMatched?: boolean },
 ) {
   const sessionUserId = await requireClubAccess(clubId);
   const client = await import("@/db").then((m) => m.getClient());
@@ -869,6 +879,7 @@ export async function getShiftZoneDiscrepancyReport(
       clubId,
       shiftId,
       sessionUserId,
+      options,
     );
   } finally {
     client.release();

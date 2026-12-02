@@ -1,36 +1,37 @@
 "use client"
 
 import { useState, useEffect, useTransition, use } from "react"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { 
-    MessageSquare, Home, Users, Wallet, 
-    MoreHorizontal, Clock, CheckCircle2, XCircle, 
-    Monitor, User, Calendar, Filter, Send, Camera, X, Archive
-} from "lucide-react"
+import { Send, Archive } from "lucide-react"
 import { getAllClubRequests, updateRequestStatus, addAdminMessage } from "./actions"
 import { getRequestMessages, archiveRequest } from "@/app/employee/clubs/[clubId]/requests-actions"
-import { 
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter 
+import {
+    Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
-import { Label } from "@/components/ui/label"
+import { PageShell, PageHeader } from "@/components/layout/PageShell"
 import { cn } from "@/lib/utils"
 import Image from "next/image"
 
-const CATEGORIES: Record<string, any> = {
-    'HOUSEHOLD': { label: 'Хозяйственный', icon: Home, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
-    'HR': { label: 'Кадровый', icon: Users, color: 'text-purple-500', bg: 'bg-purple-500/10' },
-    'FINANCIAL': { label: 'Финансовый', icon: Wallet, color: 'text-amber-500', bg: 'bg-amber-500/10' },
-    'OTHER': { label: 'Другое', icon: MoreHorizontal, color: 'text-muted-foreground', bg: 'bg-slate-500/10' },
+const CATEGORIES: Record<string, { label: string }> = {
+    HOUSEHOLD: { label: "Хозяйственный" },
+    HR: { label: "Кадровый" },
+    FINANCIAL: { label: "Финансовый" },
+    OTHER: { label: "Другое" },
 }
 
-const PRIORITIES: Record<string, any> = {
-    'LOW': { label: 'Низкий', color: 'text-muted-foreground', bg: 'bg-slate-500/10' },
-    'MEDIUM': { label: 'Средний', color: 'text-blue-500', bg: 'bg-blue-500/10' },
-    'HIGH': { label: 'Высокий', color: 'text-orange-500', bg: 'bg-orange-500/10' },
-    'URGENT': { label: 'Критичный', color: 'text-red-500', bg: 'bg-red-500/10' },
+const PRIORITIES: Record<string, { label: string; color: string }> = {
+    LOW: { label: "Низкий", color: "text-slate-500 bg-slate-100" },
+    MEDIUM: { label: "Средний", color: "text-blue-700 bg-blue-50" },
+    HIGH: { label: "Высокий", color: "text-amber-700 bg-amber-50" },
+    URGENT: { label: "Критичный", color: "text-rose-700 bg-rose-50" },
+}
+
+const STATUS_META: Record<string, { label: string; color: string }> = {
+    PENDING: { label: "Ожидает", color: "text-slate-600 bg-slate-100" },
+    IN_PROGRESS: { label: "В работе", color: "text-blue-700 bg-blue-50" },
+    RESOLVED: { label: "Решено", color: "text-emerald-700 bg-emerald-50" },
+    REJECTED: { label: "Отклонено", color: "text-rose-700 bg-rose-50" },
 }
 
 export default function RequestsPage({ params }: { params: Promise<{ clubId: string }> }) {
@@ -102,6 +103,7 @@ export default function RequestsPage({ params }: { params: Promise<{ clubId: str
                     admin_notes: adminNotes
                 })
                 setAdminNotes("")
+                setSelectedRequest((prev: any) => (prev ? { ...prev, status } : prev))
                 loadRequests()
                 loadMessages(selectedRequest.id)
             } catch (e) {
@@ -138,6 +140,9 @@ export default function RequestsPage({ params }: { params: Promise<{ clubId: str
         loadRequests()
     }
 
+    const activeCount = requests.filter(r => !r.is_archived).length
+    const archiveCount = requests.filter(r => r.is_archived).length
+
     const filteredRequests = requests.filter(req => {
         const matchesTab = activeTab === 'ACTIVE' ? !req.is_archived : req.is_archived
         if (!matchesTab) return false
@@ -147,175 +152,238 @@ export default function RequestsPage({ params }: { params: Promise<{ clubId: str
         return req.status === filterStatus
     })
 
-    const getStatusBadge = (status: string) => {
-        switch (status) {
-            case 'PENDING': return <Badge variant="outline" className="bg-slate-500/10 text-muted-foreground border-slate-500/20">Ожидает</Badge>
-            case 'IN_PROGRESS': return <Badge variant="outline" className="bg-blue-500/10 text-blue-500 border-blue-500/20">В работе</Badge>
-            case 'RESOLVED': return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20">Решено</Badge>
-            case 'REJECTED': return <Badge variant="outline" className="bg-red-500/10 text-red-500 border-red-500/20">Отклонено</Badge>
-            default: return null
-        }
+    const renderStatusPill = (status: string) => {
+        const meta = STATUS_META[status]
+        if (!meta) return null
+        return (
+            <span className={cn("inline-flex shrink-0 items-center rounded-lg px-2 py-0.5 text-[11px] font-semibold", meta.color)}>
+                {meta.label}
+            </span>
+        )
     }
 
     return (
-        <div className="p-4 md:p-8 space-y-6 max-w-7xl mx-auto">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight">Обратная связь</h1>
-                    <p className="text-muted-foreground">Управление сообщениями от сотрудников</p>
+        <PageShell maxWidth="6xl">
+            <PageHeader
+                title="Обратная связь"
+                description="Обращения и сообщения от сотрудников клуба"
+            >
+                <div className="flex w-full items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs sm:w-auto">
+                    {([
+                        { id: "ACTIVE", label: "Активные", count: activeCount },
+                        { id: "ARCHIVE", label: "Архив", count: archiveCount },
+                    ] as const).map((tab) => {
+                        const isActive = activeTab === tab.id
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setActiveTab(tab.id)}
+                                className={cn(
+                                    "flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-all sm:flex-none cursor-pointer",
+                                    isActive
+                                        ? "bg-slate-900 text-white font-semibold shadow-xs"
+                                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                )}
+                            >
+                                <span>{tab.label}</span>
+                                {tab.count > 0 && (
+                                    <span
+                                        className={cn(
+                                            "rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold",
+                                            isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                                        )}
+                                    >
+                                        {tab.count}
+                                    </span>
+                                )}
+                            </button>
+                        )
+                    })}
                 </div>
-                
-                <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0">
-                    <Button 
-                        variant={activeTab === "ACTIVE" ? "default" : "outline"} 
-                        size="sm" 
-                        onClick={() => setActiveTab("ACTIVE")}
-                        className="rounded-full px-6"
-                    >
-                        Активные
-                    </Button>
-                    <Button 
-                        variant={activeTab === "ARCHIVE" ? "default" : "outline"} 
-                        size="sm" 
-                        onClick={() => setActiveTab("ARCHIVE")}
-                        className="rounded-full px-6"
-                    >
-                        Архив
-                    </Button>
-                </div>
-            </div>
+            </PageHeader>
 
-            <div className="flex items-center gap-2 border-b pb-4 overflow-x-auto">
-                <Button variant={filterStatus === "ALL" ? "secondary" : "ghost"} size="sm" onClick={() => setFilterStatus("ALL")} className="text-xs">Все</Button>
-                <Button variant={filterStatus === "OPEN" ? "secondary" : "ghost"} size="sm" onClick={() => setFilterStatus("OPEN")} className="text-xs">Открытые</Button>
-                <Button variant={filterStatus === "PENDING" ? "secondary" : "ghost"} size="sm" onClick={() => setFilterStatus("PENDING")} className="text-xs">Новые</Button>
-                <Button variant={filterStatus === "RESOLVED" ? "secondary" : "ghost"} size="sm" onClick={() => setFilterStatus("RESOLVED")} className="text-xs">Решенные</Button>
+            {/* Status Filter Bar */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                {[
+                    { id: "ALL", label: "Все" },
+                    { id: "OPEN", label: "Открытые" },
+                    { id: "PENDING", label: "Новые" },
+                    { id: "RESOLVED", label: "Решённые" },
+                ].map((f) => {
+                    const isActive = filterStatus === f.id
+                    return (
+                        <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFilterStatus(f.id)}
+                            className={cn(
+                                "min-h-9 shrink-0 rounded-xl border px-3.5 text-xs font-medium transition-all active:scale-95 cursor-pointer",
+                                isActive
+                                    ? "border-slate-900 bg-slate-900 text-white font-semibold"
+                                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                            )}
+                        >
+                            {f.label}
+                        </button>
+                    )
+                })}
             </div>
 
             {isLoading ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4">
                     {[1, 2, 3].map(i => (
-                        <Card key={i} className="animate-pulse h-48 bg-muted/50" />
+                        <div key={i} className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white" />
                     ))}
                 </div>
             ) : filteredRequests.length === 0 ? (
-                <Card className="border-dashed flex flex-col items-center justify-center py-20">
-                    <div className="h-16 w-16 bg-muted rounded-full flex items-center justify-center mb-4 text-muted-foreground">
-                        <MessageSquare className="h-8 w-8" />
-                    </div>
-                    <p className="text-lg font-medium text-muted-foreground">Сообщений не найдено</p>
-                    <p className="text-sm text-muted-foreground/60">Здесь будут отображаться обращения сотрудников</p>
-                </Card>
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center">
+                    <p className="text-base font-semibold text-slate-900">Сообщений не найдено</p>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-500">
+                        Здесь появятся обращения сотрудников по выбранному фильтру
+                    </p>
+                </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4">
                     {filteredRequests.map((req) => {
-                        const cat = CATEGORIES[req.category]
-                        const prio = PRIORITIES[req.priority]
+                        const cat = CATEGORIES[req.category] || CATEGORIES.OTHER
+                        const hasUnread = !req.is_read_by_employee
                         return (
-                            <Card 
-                                key={req.id} 
-                                className={cn(
-                                    "cursor-pointer hover:border-primary/50 transition-all relative overflow-hidden",
-                                    !req.is_read_by_employee && "ring-2 ring-purple-500/20 border-purple-500/50"
-                                )}
+                            <button
+                                key={req.id}
+                                type="button"
                                 onClick={() => {
                                     setSelectedRequest(req)
                                     setAdminNotes(req.admin_notes || "")
                                 }}
-                            >
-                                {!req.is_read_by_employee && (
-                                    <div className="absolute top-0 right-0 bg-purple-500 text-primary-foreground text-[8px] px-2 py-0.5 font-bold rounded-bl-lg uppercase">
-                                        Ответ сотрудника
-                                    </div>
+                                className={cn(
+                                    "group flex flex-col justify-between rounded-2xl border bg-white p-5 text-left transition-all hover:border-slate-300 active:scale-[0.99] cursor-pointer",
+                                    hasUnread ? "border-slate-900" : "border-slate-200"
                                 )}
-                                <CardHeader className="p-4 pb-2 flex-row items-start justify-between space-y-0">
-                                    <div className="flex items-center gap-2">
-                                        <div className={cn("p-2 rounded-lg", cat.bg)}>
-                                            <cat.icon className={cn("h-4 w-4", cat.color)} />
-                                        </div>
-                                        <div className="space-y-0.5">
-                                            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">{cat.label}</p>
-                                            <CardTitle className="text-sm truncate max-w-37.5">{req.title}</CardTitle>
-                                        </div>
+                            >
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                            {cat.label}
+                                        </span>
+                                        {renderStatusPill(req.status)}
                                     </div>
-                                    {getStatusBadge(req.status)}
-                                </CardHeader>
-                                <CardContent className="p-4 pt-2 space-y-4">
-                                    <p className="text-xs text-muted-foreground line-clamp-2 min-h-[2.5rem]">
-                                        {req.description}
-                                    </p>
-                                    
-                                    <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-2 border-t">
-                                        <div className="flex items-center gap-1.5">
-                                            <User className="h-3 w-3" />
-                                            <span>{req.user_name}</span>
+
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            {hasUnread && (
+                                                <span className="h-2 w-2 shrink-0 rounded-full bg-slate-900" title="Ответ сотрудника" />
+                                            )}
+                                            <h3 className="truncate text-base font-semibold tracking-tight text-slate-900">
+                                                {req.title}
+                                            </h3>
                                         </div>
-                                        <div className="flex items-center gap-1.5">
-                                            <Calendar className="h-3 w-3" />
-                                            <span>{new Date(req.created_at).toLocaleDateString('ru-RU')}</span>
-                                        </div>
+                                        <p className="mt-1.5 line-clamp-2 min-h-[2.5rem] text-xs sm:text-sm leading-relaxed text-slate-500">
+                                            {req.description}
+                                        </p>
                                     </div>
-                                </CardContent>
-                            </Card>
+                                </div>
+
+                                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+                                    <span className="truncate font-medium text-slate-700 mr-2">
+                                        {req.user_name}
+                                    </span>
+                                    <span className="shrink-0 tabular-nums text-slate-400">
+                                        {new Date(req.created_at).toLocaleDateString('ru-RU')}
+                                    </span>
+                                </div>
+                            </button>
                         )
                     })}
                 </div>
             )}
 
-            {/* Detail Dialog */}
-            <Dialog open={!!selectedRequest} onOpenChange={() => setSelectedRequest(null)}>
-                <DialogContent className="max-w-3xl h-[90dvh] flex flex-col p-0 overflow-hidden">
+            {/* Detail Dialog — full-height native sheet on mobile, clean modal on tablet/desktop */}
+            <Dialog open={!!selectedRequest} onOpenChange={(open) => !open && setSelectedRequest(null)}>
+                <DialogContent className="flex h-[100dvh] w-full max-w-2xl flex-col gap-0 overflow-hidden rounded-none border-0 bg-white p-0 sm:h-[85dvh] sm:rounded-2xl sm:border sm:border-slate-200">
                     {selectedRequest && (
                         <>
-                            <DialogHeader className="p-6 pb-2 shrink-0">
-                                <div className="flex items-center justify-between gap-4 mb-2">
-                                    <div className="flex items-center gap-2">
-                                        {getStatusBadge(selectedRequest.status)}
-                                        <Badge variant="outline" className={cn(PRIORITIES[selectedRequest.priority].bg, PRIORITIES[selectedRequest.priority].color)}>
-                                            {PRIORITIES[selectedRequest.priority].label}
-                                        </Badge>
+                            <DialogHeader className="shrink-0 border-b border-slate-200 px-5 pb-4 pt-[calc(1.25rem+env(safe-area-inset-top))] text-left sm:p-6">
+                                <div className="mb-2 flex items-center justify-between gap-2 pr-8">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        {renderStatusPill(selectedRequest.status)}
+                                        {PRIORITIES[selectedRequest.priority] && (
+                                            <span
+                                                className={cn(
+                                                    "inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-semibold",
+                                                    PRIORITIES[selectedRequest.priority].color
+                                                )}
+                                            >
+                                                {PRIORITIES[selectedRequest.priority].label}
+                                            </span>
+                                        )}
                                     </div>
                                     {!selectedRequest.is_archived && (
-                                        <Button variant="ghost" size="sm" onClick={() => handleArchive(selectedRequest.id)} className="text-muted-foreground hover:text-red-500 h-8 text-[10px] uppercase font-bold">
-                                            <Archive className="h-3.5 w-3.5 mr-1.5" />
-                                            В архив
-                                        </Button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleArchive(selectedRequest.id)}
+                                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                        >
+                                            <Archive className="h-3.5 w-3.5" />
+                                            <span>В архив</span>
+                                        </button>
                                     )}
                                 </div>
-                                <DialogTitle className="text-xl">{selectedRequest.title}</DialogTitle>
-                                <DialogDescription className="flex items-center gap-4 mt-2">
-                                    <span className="flex items-center gap-1 font-bold text-foreground"><User className="h-3 w-3" /> {selectedRequest.user_name}</span>
-                                    <span className="flex items-center gap-1"><Clock className="h-3 w-3" /> {new Date(selectedRequest.created_at).toLocaleString('ru-RU')}</span>
+                                <DialogTitle className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+                                    {selectedRequest.title}
+                                </DialogTitle>
+                                <DialogDescription className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                                    <span className="font-semibold text-slate-700">{selectedRequest.user_name}</span>
+                                    <span className="tabular-nums">
+                                        {new Date(selectedRequest.created_at).toLocaleString('ru-RU')}
+                                    </span>
                                 </DialogDescription>
                             </DialogHeader>
 
-                            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-muted/10">
-                                {/* Chat Thread */}
+                            <div className="flex-1 overflow-y-auto bg-[#FAFAFA] px-4 py-5 sm:p-6">
                                 <div className="space-y-4">
-                                    {messages.map((msg, idx) => {
+                                    {messages.map((msg) => {
                                         const isEmployee = msg.sender_id === selectedRequest.user_id
                                         return (
-                                            <div key={msg.id} className={cn(
-                                                "flex flex-col max-w-[85%]",
-                                                !isEmployee ? "ml-auto items-end" : "mr-auto items-start"
-                                            )}>
-                                                <div className={cn(
-                                                    "p-4 rounded-2xl text-sm shadow-sm border",
-                                                    !isEmployee ? "bg-primary text-primary-foreground border-primary rounded-tr-none" : "bg-card border-border rounded-tl-none"
-                                                )}>
+                                            <div
+                                                key={msg.id}
+                                                className={cn(
+                                                    "flex max-w-[85%] flex-col",
+                                                    !isEmployee ? "ml-auto items-end" : "mr-auto items-start"
+                                                )}
+                                            >
+                                                <div
+                                                    className={cn(
+                                                        "rounded-2xl border px-4 py-3 text-sm leading-relaxed",
+                                                        !isEmployee
+                                                            ? "rounded-tr-sm border-slate-900 bg-slate-900 text-white"
+                                                            : "rounded-tl-sm border-slate-200 bg-white text-slate-900"
+                                                    )}
+                                                >
                                                     <p className="whitespace-pre-wrap">{msg.message}</p>
                                                     {msg.photo_urls && msg.photo_urls.length > 0 && (
-                                                        <div className="grid grid-cols-2 gap-2 mt-3">
+                                                        <div className="mt-3 grid grid-cols-2 gap-2">
                                                             {msg.photo_urls.map((url: string, i: number) => (
-                                                                <a key={i} href={url} target="_blank" rel="noreferrer" className="relative h-32 w-full rounded-lg overflow-hidden border border-primary/10">
+                                                                <a
+                                                                    key={i}
+                                                                    href={url}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    className="relative h-32 w-full overflow-hidden rounded-xl border border-black/10"
+                                                                >
                                                                     <Image src={url} alt="Attached" fill className="object-cover" />
                                                                 </a>
                                                             ))}
                                                         </div>
                                                     )}
                                                 </div>
-                                                <span className="text-[10px] text-muted-foreground mt-1.5 px-1">
-                                                    {new Date(msg.created_at).toLocaleString('ru-RU', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}
+                                                <span className="mt-1 px-1 text-[10px] tabular-nums text-slate-400">
+                                                    {new Date(msg.created_at).toLocaleString('ru-RU', {
+                                                        hour: '2-digit',
+                                                        minute: '2-digit',
+                                                        day: 'numeric',
+                                                        month: 'short',
+                                                    })}
                                                 </span>
                                             </div>
                                         )
@@ -323,34 +391,56 @@ export default function RequestsPage({ params }: { params: Promise<{ clubId: str
                                 </div>
                             </div>
 
-                            <div className="p-6 border-t bg-card space-y-4 shrink-0">
-                                <div className="flex gap-2">
-                                    <Textarea 
+                            {/* Thumb-zone bottom controls */}
+                            <div className="shrink-0 space-y-3 border-t border-slate-200 bg-white px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
+                                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                                    <span className="mr-1 shrink-0 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                        Статус
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleUpdateStatus('IN_PROGRESS')}
+                                        className="min-h-8 shrink-0 rounded-lg border border-blue-200 bg-blue-50/60 px-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100 cursor-pointer"
+                                    >
+                                        В работу
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleUpdateStatus('RESOLVED')}
+                                        className="min-h-8 shrink-0 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 cursor-pointer"
+                                    >
+                                        Решено
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleUpdateStatus('REJECTED')}
+                                        className="min-h-8 shrink-0 rounded-lg border border-rose-200 bg-rose-50/60 px-3 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 cursor-pointer"
+                                    >
+                                        Отклонить
+                                    </button>
+                                </div>
+
+                                <div className="flex items-end gap-2">
+                                    <Textarea
                                         placeholder="Напишите сообщение сотруднику..."
                                         value={newMessage}
                                         onChange={(e) => setNewMessage(e.target.value)}
-                                        className="min-h-[80px] rounded-xl resize-none"
+                                        className="min-h-12 max-h-32 resize-none rounded-xl border-slate-200 bg-[#FAFAFA] text-sm focus-visible:bg-white"
                                     />
-                                    <Button 
-                                        className="h-auto px-6 rounded-xl"
+                                    <Button
+                                        className="h-12 w-12 shrink-0 rounded-xl bg-slate-900 p-0 text-white hover:bg-slate-800"
                                         onClick={handleSendMessage}
                                         disabled={isPending || !newMessage.trim()}
+                                        aria-label="Отправить"
                                     >
-                                        <Send className="h-5 w-5" />
+                                        <Send className="h-4 w-4" />
                                     </Button>
-                                </div>
-
-                                <div className="flex items-center gap-2 pt-2 border-t">
-                                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider mr-2">Изменить статус:</span>
-                                    <Button size="sm" variant="outline" className="rounded-full text-[10px] uppercase font-bold border-blue-200 text-blue-600 hover:bg-blue-50" onClick={() => handleUpdateStatus('IN_PROGRESS')}>В работу</Button>
-                                    <Button size="sm" variant="outline" className="rounded-full text-[10px] uppercase font-bold border-emerald-200 text-emerald-600 hover:bg-emerald-50" onClick={() => handleUpdateStatus('RESOLVED')}>Решено</Button>
-                                    <Button size="sm" variant="outline" className="rounded-full text-[10px] uppercase font-bold border-red-200 text-red-600 hover:bg-red-50" onClick={() => handleUpdateStatus('REJECTED')}>Отклонить</Button>
                                 </div>
                             </div>
                         </>
                     )}
                 </DialogContent>
             </Dialog>
-        </div>
+        </PageShell>
     )
 }

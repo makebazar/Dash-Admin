@@ -90,9 +90,9 @@ export function EditShiftDialog({
   // Reset form when editingShift changes
   useEffect(() => {
     if (editingShift) {
-      setEditCashIncome(String(editingShift.cash_income || ""));
-      setEditCardIncome(String(editingShift.card_income || ""));
-      setEditExpenses(String(editingShift.expenses || ""));
+      setEditCashIncome(String(getMetricValue(editingShift, "cash_income") || ""));
+      setEditCardIncome(String(getMetricValue(editingShift, "card_income") || ""));
+      setEditExpenses(String(getMetricValue(editingShift, "expenses") || ""));
       setEditComment(editingShift.report_comment || "");
       setEditOwnerNotes(editingShift.owner_notes || "");
       setEditShiftType(editingShift.shift_type || "DAY");

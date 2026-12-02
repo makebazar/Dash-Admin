@@ -127,7 +127,6 @@ export async function GET(
           total_kpi_bonuses: 0,
           virtual_total: 0,
         },
-        leaderboard: null,
         standard_monthly_shifts: 15,
         completed_shifts_count: 0,
       });
@@ -226,7 +225,6 @@ export async function GET(
         total_kpi_bonuses: totalKpiReal,
         virtual_total: totalVirtual,
       },
-      leaderboard: legacyEmp?.leaderboard || null,
       standard_monthly_shifts: empReport.metrics.planned_shifts,
       completed_shifts_count: completed_shifts_count,
     });

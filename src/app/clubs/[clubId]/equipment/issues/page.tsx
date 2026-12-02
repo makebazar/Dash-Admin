@@ -3,19 +3,11 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-  AlertTriangle,
-  Plus,
-  Search,
-  Clock3,
   ChevronRight,
   Loader2,
-  ChevronLeft,
-  Monitor,
-  MessageSquare,
   Check,
-  MapPin,
-  Wrench,
-  UserPlus,
+  Plus,
+  Search,
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -45,7 +37,17 @@ import {
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { PageShell } from "@/components/layout/PageShell";
+import {
+  PageShell,
+  PageHeader,
+  StatCard,
+  FilterBar,
+  PillTabs,
+  StatusDot,
+  EmptyState,
+  SearchInput,
+  ListRowsSkeleton,
+} from "@/components/layout/PageShell";
 import { COMPONENT_TYPES } from "@/lib/equipment-status";
 
 interface Issue {
@@ -503,235 +505,150 @@ export default function IssuesBoard() {
   };
 
   return (
-    <PageShell maxWidth="5xl">
-      <div className="space-y-8 pb-28 sm:pb-12">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-8">
-            <div className="min-w-0">
-              <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 truncate">
-                Инциденты
-              </h1>
-              <p className="text-slate-500 text-lg mt-2">
-                Отслеживание проблем, ремонтов и статуса оборудования
-              </p>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
-              <Button
-                asChild
-                variant="outline"
-                className="hidden md:inline-flex md:w-auto rounded-xl h-11 px-6 font-medium"
-              >
-                <Link href={`/clubs/${clubId}/equipment`}>
-                  <ChevronLeft className="mr-2 h-4 w-4" />
-                  Назад
-                </Link>
-              </Button>
-              <Button
-                onClick={() => setIsCreateOpen(true)}
-                className="w-full bg-slate-900 text-white shadow-sm hover:bg-slate-800 sm:w-auto rounded-xl h-11 px-6 font-medium"
-              >
-                <Plus className="mr-2 h-4 w-4" />
-                Сообщить о проблеме
-              </Button>
-            </div>
-          </div>
+    <PageShell maxWidth="6xl">
+      <div className="space-y-6">
+        <PageHeader
+          title="Инциденты"
+          description="Отслеживание проблем, ремонтов и статуса оборудования"
+          backHref={`/clubs/${clubId}/equipment`}
+          backLabel="Оборудование"
+          mobileActions={
+            <Button
+              onClick={() => setIsCreateOpen(true)}
+              className="flex-1 min-w-0"
+            >
+              <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+              <span className="truncate">Сообщить</span>
+            </Button>
+          }
+        >
+          <Button
+            onClick={() => setIsCreateOpen(true)}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Сообщить о проблеме
+          </Button>
+        </PageHeader>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 sm:gap-4">
+          <StatCard label="Всего" value={issueStats.total} />
+          <StatCard label="Открытые" value={issueStats.open} />
+          <StatCard
+            label="В работе"
+            value={issueStats.inProgress}
+            tone={issueStats.inProgress > 0 ? "info" : "neutral"}
+          />
+          <StatCard
+            label="Критичные"
+            value={issueStats.critical}
+            tone={issueStats.critical > 0 ? "danger" : "neutral"}
+          />
+          <StatCard
+            label="Без отв."
+            value={issueStats.unassigned}
+            tone={issueStats.unassigned > 0 ? "warning" : "neutral"}
+            className="col-span-2 sm:col-span-1"
+          />
         </div>
 
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col justify-between h-35">
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-sm font-medium text-slate-500 leading-tight">
-                Всего инцидентов
-              </p>
-              <div className="rounded-2xl bg-slate-100 p-2.5 text-slate-700 shrink-0">
-                <MessageSquare className="h-5 w-5" />
-              </div>
-            </div>
-            <h3 className="text-3xl font-bold text-slate-900">
-              {issueStats.total}
-            </h3>
-          </div>
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col justify-between h-35">
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-sm font-medium text-slate-500 leading-tight">
-                Открытые
-              </p>
-              <div className="rounded-2xl bg-slate-100 p-2.5 text-slate-700 shrink-0">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-            </div>
-            <h3 className="text-3xl font-bold text-slate-900">
-              {issueStats.open}
-            </h3>
-          </div>
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col justify-between h-35">
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-sm font-medium text-slate-500 leading-tight">
-                В работе
-              </p>
-              <div className="rounded-2xl bg-blue-50 p-2.5 text-blue-600 shrink-0">
-                <Wrench className="h-5 w-5" />
-              </div>
-            </div>
-            <h3 className="text-3xl font-bold text-blue-600">
-              {issueStats.inProgress}
-            </h3>
-          </div>
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col justify-between h-35">
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-sm font-medium text-slate-500 leading-tight">
-                Требуют внимания
-              </p>
-              <div className="rounded-2xl bg-rose-50 p-2.5 text-rose-600 shrink-0">
-                <Clock3 className="h-5 w-5" />
-              </div>
-            </div>
-            <h3 className="text-3xl font-bold text-rose-600">
-              {issueStats.critical}
-            </h3>
-          </div>
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col justify-between h-35">
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-sm font-medium text-slate-500 leading-tight">
-                Без ответственного
-              </p>
-              <div className="rounded-2xl bg-amber-50 p-2.5 text-amber-600 shrink-0">
-                <UserPlus className="h-5 w-5" />
-              </div>
-            </div>
-            <h3 className="text-3xl font-bold text-amber-600">
-              {issueStats.unassigned}
-            </h3>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">
-          <div className="space-y-6">
-            <div className="flex flex-col gap-4">
-              <div className="relative w-full">
-                <Search className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-                <Input
-                  placeholder="Поиск по проблеме, описанию или оборудованию..."
-                  className="h-12 border-slate-200 bg-slate-50/50 pl-10 rounded-xl font-medium text-slate-900 focus:bg-white"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
-              <div className="flex justify-start">
-                <Tabs
-                  defaultValue="OPEN"
-                  value={activeTab}
-                  onValueChange={setActiveTab}
-                  className="w-full"
-                >
-                  <TabsList className="flex h-auto w-full justify-start gap-8 overflow-x-auto rounded-none border-b border-slate-200 bg-transparent p-0 mb-6">
-                    {statusTabItems.map((item) => (
-                      <TabsTrigger
-                        key={item.value}
-                        value={item.value}
-                        className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-4 pt-2 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent transition-all"
-                      >
-                        {item.label}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
-              </div>
-            </div>
-            <div className="text-xs text-muted-foreground">
+        <FilterBar>
+          <SearchInput
+            placeholder="Поиск по проблеме, описанию или оборудованию..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <PillTabs
+              items={statusTabItems}
+              value={activeTab}
+              onChange={setActiveTab}
+              fullWidthOnMobile
+            />
+            <div className="text-xs font-medium text-slate-500 tabular-nums">
               Мест:{" "}
-              <span className="font-medium text-foreground">
+              <span className="font-semibold text-slate-900">
                 {groupedIssues.length}
               </span>
               {" · "}
               Инцидентов:{" "}
-              <span className="font-medium text-foreground">
+              <span className="font-semibold text-slate-900">
                 {filteredIssues.length}
               </span>
             </div>
           </div>
-        </div>
+        </FilterBar>
 
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="space-y-4 p-4 sm:p-6">
-            {isLoading ? (
-              <div className="flex h-40 flex-col items-center justify-center text-center">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Загрузка инцидентов...
-                </p>
-              </div>
-            ) : groupedIssues.length === 0 ? (
-              <div className="flex h-48 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 text-center">
-                <MessageSquare className="h-8 w-8 text-slate-300" />
-                <p className="mt-2 text-sm font-medium">Ничего не найдено</p>
-                <p className="text-xs text-muted-foreground">
-                  Измени фильтры или создай новый инцидент
-                </p>
-              </div>
-            ) : (
-              groupedIssues.map((group) => {
-                const isExpanded = expandedGroupKeys.includes(group.key);
+        {isLoading ? (
+          <ListRowsSkeleton count={4} />
+        ) : groupedIssues.length === 0 ? (
+          <EmptyState
+            title="Ничего не найдено"
+            description="Измените фильтры или создайте новый инцидент"
+          />
+        ) : (
+          <div className="space-y-3">
+            {groupedIssues.map((group) => {
+              const isExpanded = expandedGroupKeys.includes(group.key);
 
-                return (
-                  <div
-                    key={group.key}
-                    className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+              return (
+                <div
+                  key={group.key}
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.key)}
+                    className="w-full px-4 py-4 sm:px-5 text-left transition-colors hover:bg-slate-50/80 cursor-pointer"
                   >
-                    <button
-                      type="button"
-                      onClick={() => toggleGroup(group.key)}
-                      className="w-full border-b border-slate-100 bg-slate-50/50 px-5 py-4 text-left hover:bg-slate-50 transition-colors"
-                    >
-                      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ChevronRight
+                          className={cn(
+                            "h-4 w-4 shrink-0 text-slate-400 transition-transform",
+                            isExpanded && "rotate-90 text-slate-900",
+                          )}
+                        />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2.5">
-                            <ChevronRight
-                              className={cn(
-                                "h-4 w-4 shrink-0 text-slate-500 transition-transform",
-                                isExpanded && "rotate-90",
-                              )}
-                            />
-                            <div className="min-w-0">
-                              <div className="truncate text-base font-semibold text-slate-900">
-                                {group.place}
-                              </div>
-                              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                                <MapPin className="h-3 w-3" />
-                                <span>{group.zone}</span>
-                                <span>•</span>
-                                <span>{group.items.length} инцид.</span>
-                              </div>
-                            </div>
+                          <div className="flex items-baseline gap-2">
+                            <span className="truncate text-sm sm:text-base font-semibold text-slate-900">
+                              {group.place}
+                            </span>
+                            <span className="shrink-0 text-xs text-slate-400">
+                              · {group.items.length} инцид.
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            {group.zone}
                           </div>
                         </div>
-                        <div className="flex flex-wrap gap-1.5 pl-6 lg:pl-0">
-                          {group.open > 0 ? (
-                            <Badge className="h-6 bg-slate-100 text-slate-700 hover:bg-slate-100">
-                              {group.open} открыто
-                            </Badge>
-                          ) : null}
-                          {group.inProgress > 0 ? (
-                            <Badge className="h-6 bg-blue-50 text-blue-700 hover:bg-blue-50">
-                              {group.inProgress} в работе
-                            </Badge>
-                          ) : null}
-                          {group.critical > 0 ? (
-                            <Badge className="h-6 bg-rose-50 text-rose-700 hover:bg-rose-50">
-                              {group.critical} важных
-                            </Badge>
-                          ) : null}
-                          {group.closed > 0 ? (
-                            <Badge className="h-6 bg-emerald-50 text-emerald-700 hover:bg-emerald-50">
-                              {group.closed} закрыто
-                            </Badge>
-                          ) : null}
-                        </div>
                       </div>
-                    </button>
+                      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 pl-7 sm:pl-0">
+                        {group.open > 0 ? (
+                          <StatusDot tone="neutral">
+                            {group.open} открыто
+                          </StatusDot>
+                        ) : null}
+                        {group.inProgress > 0 ? (
+                          <StatusDot tone="info">
+                            {group.inProgress} в работе
+                          </StatusDot>
+                        ) : null}
+                        {group.critical > 0 ? (
+                          <StatusDot tone="danger">
+                            {group.critical} важных
+                          </StatusDot>
+                        ) : null}
+                        {group.closed > 0 ? (
+                          <StatusDot tone="success">
+                            {group.closed} закрыто
+                          </StatusDot>
+                        ) : null}
+                      </div>
+                    </div>
+                  </button>
 
-                    {isExpanded ? (
-                      <div className="space-y-4 p-4">
+                  {isExpanded ? (
+                    <div className="space-y-3 border-t border-slate-100 bg-[#FAFAFA]/60 p-4 sm:p-5">
                         {(() => {
                           const issuesByEq = new Map<string, Issue[]>();
                           group.items.forEach((i) => {
@@ -781,7 +698,6 @@ export default function IssuesBoard() {
                                     {issue.description || "Без описания"}
                                   </div>
                                   <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-700">
-                                    <Monitor className="h-3.5 w-3.5 text-slate-500" />
                                     <span className="font-medium">
                                       {issue.equipment_name}
                                     </span>
@@ -870,12 +786,9 @@ export default function IssuesBoard() {
                                     </div>
                                   ) : (
                                     <div className="flex items-center justify-between px-2 py-1">
-                                      <div className="flex items-center gap-2">
-                                        <Monitor className="h-4 w-4 text-slate-400" />
-                                        <span className="text-sm font-bold text-slate-700">
-                                          {pcAtPlace.name}
-                                        </span>
-                                      </div>
+                                      <span className="text-sm font-bold text-slate-700">
+                                        {pcAtPlace.name}
+                                      </span>
                                       <Badge
                                         variant="secondary"
                                         className="bg-white text-slate-500"
@@ -941,13 +854,12 @@ export default function IssuesBoard() {
                     ) : null}
                   </div>
                 );
-              })
-            )}
+              })}
           </div>
-        </div>
+        )}
 
         <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-          <DialogContent className="sm:max-w-125 rounded-3xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
+          <DialogContent className="sm:max-w-125 rounded-2xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="text-2xl font-bold">
                 Сообщить о неисправности
@@ -1330,22 +1242,6 @@ export default function IssuesBoard() {
             </form>
           </DialogContent>
         </Dialog>
-
-        {/* Mobile Bottom Back Button */}
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/80 p-4 backdrop-blur-xl md:hidden pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <div className="mx-auto flex max-w-400 gap-2">
-            <Button
-              asChild
-              variant="outline"
-              className="flex-1 h-12 rounded-xl border-slate-200 text-slate-700 bg-white font-medium"
-            >
-              <Link href={`/clubs/${clubId}/equipment`}>
-                <ChevronLeft className="mr-2 h-4 w-4" />
-                Назад
-              </Link>
-            </Button>
-          </div>
-        </div>
       </div>
     </PageShell>
   );

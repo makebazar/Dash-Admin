@@ -451,8 +451,18 @@ export async function syncSmartShellShifts(
         message: `Создана и синхронизирована смена SmartShell #${ssShiftId} (${receiptsCount} чеков)`,
       };
     } else {
-      // Смена уже есть, обновим показатели выручки, чеков и время синхронизации
+      // Смена уже есть — не перезаписываем закрытые/подтверждённые смены и правки владельца
       const existing = existingShiftRes.rows[0];
+      if (existing.status === 'CLOSED' || existing.status === 'VERIFIED') {
+        lastSyncByClub.set(clubIdInt, Date.now());
+        return {
+          synced: true,
+          activeShift,
+          dbShiftId: existing.id,
+          message: `Смена SmartShell #${ssShiftId} уже закрыта в DashAdmin, данные не перезаписаны`,
+        };
+      }
+
       await query(
         `UPDATE shifts 
          SET club_id = $1,
@@ -463,7 +473,7 @@ export async function syncSmartShellShifts(
              report_comment = COALESCE($4, report_comment), 
              report_data = COALESCE(report_data, '{}'::jsonb) || $5::jsonb,
              smartshell_synced_at = NOW() 
-         WHERE id = $6`,
+         WHERE id = $6 AND status IN ('OPEN', 'ACTIVE')`,
         [clubIdInt, cashIncome, cardIncome, reportComment, JSON.stringify(reportData), existing.id, ssShiftId]
       );
 

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Card } from "@/components/ui/card";
+import { EmptyState, PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { WorkScheduleGrid } from "@/components/schedule/WorkScheduleGrid";
 
 export default function SchedulePage() {
@@ -49,11 +49,6 @@ export default function SchedulePage() {
     };
     fetchPermissions();
   }, [clubId]);
-
-  useEffect(() => {
-    setMonth(initialMonth);
-    setYear(initialYear);
-  }, [initialMonth, initialYear]);
 
   useEffect(() => {
     setMonth(initialMonth);
@@ -118,79 +113,65 @@ export default function SchedulePage() {
   ];
 
   return (
-    <div className="flex min-h-screen bg-[#FAFAFA] flex-col font-sans text-slate-900 selection:bg-black/10">
-      <main className="mx-auto max-w-6xl w-full flex-1 px-4 sm:px-6 md:px-8 py-8 md:py-12 lg:py-20">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-12">
-          <div className="space-y-3">
-            <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900">
-              График работы
-            </h1>
-            <p className="text-slate-500 text-lg">
-              Планирование смен сотрудников по дням месяца
-            </p>
+    <PageShell maxWidth="6xl">
+      <PageHeader
+        title="График работы"
+        description="Планирование смен сотрудников по дням месяца"
+        hideMobileBar
+      >
+        <div className="flex w-full sm:w-auto items-center justify-between gap-1 bg-white border border-slate-200 rounded-xl h-10 p-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-lg shrink-0 text-slate-500 hover:text-slate-900"
+            onClick={() => handleMonthChange(-1)}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <div className="flex min-w-36 items-center justify-center gap-1.5 px-2 text-center">
+            <span className="text-sm font-semibold tracking-tight text-slate-900 capitalize">
+              {monthNames[month - 1]}
+            </span>
+            <span className="text-sm font-medium text-slate-400">{year}</span>
           </div>
-
-          <div className="flex w-full sm:w-auto items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-2 shadow-sm">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-12 w-12 rounded-xl shrink-0 text-slate-500 hover:text-black hover:bg-slate-50 transition-colors"
-              onClick={() => handleMonthChange(-1)}
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </Button>
-            <div className="flex min-w-40 items-center justify-center gap-2 px-4 text-center">
-              <span className="text-lg font-bold tracking-tight text-slate-900 capitalize">
-                {monthNames[month - 1]}
-              </span>
-              <span className="text-lg font-medium text-slate-400">{year}</span>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-12 w-12 rounded-xl shrink-0 text-slate-500 hover:text-black hover:bg-slate-50 transition-colors"
-              onClick={() => handleMonthChange(1)}
-            >
-              <ChevronRight className="h-5 w-5" />
-            </Button>
-          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-lg shrink-0 text-slate-500 hover:text-slate-900"
+            onClick={() => handleMonthChange(1)}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
         </div>
+      </PageHeader>
 
-        {isLoading ? (
-          <div className="flex items-center justify-center py-32">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
-          </div>
-        ) : data?.error ? (
-          <div className="py-20 bg-white rounded-3xl border border-slate-200 border-dashed text-center p-8">
-            <div className="text-rose-500 font-bold mb-3 text-lg">
-              Произошла ошибка при загрузке
-            </div>
-            <p className="text-slate-500 mb-6">{data.error}</p>
-            <Button
-              variant="outline"
-              className="h-12 rounded-xl px-6 border-slate-200 text-slate-700 hover:bg-slate-50 font-medium"
-              onClick={fetchData}
-            >
+      {isLoading ? (
+        <PageSkeleton />
+      ) : data?.error ? (
+        <EmptyState
+          title="Не удалось загрузить график"
+          description={data.error}
+          action={
+            <Button variant="outline" onClick={fetchData}>
               Попробовать снова
             </Button>
-          </div>
-        ) : !data || !data.employees ? (
-          <div className="py-32 bg-white rounded-3xl border border-slate-200 border-dashed text-center">
-            <p className="text-slate-500 text-lg">
-              Данные не найдены или отсутствуют сотрудники
-            </p>
-          </div>
-        ) : (
-          <WorkScheduleGrid
-            clubId={clubId}
-            month={month}
-            year={year}
-            initialData={data}
-            refreshData={fetchData}
-            readOnly={scheduleAccess !== "edit"}
-          />
-        )}
-      </main>
-    </div>
+          }
+        />
+      ) : !data || !data.employees ? (
+        <EmptyState
+          title="Нет данных"
+          description="Данные не найдены или отсутствуют сотрудники"
+        />
+      ) : (
+        <WorkScheduleGrid
+          clubId={clubId}
+          month={month}
+          year={year}
+          initialData={data}
+          refreshData={fetchData}
+          readOnly={scheduleAccess !== "edit"}
+        />
+      )}
+    </PageShell>
   );
 }

@@ -33,7 +33,7 @@ export async function POST(request: Request) {
 
     // 1. Fetch tournament details
     const tournamentRes = await client.query(
-      `SELECT id, status, type, entry_fee, club_id, config FROM club_tournaments WHERE id = $1`,
+      `SELECT id, status, type, entry_fee, club_id, config, discipline FROM club_tournaments WHERE id = $1`,
       [tournamentId]
     );
 
@@ -122,7 +122,7 @@ export async function POST(request: Request) {
 
       if (isNumericTeamId) {
         const ptRes = await client.query(
-          `SELECT id, name, tag, logo_url, format_type, captain_phone, club_id 
+          `SELECT id, name, tag, logo_url, format_type, COALESCE(discipline, 'cs2') as discipline, captain_phone, club_id 
            FROM promo_teams 
            WHERE id = $1`,
           [Number(teamId)]
@@ -153,6 +153,18 @@ export async function POST(request: Request) {
         if (promoTeam.captain_phone !== caller.phone_number) {
           await client.query("ROLLBACK");
           return NextResponse.json({ error: "Регистрацию команды может произвести только её капитан" }, { status: 403 });
+        }
+
+        // Discipline compatibility check
+        const tourneyDiscipline = (tournament.discipline || "cs2").toLowerCase();
+        const teamDiscipline = (promoTeam.discipline || "cs2").toLowerCase();
+        if (teamDiscipline !== tourneyDiscipline) {
+          await client.query("ROLLBACK");
+          const tourneyName = tourneyDiscipline === "dota2" ? "Dota 2" : "CS2";
+          const teamName = teamDiscipline === "dota2" ? "Dota 2" : "CS2";
+          return NextResponse.json({
+            error: `Команда для дисциплины ${teamName} не может участвовать в турнире по ${tourneyName}. Выберите команду по ${tourneyName}.`
+          }, { status: 400 });
         }
 
         // Fetch team members

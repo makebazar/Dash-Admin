@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, Save, Globe, Building, MapPin, Sun, Moon, Plus, Trash2, Link2 } from "lucide-react"
-import { PageShell } from "@/components/layout/PageShell"
+import { PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell"
 
 // Common Russian timezones
 const TIMEZONES = [
@@ -30,6 +30,7 @@ interface ClubSettings {
     id: number
     name: string
     address: string
+    city?: string | null
     timezone: string
     day_start_hour: number
     night_start_hour: number
@@ -44,8 +45,7 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
     // Form state
     const [name, setName] = useState('')
     const [address, setAddress] = useState('')
-    const [ipAddress, setIpAddress] = useState('')
-    const [isDetectingIp, setIsDetectingIp] = useState(false)
+    const [city, setCity] = useState('')
     const [timezone, setTimezone] = useState('Europe/Moscow')
     const [dayStartHour, setDayStartHour] = useState(8)
     const [nightStartHour, setNightStartHour] = useState(20)
@@ -63,21 +63,6 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
     const [smartshellClubsList, setSmartshellClubsList] = useState<any[]>([])
     const [isTestingSmartshell, setIsTestingSmartshell] = useState(false)
     const [smartshellTestResult, setSmartshellTestResult] = useState<{ success: boolean; message: string } | null>(null)
-
-    const handleDetectIp = async () => {
-        setIsDetectingIp(true)
-        try {
-            const res = await fetch('https://api.ipify.org?format=json')
-            const data = await res.json()
-            if (data.ip) {
-                setIpAddress(data.ip)
-            }
-        } catch {
-            alert('Не удалось автоматически определить IP. Пожалуйста, укажите вручную.')
-        } finally {
-            setIsDetectingIp(false)
-        }
-    }
 
     const generateApiKey = () => {
         const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -103,7 +88,7 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                 setSettings(data.club)
                 setName(data.club.name || '')
                 setAddress(data.club.address || '')
-                setIpAddress(data.club.ip_address || '')
+                setCity(data.club.city || '')
                 setTimezone(data.club.timezone || 'Europe/Moscow')
                 setDayStartHour(data.club.day_start_hour ?? 8)
                 setNightStartHour(data.club.night_start_hour ?? 20)
@@ -169,7 +154,7 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                 body: JSON.stringify({
                     name,
                     address,
-                    ip_address: ipAddress,
+                    city: city.trim(),
                     timezone,
                     day_start_hour: dayStartHour,
                     night_start_hour: nightStartHour,
@@ -210,30 +195,38 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
 
     if (isLoading) {
         return (
-            <div className="flex h-96 items-center justify-center">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
+            <PageShell maxWidth="6xl">
+                <PageSkeleton />
+            </PageShell>
         )
     }
 
     return (
-        <PageShell maxWidth="5xl">
-            <div className="space-y-8 pb-28 sm:pb-12 max-w-2xl">
-            <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-8">
-                    <div className="min-w-0">
-                        <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 truncate">Общие настройки</h1>
-                        <p className="text-slate-500 text-lg mt-2">Основная информация о клубе</p>
-                    </div>
-                </div>
-            </div>
+        <PageShell maxWidth="6xl">
+            <PageHeader
+                title="Общие настройки"
+                description="Основная информация о клубе, смены и интеграции"
+            >
+                <Button
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    className="h-10 rounded-xl px-5 bg-slate-900 text-white hover:bg-slate-800 font-medium"
+                >
+                    {isSaving ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                        <Save className="mr-2 h-4 w-4" />
+                    )}
+                    Сохранить настройки
+                </Button>
+            </PageHeader>
 
-            <div className="grid gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Club Info Card */}
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">
-                    <div className="mb-6">
-                        <h3 className="flex items-center gap-2 text-xl font-bold text-slate-900">
-                            <Building className="h-5 w-5 text-slate-500" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+                    <div className="mb-5">
+                        <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                            <Building className="h-4 w-4 text-slate-500" />
                             Информация о клубе
                         </h3>
                         <p className="text-sm text-slate-500 mt-1">Название и адрес вашего заведения</p>
@@ -249,135 +242,87 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                                 placeholder="Например: Игровой клуб Центр"
                             />
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="address">Адрес</Label>
-                            <div className="relative">
-                                <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="city">Город</Label>
                                 <Input
-                                    id="address"
-                                    className="h-11 rounded-xl pl-10"
-                                    value={address}
-                                    onChange={e => setAddress(e.target.value)}
-                                    placeholder="ул. Пушкина, д. 10"
+                                    id="city"
+                                    className="h-11 rounded-xl"
+                                    value={city}
+                                    onChange={e => setCity(e.target.value)}
+                                    placeholder="Например: Москва"
                                 />
                             </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Club IP & DashFrag Agent Settings Card */}
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
-                    <div className="mb-6 relative z-10">
-                        <h3 className="text-xl font-bold text-slate-900">
-                            Внешний IP-адрес клуба (DashFrag Agent)
-                        </h3>
-                        <p className="text-sm text-slate-500 mt-1 font-medium">
-                            Для проверки присутствия игрока в сети клуба и безопасности зачисления бонусов
-                        </p>
-                    </div>
-                    
-                    <div className="space-y-5 relative z-10">
-                        <div className="space-y-2">
-                            <Label htmlFor="ipAddress">Публичный IP-адрес провайдера (WAN IP)</Label>
-                            <div className="flex gap-2">
-                                <Input
-                                    id="ipAddress"
-                                    className="h-11 rounded-xl font-mono text-sm"
-                                    value={ipAddress}
-                                    onChange={e => setIpAddress(e.target.value)}
-                                    placeholder="Например: 185.220.101.45"
-                                />
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={handleDetectIp}
-                                    disabled={isDetectingIp}
-                                    className="h-11 rounded-xl px-4 border-slate-200 hover:bg-slate-50 shrink-0"
-                                >
-                                    {isDetectingIp && (
-                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    )}
-                                    Определить мой текущий IP
-                                </Button>
+                            <div className="space-y-2">
+                                <Label htmlFor="address">Адрес</Label>
+                                <div className="relative">
+                                    <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                    <Input
+                                        id="address"
+                                        className="h-11 rounded-xl pl-10"
+                                        value={address}
+                                        onChange={e => setAddress(e.target.value)}
+                                        placeholder="ул. Пушкина, д. 10"
+                                    />
+                                </div>
                             </div>
-                            <p className="text-xs text-slate-500">
-                                Все компьютеры клуба выходят в интернет через один общий внешний IP роутера.
-                            </p>
-                        </div>
-
-                        <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200/80 text-sm space-y-3">
-                            <h4 className="font-bold text-slate-900">
-                                Как узнать IP-адрес вашего клуба:
-                            </h4>
-                            <ol className="list-decimal list-inside space-y-2 text-slate-600 text-xs sm:text-sm">
-                                <li>Откройте любой ПК в клубе или ПК администратора.</li>
-                                <li>Перейдите на сайт <a href="https://2ip.ru" target="_blank" rel="noreferrer" className="text-emerald-600 font-semibold underline">2ip.ru</a> или <a href="https://ipify.org" target="_blank" rel="noreferrer" className="text-emerald-600 font-semibold underline">ipify.org</a>.</li>
-                                <li>Скопируйте ваш внешне отображаемый IP-адрес (например, <code className="bg-slate-200 px-1.5 py-0.5 rounded text-slate-800 font-mono">185.220.101.45</code>).</li>
-                                <li>Вставьте скопированный IP в поле выше и нажмите <strong>«Сохранить настройки»</strong>.</li>
-                                <li>Вы также можете просто нажать кнопку <strong>«Определить мой текущий IP»</strong> выше, если открыли админку прямо из клуба.</li>
-                            </ol>
                         </div>
                     </div>
                 </div>
 
                 {/* Timezone Card */}
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/5 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
-                    <div className="mb-6 relative z-10">
-                        <h3 className="flex items-center gap-2 text-xl font-bold text-slate-900">
-                            <Globe className="h-5 w-5 text-purple-500" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+                    <div className="mb-5">
+                        <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                            <Globe className="h-4 w-4 text-slate-500" />
                             Часовой пояс
                         </h3>
                         <p className="text-sm text-slate-500 mt-1">Все время в отчетах будет отображаться в выбранном часовом поясе</p>
                     </div>
-                    <div className="relative z-10">
-                        <div className="space-y-2">
-                            <Label htmlFor="timezone">Часовой пояс клуба</Label>
-                            <Select value={timezone} onValueChange={setTimezone}>
-                                <SelectTrigger id="timezone" className="h-11 w-full rounded-xl border-slate-200 bg-white text-sm text-slate-900 shadow-sm hover:bg-slate-50 focus:ring-slate-900">
-                                    <SelectValue placeholder="Выберите часовой пояс" />
-                                </SelectTrigger>
-                                <SelectContent className="max-h-75 rounded-xl border-slate-200 shadow-lg">
-                                    {TIMEZONES.map(tz => (
-                                        <SelectItem key={tz.value} value={tz.value} className="rounded-lg">
-                                            {tz.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <p className="text-xs text-muted-foreground mt-2">
-                                Текущее время в этом часовом поясе:{' '}
-                                <span className="font-mono font-medium">
-                                    {new Date().toLocaleTimeString('ru-RU', { timeZone: timezone, hour: '2-digit', minute: '2-digit' })}
-                                </span>
-                            </p>
-                        </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="timezone">Часовой пояс клуба</Label>
+                        <Select value={timezone} onValueChange={setTimezone}>
+                            <SelectTrigger id="timezone" className="h-11 w-full rounded-xl border-slate-200 bg-white text-sm text-slate-900 hover:bg-slate-50 focus:ring-slate-900">
+                                <SelectValue placeholder="Выберите часовой пояс" />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-75 rounded-xl border-slate-200">
+                                {TIMEZONES.map(tz => (
+                                    <SelectItem key={tz.value} value={tz.value} className="rounded-lg">
+                                        {tz.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground mt-2">
+                            Текущее время в этом часовом поясе:{' '}
+                            <span className="font-mono font-medium">
+                                {new Date().toLocaleTimeString('ru-RU', { timeZone: timezone, hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                        </p>
                     </div>
                 </div>
 
                 {/* Shift Hours Card */}
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-orange-500/5 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
-                    <div className="mb-6 relative z-10">
-                        <h3 className="flex items-center gap-2 text-xl font-bold text-slate-900">
-                            <Sun className="h-5 w-5 text-orange-500" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+                    <div className="mb-5">
+                        <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                            <Sun className="h-4 w-4 text-orange-500" />
                             Дневные и ночные смены
                         </h3>
                         <p className="text-sm text-slate-500 mt-1">Настройте границы для автоматического определения типа смены</p>
                     </div>
-                    <div className="space-y-6 relative z-10">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <div className="space-y-5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <Label className="flex items-center gap-2 text-slate-700">
                                     <Sun className="h-4 w-4 text-orange-500" />
                                     Начало дневной смены
                                 </Label>
                                 <Select value={dayStartHour.toString()} onValueChange={(val) => setDayStartHour(parseInt(val))}>
-                                    <SelectTrigger className="h-11 w-full rounded-xl border-slate-200 bg-white text-sm text-slate-900 shadow-sm hover:bg-slate-50 focus:ring-slate-900">
+                                    <SelectTrigger className="h-11 w-full rounded-xl border-slate-200 bg-white text-sm text-slate-900 hover:bg-slate-50 focus:ring-slate-900">
                                         <SelectValue placeholder="Время" />
                                     </SelectTrigger>
-                                    <SelectContent className="max-h-75 rounded-xl border-slate-200 shadow-lg">
+                                    <SelectContent className="max-h-75 rounded-xl border-slate-200">
                                         {HOURS.map(h => (
                                             <SelectItem key={h} value={h.toString()} className="rounded-lg">
                                                 {formatHour(h)}
@@ -392,10 +337,10 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                                     Начало ночной смены
                                 </Label>
                                 <Select value={nightStartHour.toString()} onValueChange={(val) => setNightStartHour(parseInt(val))}>
-                                    <SelectTrigger className="h-11 w-full rounded-xl border-slate-200 bg-white text-sm text-slate-900 shadow-sm hover:bg-slate-50 focus:ring-slate-900">
+                                    <SelectTrigger className="h-11 w-full rounded-xl border-slate-200 bg-white text-sm text-slate-900 hover:bg-slate-50 focus:ring-slate-900">
                                         <SelectValue placeholder="Время" />
                                     </SelectTrigger>
-                                    <SelectContent className="max-h-75 rounded-xl border-slate-200 shadow-lg">
+                                    <SelectContent className="max-h-75 rounded-xl border-slate-200">
                                         {HOURS.map(h => (
                                             <SelectItem key={h} value={h.toString()} className="rounded-lg">
                                                 {formatHour(h)}
@@ -405,17 +350,17 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                                 </Select>
                             </div>
                         </div>
-                        <div className="bg-slate-50 rounded-2xl p-5 text-sm border border-slate-100">
+                        <div className="bg-slate-50/70 rounded-xl p-4 text-sm border border-slate-200">
                             <p className="text-slate-600">
                                 <span className="font-bold text-slate-900">Пример:</span> При настройках выше
                             </p>
-                            <ul className="mt-3 space-y-2 text-slate-600">
+                            <ul className="mt-2.5 space-y-1.5 text-slate-600">
                                 <li className="flex items-center gap-2">
-                                    <Sun className="h-3 w-3 text-orange-500" />
+                                    <Sun className="h-3.5 w-3.5 text-orange-500" />
                                     Дневная смена: с {formatHour(dayStartHour)} до {formatHour(nightStartHour)}
                                 </li>
                                 <li className="flex items-center gap-2">
-                                    <Moon className="h-3 w-3 text-blue-500" />
+                                    <Moon className="h-3.5 w-3.5 text-blue-500" />
                                     Ночная смена: с {formatHour(nightStartHour)} до {formatHour(dayStartHour)}
                                 </li>
                             </ul>
@@ -424,12 +369,12 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                 </div>
 
                 {/* Lateness settings */}
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 relative overflow-hidden">
-                    <div className="mb-6">
-                        <h3 className="flex items-center gap-2 text-xl font-bold text-slate-900">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+                    <div className="mb-5">
+                        <h3 className="text-lg font-bold text-slate-900">
                             Дисциплина и опоздания
                         </h3>
-                        <p className="text-sm text-slate-500 mt-1 font-medium">Настройте правила контроля опозданий сотрудников</p>
+                        <p className="text-sm text-slate-500 mt-1">Настройте правила контроля опозданий сотрудников</p>
                     </div>
                     <div className="space-y-4">
                         <div className="space-y-2">
@@ -445,14 +390,14 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                             <p className="text-xs text-muted-foreground">Сотрудники, опоздавшие на это время или меньше, не будут считаться опоздавшими.</p>
                         </div>
 
-                        <div className="space-y-4 pt-4 border-t">
-                            <div className="flex items-center justify-between">
+                        <div className="space-y-3 pt-4 border-t border-slate-100">
+                            <div className="flex items-center justify-between gap-2">
                                 <Label>Пороги штрафов за опоздание</Label>
                                 <Button 
                                     type="button" 
                                     variant="outline" 
                                     size="sm" 
-                                    className="rounded-xl flex items-center gap-1"
+                                    className="rounded-xl flex items-center gap-1 border-slate-200"
                                     onClick={() => setThresholds([...thresholds, { minutes: 15, penalty: 100 }])}
                                 >
                                     <Plus className="h-3.5 w-3.5" />
@@ -461,18 +406,18 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                             </div>
                             
                             {thresholds.length === 0 ? (
-                                <div className="text-sm text-slate-400 text-center py-4 bg-slate-50 rounded-2xl border border-dashed">
+                                <div className="text-sm text-slate-400 text-center py-4 bg-slate-50/70 rounded-xl border border-slate-200">
                                     Пороги штрафов не заданы. Вы можете добавить их для автоматического расчета.
                                 </div>
                             ) : (
-                                <div className="space-y-2">
+                                <div className="space-y-2.5">
                                     {thresholds.map((t, idx) => (
-                                        <div key={idx} className="flex items-center gap-2">
+                                        <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/40 p-2.5 sm:border-0 sm:bg-transparent sm:p-0">
                                             <div className="flex-1 flex items-center gap-2">
                                                 <span className="text-xs text-slate-500 whitespace-nowrap">Опоздание от</span>
                                                 <Input
                                                     type="number"
-                                                    className="h-10 rounded-xl"
+                                                    className="h-10 rounded-xl bg-white"
                                                     value={t.minutes}
                                                     onChange={e => {
                                                         const newT = [...thresholds];
@@ -482,11 +427,11 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                                                 />
                                                 <span className="text-xs text-slate-500">мин</span>
                                             </div>
-                                            <div className="flex-1 flex items-center gap-2">
+                                            <div className="flex items-center gap-2 flex-1">
                                                 <span className="text-xs text-slate-500 whitespace-nowrap">Штраф</span>
                                                 <Input
                                                     type="number"
-                                                    className="h-10 rounded-xl"
+                                                    className="h-10 rounded-xl bg-white"
                                                     value={t.penalty}
                                                     onChange={e => {
                                                         const newT = [...thresholds];
@@ -495,18 +440,18 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                                                     }}
                                                 />
                                                 <span className="text-xs text-slate-500">₽</span>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-xl h-10 w-10 p-0 shrink-0 ml-auto"
+                                                    onClick={() => {
+                                                        setThresholds(thresholds.filter((_, i) => i !== idx));
+                                                    }}
+                                                >
+                                                    <Trash2 className="h-4 w-4" />
+                                                </Button>
                                             </div>
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                className="text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-xl h-10 w-10 p-0 shrink-0"
-                                                onClick={() => {
-                                                    setThresholds(thresholds.filter((_, i) => i !== idx));
-                                                }}
-                                            >
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
                                         </div>
                                     ))}
                                 </div>
@@ -516,25 +461,25 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                 </div>
 
                 {/* SmartShell Integration Card */}
-                <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 space-y-6">
-                    <div className="flex items-center justify-between pb-4 border-b">
+                <div className="lg:col-span-2 bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 space-y-5">
+                    <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
                         <div>
-                            <h3 className="flex items-center gap-2 text-xl font-bold text-slate-900">
-                                <Link2 className="h-5 w-5 text-emerald-600" />
+                            <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                                <Link2 className="h-4 w-4 text-slate-500" />
                                 Интеграция со SmartShell API
                             </h3>
-                            <p className="text-sm text-slate-500 mt-1 font-medium">
+                            <p className="text-sm text-slate-500 mt-1">
                                 Синхронизация рабочих смен и данных сотрудников из SmartShell
                             </p>
                         </div>
-                        <label className="relative inline-flex items-center cursor-pointer">
+                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
                             <input
                                 type="checkbox"
                                 className="sr-only peer"
                                 checked={smartshellIntegrationEnabled}
                                 onChange={(e) => setSmartshellIntegrationEnabled(e.target.checked)}
                             />
-                            <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                            <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-slate-900"></div>
                         </label>
                     </div>
 
@@ -570,7 +515,7 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
 
                             <div className="space-y-2">
                                 <Label htmlFor="smartshellCompanyId">ID Клуба SmartShell (Company ID)</Label>
-                                <div className="flex gap-2">
+                                <div className="flex flex-col sm:flex-row gap-2">
                                     {smartshellClubsList.length > 0 ? (
                                         <Select
                                             value={smartshellCompanyId ? String(smartshellCompanyId) : ''}
@@ -602,12 +547,12 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                                         variant="outline"
                                         onClick={handleTestSmartshell}
                                         disabled={isTestingSmartshell}
-                                        className="h-11 rounded-xl px-4 border-slate-200 hover:bg-slate-50"
+                                        className="h-11 rounded-xl px-4 border-slate-200 hover:bg-slate-50 shrink-0"
                                     >
                                         {isTestingSmartshell ? (
                                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                         ) : (
-                                            <Globe className="mr-2 h-4 w-4 text-emerald-600" />
+                                            <Globe className="mr-2 h-4 w-4 text-slate-500" />
                                         )}
                                         Проверить соединение
                                     </Button>
@@ -634,20 +579,6 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                         </div>
                     )}
                 </div>
-
-
-                {/* Save Button */}
-                <div className="pt-4">
-                    <Button onClick={handleSave} disabled={isSaving} className="w-full rounded-xl h-12 text-base font-medium bg-slate-900 text-white hover:bg-slate-800 shadow-sm">
-                        {isSaving ? (
-                            <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                        ) : (
-                            <Save className="mr-2 h-5 w-5" />
-                        )}
-                        Сохранить настройки
-                    </Button>
-                </div>
-            </div>
             </div>
         </PageShell>
     )

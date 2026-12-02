@@ -23,6 +23,7 @@ import {
     transferStock, getStockMovements 
 } from "../actions"
 import type { Warehouse } from "../types"
+import { EmptyState, FilterBar, PillTabs, SearchInput } from "@/components/layout/PageShell"
 import { useParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { useUiDialogs } from "./useUiDialogs"
@@ -193,60 +194,41 @@ export function TransfersTab({ warehouses, products, currentUserId, isFullAccess
     return (
         <div className="space-y-6">
             {/* Actions Area */}
-            <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-sm gap-4">
-                <h3 className="text-xl font-bold text-slate-900">Перемещения</h3>
-                <Button 
-                    onClick={() => setIsDialogOpen(true)} 
-                    className="bg-blue-600 hover:bg-blue-700 h-10 rounded-xl shrink-0 px-4"
-                >
+            <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 gap-4">
+                <h3 className="text-lg font-bold text-slate-900">Перемещения</h3>
+                <Button onClick={() => setIsDialogOpen(true)} className="shrink-0">
                     <Plus className="h-4 w-4 mr-2" />
                     Новое перемещение
                 </Button>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-4">
-                <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Фильтры</span>
-                    {filteredMovements.length !== movements.length && (
-                        <span className="ml-auto text-xs text-slate-400">Найдено: {filteredMovements.length}</span>
-                    )}
-                </div>
-
-                <div className="relative">
-                    <Search className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground/70" />
-                    <Input
-                        value={movementSearch}
-                        onChange={(e) => setMovementSearch(e.target.value)}
-                        placeholder="Поиск по товару, складу, комментарию или пользователю..."
-                        className="pl-10 h-11 rounded-xl border-border"
+            <FilterBar>
+                <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex-1 sm:max-w-md">
+                            <SearchInput
+                                value={movementSearch}
+                                onChange={(e) => setMovementSearch(e.target.value)}
+                                placeholder="Поиск по товару, складу, комментарию или пользователю..."
+                            />
+                        </div>
+                        {filteredMovements.length !== movements.length && (
+                            <span className="text-xs text-slate-400 tabular-nums">Найдено: {filteredMovements.length}</span>
+                        )}
+                    </div>
+                    <PillTabs
+                        items={movementFilterButtons}
+                        value={movementFilter}
+                        onChange={(val) => setMovementFilter(val as typeof movementFilter)}
                     />
                 </div>
-
-                <div className="flex flex-wrap gap-2">
-                    {movementFilterButtons.map((button) => (
-                        <Button
-                            key={button.value}
-                            type="button"
-                            variant={movementFilter === button.value ? "default" : "outline"}
-                            className={cn(
-                                "h-9 rounded-xl text-xs",
-                                movementFilter === button.value
-                                    ? "bg-primary hover:bg-primary/90"
-                                    : "border-border text-muted-foreground hover:bg-muted"
-                            )}
-                            onClick={() => setMovementFilter(button.value)}
-                        >
-                            {button.label}
-                        </Button>
-                    ))}
-                </div>
-            </div>
+            </FilterBar>
 
             {/* Desktop Table */}
-            <div className="hidden md:block bg-card border rounded-2xl overflow-hidden shadow-sm">
-                <div className="p-4 border-b bg-muted/50 flex items-center gap-2">
-                    <History className="h-4 w-4 text-muted-foreground/70" />
-                    <span className="text-sm font-bold uppercase tracking-wider text-muted-foreground">История движений</span>
+            <div className="hidden md:block bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex items-center gap-2">
+                    <History className="h-4 w-4 text-slate-400" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">История движений</span>
                 </div>
                 <Table>
                     <TableHeader className="bg-muted/50">
@@ -322,14 +304,14 @@ export function TransfersTab({ warehouses, products, currentUserId, isFullAccess
                     <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">История движений</span>
                 </div>
                 {filteredMovements.length === 0 ? (
-                    <div className="h-32 flex flex-col items-center justify-center text-muted-foreground bg-card rounded-xl border border-dashed">
-                        <Package className="h-8 w-8 opacity-10 mb-2" />
-                        <p className="italic text-sm">По текущим фильтрам ничего не найдено</p>
-                    </div>
+                    <EmptyState
+                        title="Ничего не найдено"
+                        description="По текущим фильтрам движений не найдено"
+                    />
                 ) : paginatedMovements.map(m => {
                     const meta = getMovementMeta(m)
                     return (
-                    <div key={m.id} className="bg-card rounded-xl border p-4 shadow-sm relative">
+                    <div key={m.id} className="bg-white rounded-2xl border border-slate-200 p-4 relative">
                         <div className="flex justify-between items-start mb-3">
                             <div className="flex flex-col gap-1">
                                 <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">
@@ -530,7 +512,7 @@ export function TransfersTab({ warehouses, products, currentUserId, isFullAccess
                             Отмена
                         </Button>
                         <Button 
-                            className="flex-1 h-12 bg-blue-600 hover:bg-blue-700 text-primary-foreground font-bold rounded-xl"
+                            className="flex-1"
                             onClick={handleTransfer}
                             disabled={isPending || !formData.product_id || !formData.source_warehouse_id || !formData.target_warehouse_id}
                         >

@@ -3,25 +3,25 @@
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import {
-  Users,
-  DollarSign,
-  CheckCircle,
-  Clock,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   Trash2,
-  Wallet,
-  Trophy,
-  Lock,
   Package,
   RotateCcw,
   ShieldAlert,
   Wrench,
   X,
 } from "lucide-react";
+import { EmptyState, PageHeader, PageSkeleton, PillTabs, StatCard } from "@/components/layout/PageShell";
 import { PayrollManagerKpiCard } from "@/components/employee/kpi/PayrollManagerKpiCard";
 
 interface PayrollStats {
@@ -124,45 +124,6 @@ interface Employee {
     string,
     { label: string; category: string; is_numeric?: boolean }
   >;
-  leaderboard?: {
-    rank: number;
-    score: number;
-    total_participants: number;
-    is_frozen?: boolean;
-    finalized_at?: string | null;
-    leader?: {
-      rank: number;
-      user_id: string;
-      full_name: string;
-      score: number;
-    } | null;
-    top?: Array<{
-      rank: number;
-      user_id: string;
-      full_name: string;
-      score: number;
-    }>;
-    breakdown?: {
-      revenue: number;
-      checklist: number;
-      maintenance: number;
-      schedule: number;
-      discipline: number;
-    };
-    details?: {
-      revenue_per_shift: number;
-      completed_shifts: number;
-      planned_shifts: number;
-      evaluation_score: number;
-      maintenance_tasks_completed: number;
-      maintenance_tasks_assigned: number;
-      maintenance_overdue_open_tasks: number;
-      maintenance_rework_open_tasks: number;
-      maintenance_stale_rework_tasks: number;
-      maintenance_overdue_completed_tasks: number;
-      maintenance_overdue_completed_days: number;
-    };
-  } | null;
   manual_bonuses?: any[];
 }
 
@@ -170,16 +131,6 @@ interface PayrollData {
   period: { month: number; year: number };
   stats: PayrollStats;
   employees: Employee[];
-  leaderboard?: {
-    is_frozen: boolean;
-    finalized_at: string | null;
-    top: Array<{
-      rank: number;
-      user_id: string;
-      full_name: string;
-      score: number;
-    }>;
-  };
   timezone?: string;
 }
 
@@ -205,6 +156,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
     paymentType: "salary" as "salary" | "advance" | "bonus",
   });
   const [processingPayment, setProcessingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [periodCalcOpen, setPeriodCalcOpen] = useState(false);
   const [periodCalcStart, setPeriodCalcStart] = useState("");
   const [periodCalcEnd, setPeriodCalcEnd] = useState("");
@@ -416,7 +368,14 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
     return Array.isArray(list) && list.includes(key);
   };
 
+  const parsePaymentAmount = (raw: string) => {
+    const normalized = String(raw || "").replace(/\s+/g, "").replace(/,/g, ".");
+    const num = Number(normalized);
+    return Number.isFinite(num) ? num : NaN;
+  };
+
   const openPaymentModal = (employee: Employee) => {
+    setPaymentError(null);
     setPaymentModal({ open: true, employee });
     setPeriodCalcOpen(false);
     setPeriodCalcStart("");
@@ -438,6 +397,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
   };
 
   const closePaymentModal = () => {
+    setPaymentError(null);
     setPaymentModal({ open: false, employee: null });
     setPeriodCalcOpen(false);
     setPeriodCalcStart("");
@@ -540,8 +500,15 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
   };
 
   const handlePayment = async () => {
-    if (!paymentModal.employee) return;
+    if (!paymentModal.employee || processingPayment) return;
 
+    const parsedAmount = parsePaymentAmount(paymentForm.amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setPaymentError("Введите корректную сумму больше нуля");
+      return;
+    }
+
+    setPaymentError(null);
     setProcessingPayment(true);
     try {
       const response = await fetch(`/api/clubs/${clubId}/payments`, {
@@ -549,7 +516,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           employee_id: paymentModal.employee.id,
-          amount: parseFloat(paymentForm.amount),
+          amount: parsedAmount,
           payment_method: paymentForm.method,
           month: selectedMonth,
           year: selectedYear,
@@ -559,21 +526,24 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
       });
 
       if (response.ok) {
-        const isAdvance = paymentForm.paymentType === "advance";
-        alert(
-          isAdvance
-            ? "Аванс записан! KPI не заморожен."
-            : "Выплата записана! Зарплата заморожена.",
-        );
         closePaymentModal();
-        fetchData();
+        await fetchData();
       } else {
-        const error = await response.json();
-        alert(`Ошибка: ${error.error}`);
+        let message = `Ошибка сервера (${response.status})`;
+        try {
+          const text = await response.text();
+          if (text) {
+            const parsed = JSON.parse(text);
+            if (parsed?.error) message = parsed.error;
+          }
+        } catch {
+          // ignore non-JSON body
+        }
+        setPaymentError(message);
       }
     } catch (error) {
       console.error("Payment error:", error);
-      alert("Ошибка при записи выплаты");
+      setPaymentError("Не удалось отправить запрос. Проверьте соединение.");
     } finally {
       setProcessingPayment(false);
     }
@@ -789,7 +759,6 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                 }))
               : [],
           })),
-          leaderboard: json.leaderboard,
           timezone: json.timezone,
         });
       } else {
@@ -978,82 +947,80 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
     };
 
     return (
-      <div className="space-y-4">
-        <div className="rounded-3xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-          <div className="p-6">
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div className="min-w-0">
-                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                  Начисления за месяц
-                </div>
-                <div className="mt-1 text-3xl font-black tracking-tight text-slate-900">
-                  {formatCurrency(total)}
-                </div>
-
+      <div className="space-y-6">
+        <div className="space-y-4">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                Начисления за месяц
               </div>
-              <div className="grid grid-cols-2 gap-2 min-w-65">
-                <div className="rounded-2xl border border-orange-200 bg-orange-50/60 p-3 text-center">
-                  <div className="text-[9px] font-black uppercase tracking-widest text-orange-700">
-                    В конце смен
-                  </div>
-                  <div className="mt-1 text-lg font-black text-orange-800">
-                    {formatCurrency(instant)}
-                  </div>
+              <div className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+                {formatCurrency(total)}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 w-full sm:w-auto sm:min-w-65">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 sm:p-3 text-center">
+                <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                  В конце смен
                 </div>
-                <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-3 text-center">
-                  <div className="text-[9px] font-black uppercase tracking-widest text-blue-700">
-                    В накопление
-                  </div>
-                  <div className="mt-1 text-lg font-black text-blue-800">
-                    {formatCurrency(accrued)}
-                  </div>
+                <div className="mt-1 text-base sm:text-lg font-bold text-slate-900">
+                  {formatCurrency(instant)}
                 </div>
-                <div className="col-span-2 rounded-2xl border border-purple-200 bg-purple-50/60 p-3 text-center">
-                  <div className="text-[9px] font-black uppercase tracking-widest text-purple-700">
-                    Виртуальный баланс
-                  </div>
-                  <div className="mt-1 text-lg font-black text-purple-800">
-                    {formatCurrency(virtualTotal)}
-                  </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 sm:p-3 text-center">
+                <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                  В накопление
+                </div>
+                <div className="mt-1 text-base sm:text-lg font-bold text-slate-900">
+                  {formatCurrency(accrued)}
+                </div>
+              </div>
+              <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 sm:p-3 text-center">
+                <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                  Виртуальный баланс
+                </div>
+                <div className="mt-1 text-base sm:text-lg font-bold text-slate-900">
+                  {formatCurrency(virtualTotal)}
                 </div>
               </div>
             </div>
+          </div>
 
-            <div className="mt-5 grid gap-4 lg:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/30 p-4">
-                <div className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 sm:p-4">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
                   Что вошло
                 </div>
                 <div className="mt-3 space-y-2 text-sm">
                   <div className="flex items-center justify-between gap-4">
                     <div className="text-slate-700">База</div>
-                    <div className="font-black text-slate-900 whitespace-nowrap">
+                    <div className="font-bold text-slate-900 whitespace-nowrap">
                       {formatCurrency(base)}
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <div className="text-slate-700">Премия</div>
-                    <div className="font-black text-emerald-700 whitespace-nowrap">
-                      +{formatCurrency(premiumTotal)}
+                    <div className={cn("font-bold whitespace-nowrap", premiumTotal > 0 ? "text-emerald-600" : "text-slate-500")}>
+                      {premiumTotal > 0 ? `+${formatCurrency(premiumTotal)}` : formatCurrency(0)}
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <div className="text-slate-700">Удержания (бар)</div>
-                    <div className="font-black text-rose-700 whitespace-nowrap">
-                      -{formatCurrency(deductions)}
+                    <div className={cn("font-bold whitespace-nowrap", deductions > 0 ? "text-rose-600" : "text-slate-500")}>
+                      {deductions > 0 ? `-${formatCurrency(deductions)}` : formatCurrency(0)}
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <div className="text-slate-700">Списание по недостаче</div>
-                    <div className="font-black text-rose-700 whitespace-nowrap">
-                      -{formatCurrency(shortageDeduction)}
+                    <div className={cn("font-bold whitespace-nowrap", shortageDeduction > 0 ? "text-rose-600" : "text-slate-500")}>
+                      {shortageDeduction > 0 ? `-${formatCurrency(shortageDeduction)}` : formatCurrency(0)}
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/30 p-4">
-                <div className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 sm:p-4">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
                   Премия: состав
                 </div>
                 <div className="mt-3 space-y-2 text-sm">
@@ -1116,7 +1083,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                             <div className="text-slate-700">
                               Бонусы за смены
                             </div>
-                            <div className="font-black text-slate-900 whitespace-nowrap">
+                            <div className="font-bold text-slate-900 whitespace-nowrap">
                               {formatCurrency(shiftAmount)}
                             </div>
                           </div>
@@ -1136,7 +1103,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                               <div className="text-slate-700">
                                 {k?.name || "KPI за месяц"}
                               </div>
-                              <div className="font-black text-slate-900 whitespace-nowrap">
+                              <div className="font-bold text-slate-900 whitespace-nowrap">
                                 {formatCurrency(Number(k?.bonus_amount || 0))}
                               </div>
                             </div>
@@ -1146,7 +1113,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                             <div className="text-slate-700">
                               Чек-листы (месяц)
                             </div>
-                            <div className="font-black text-slate-900 whitespace-nowrap">
+                            <div className="font-bold text-slate-900 whitespace-nowrap">
                               {formatCurrency(checklistMonthAmount)}
                             </div>
                           </div>
@@ -1154,24 +1121,22 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         {showMaintenance && (
                           <div className="flex items-center justify-between gap-4">
                             <div className="text-slate-700">Обслуживание</div>
-                            <div className="font-black text-slate-900 whitespace-nowrap">
+                            <div className="font-bold text-slate-900 whitespace-nowrap">
                               {formatCurrency(maintenanceAmount)}
                             </div>
                           </div>
                         )}
-
                       </>
                     );
                   })()}
                 </div>
               </div>
-            </div>
           </div>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-6 space-y-4">
+        <div className="pt-5 border-t border-slate-200 space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
-            <div className="text-sm font-black text-slate-900">
+            <div className="text-sm font-bold text-slate-900">
               KPI и Бонусы
             </div>
             <Badge
@@ -1308,7 +1273,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                             {metricBreakdown.map((m: any, mi: number) => (
                               <div
                                 key={mi}
-                                className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-100 shadow-sm"
+                                className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200"
                               >
                                 <div className="space-y-0.5">
                                   <div className="text-[11px] font-bold text-slate-900">
@@ -1334,8 +1299,8 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                       )}
 
                       {/* Detailed calculation explain */}
-                      <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3 text-[11px] text-blue-900">
-                        <span className="font-black uppercase tracking-widest text-blue-400 block mb-1">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-[11px] text-slate-700">
+                        <span className="font-bold uppercase tracking-widest text-slate-400 block mb-1">
                           Расчет бонуса
                         </span>
                         {(() => {
@@ -1515,7 +1480,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                   <div
                                     key={mi}
                                     className={cn(
-                                      "flex items-center justify-between p-3 rounded-xl bg-white border border-slate-100 shadow-sm transition-colors",
+                                      "flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200 transition-colors",
                                       isPenaltyRow &&
                                         hasPenalizedTasks &&
                                         "cursor-pointer hover:border-rose-300 hover:bg-rose-50/40",
@@ -1552,7 +1517,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                     </div>
                                     <div
                                       className={cn(
-                                        "text-[11px] font-black",
+                                        "text-[11px] font-bold",
                                         m.earned < 0
                                           ? "text-rose-600"
                                           : "text-emerald-600",
@@ -1590,39 +1555,39 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         )}
 
                       {/* Efficiency Info */}
-                      <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 text-[11px] text-indigo-900">
-                        <span className="font-black uppercase tracking-widest text-indigo-400 block mb-1">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-[11px] text-slate-700">
+                        <span className="font-bold uppercase tracking-widest text-slate-400 block mb-1">
                           Эффективность
                         </span>
                         Выполнено:{" "}
-                        <span className="font-bold">
+                        <span className="font-bold text-slate-900">
                           {new Intl.NumberFormat("ru-RU", {
                             maximumFractionDigits: 0,
                           }).format(ms.current_value)}
                         </span>{" "}
                         из{" "}
-                        <span className="font-bold">
+                        <span className="font-bold text-slate-900">
                           {new Intl.NumberFormat("ru-RU", {
                             maximumFractionDigits: 0,
                           }).format(ms.target_value)}
                         </span>
                         {" • "}
                         Эффективность:{" "}
-                        <span className="font-bold">
+                        <span className="font-bold text-slate-900">
                           {Number(ms.efficiency || 0).toFixed(0)}%
                         </span>
                       </div>
 
                       {ms.breakdown && ms.breakdown.length > 0 && (
                         <div className="space-y-2">
-                          <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
                             По типам оборудования
                           </span>
                           <div className="grid gap-2">
                             {ms.breakdown.map((item: any, index: number) => (
                               <div
                                 key={index}
-                                className="flex justify-between items-center p-2 rounded-lg bg-white border border-slate-100 text-[11px]"
+                                className="flex justify-between items-center p-2 rounded-lg bg-white border border-slate-200 text-[11px]"
                               >
                                 <span className="text-slate-700 font-medium">
                                   {item.type}
@@ -1648,8 +1613,8 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         </div>
                       )}
 
-                      <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-3">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-rose-400 block mb-2">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block mb-2">
                           Штрафы и проблемы
                         </span>
                         <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
@@ -1657,15 +1622,15 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                             <span className="text-slate-600">
                               Штраф за просрочку:
                             </span>
-                            <span className="font-bold text-rose-700">
-                              -{formatCurrency(ms.penalty_amount || 0)}
+                            <span className={cn("font-bold", (ms.penalty_amount || 0) > 0 ? "text-rose-600" : "text-slate-500")}>
+                              {(ms.penalty_amount || 0) > 0 ? `-${formatCurrency(ms.penalty_amount)}` : formatCurrency(0)}
                             </span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-slate-600">
                               Просрочено открытых:
                             </span>
-                            <span className="font-bold text-rose-700">
+                            <span className={cn("font-bold", (ms.overdue_open_tasks || 0) > 0 ? "text-rose-600" : "text-slate-500")}>
                               {ms.overdue_open_tasks || 0}
                             </span>
                           </div>
@@ -1673,15 +1638,15 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                             <span className="text-slate-600">
                               Штраф за качество:
                             </span>
-                            <span className="font-bold text-rose-700">
-                              -{ms.quality_penalty_units || 0}
+                            <span className={cn("font-bold", (ms.quality_penalty_units || 0) > 0 ? "text-rose-600" : "text-slate-500")}>
+                              {(ms.quality_penalty_units || 0) > 0 ? `-${ms.quality_penalty_units}` : 0}
                             </span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-slate-600">
                               На доработке:
                             </span>
-                            <span className="font-bold text-amber-600">
+                            <span className={cn("font-bold", (ms.rework_open_tasks || 0) > 0 ? "text-amber-600" : "text-slate-500")}>
                               {ms.rework_open_tasks || 0}
                             </span>
                           </div>
@@ -1695,143 +1660,147 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
           ) : null}
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          {shiftBonusesVirtual.length > 0 && (
-            <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-6 space-y-4">
-              <div className="text-sm font-black text-slate-900">
-                Виртуальный баланс
-              </div>
-              <div className="space-y-2">
-                {shiftBonusesVirtual.map((b: any, i: number) => (
-                  <div
-                    key={`sv-${i}`}
-                    className="flex items-start justify-between gap-4"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-slate-900 truncate">
-                        {b.name}
-                      </div>
-                    </div>
-                    <div className="text-sm font-black text-purple-700 whitespace-nowrap">
-                      +{formatCurrency(b.amount)}
+        {shiftBonusesVirtual.length > 0 && (
+          <div className="pt-5 border-t border-slate-200 space-y-3">
+            <div className="text-sm font-bold text-slate-900">
+              Виртуальный баланс
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 sm:p-4 space-y-2">
+              {shiftBonusesVirtual.map((b: any, i: number) => (
+                <div
+                  key={`sv-${i}`}
+                  className="flex items-start justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-slate-700 truncate">
+                      {b.name}
                     </div>
                   </div>
-                ))}
-              </div>
+                  <div className="text-sm font-bold text-slate-900 whitespace-nowrap">
+                    +{formatCurrency(b.amount)}
+                  </div>
+                </div>
+              ))}
             </div>
-          )}
+          </div>
+        )}
 
-          <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-6 space-y-4">
-            <div className="text-sm font-black text-slate-900">Чек-листы</div>
-            {checklist.length > 0 ? (
-              <div className="space-y-4">
-                {checklist.map((c: any, i: number) => {
-                  const isPerShift =
-                    String(c.mode || "").toUpperCase() !== "MONTH";
-                  const showProgress =
-                    (c.thresholds || []).length > 0 && !isPerShift;
+        <div className="pt-5 border-t border-slate-200 space-y-3">
+          <div className="text-sm font-bold text-slate-900">Чек-листы</div>
+          {checklist.length > 0 ? (
+            <div className="space-y-3">
+              {checklist.map((c: any, i: number) => {
+                const isPerShift =
+                  String(c.mode || "").toUpperCase() !== "MONTH";
+                const showProgress =
+                  (c.thresholds || []).length > 0 && !isPerShift;
 
-                  const metricBreakdown = Array.isArray(c.metric_breakdown)
-                    ? c.metric_breakdown
-                    : [];
+                const metricBreakdown = Array.isArray(c.metric_breakdown)
+                  ? c.metric_breakdown
+                  : [];
 
-                  return (
-                    <PayrollManagerKpiCard
-                      key={c.id || i}
-                      title={c.name || "Чек-листы"}
-                      payoutType={c.payout_type}
-                      currentValue={`${Math.round(c.current_value)}%`}
-                      targetValue="100%"
-                      bonusAmount={Number(c.bonus_amount || 0)}
-                      progressPercent={c.current_value}
-                      formatCurrency={formatCurrency}
-                      expandLabel="Детали и расчет"
-                      showProgress={showProgress}
-                    >
-                      <div className="space-y-4">
-                        {/* Metric Breakdown for evaluations */}
-                        {metricBreakdown.length > 0 && (
-                          <div className="space-y-2">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                              История оценок
-                            </span>
-                            <div className="grid gap-2">
-                              {metricBreakdown.map((m: any, mi: number) => (
-                                <div
-                                  key={mi}
-                                  className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-100 shadow-sm"
-                                >
-                                  <div className="space-y-0.5">
-                                    <div className="text-[11px] font-bold text-slate-900">
-                                      {m.source}
-                                    </div>
-                                    <div className="text-[10px] text-slate-500">
-                                      Результат: {Math.round(m.count)}%
-                                    </div>
+                return (
+                  <PayrollManagerKpiCard
+                    key={c.id || i}
+                    title={c.name || "Чек-листы"}
+                    payoutType={c.payout_type}
+                    currentValue={`${Math.round(c.current_value)}%`}
+                    targetValue="100%"
+                    bonusAmount={Number(c.bonus_amount || 0)}
+                    progressPercent={c.current_value}
+                    formatCurrency={formatCurrency}
+                    expandLabel="Детали и расчет"
+                    showProgress={showProgress}
+                  >
+                    <div className="space-y-4">
+                      {/* Metric Breakdown for evaluations */}
+                      {metricBreakdown.length > 0 && (
+                        <div className="space-y-2">
+                          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                            История оценок
+                          </span>
+                          <div className="grid gap-2">
+                            {metricBreakdown.map((m: any, mi: number) => (
+                              <div
+                                key={mi}
+                                className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200"
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="text-[11px] font-bold text-slate-900">
+                                    {m.source}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500">
+                                    Результат: {Math.round(m.count)}%
                                   </div>
                                 </div>
-                              ))}
-                            </div>
+                              </div>
+                            ))}
                           </div>
-                        )}
-
-                        <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3 text-[11px] text-blue-900">
-                          <span className="font-black uppercase tracking-widest text-blue-400 block mb-1">
-                            Расчет бонуса
-                          </span>
-                          {c.bonus_amount > 0 ? (
-                            <>
-                              {isPerShift ? (
-                                <span>
-                                  Суммарный бонус за все смены периода
-                                </span>
-                              ) : (
-                                <span>
-                                  Средняя оценка: {Math.round(c.current_value)}
-                                  %. Бонус: {formatCurrency(c.bonus_amount)}
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <span className="text-slate-500 italic">
-                              Цель не достигнута
-                            </span>
-                          )}
                         </div>
-                      </div>
-                    </PayrollManagerKpiCard>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="text-sm text-muted-foreground">
-                Чек-листы не настроены
-              </div>
-            )}
-          </div>
-        </div>
+                      )}
 
-        <div className="rounded-3xl border border-rose-200 bg-rose-50/30 shadow-sm p-6 space-y-3">
-          <div className="text-sm font-black text-rose-700">Удержания</div>
-          <div className="flex items-center justify-between gap-4">
-            <div className="text-sm font-bold text-slate-900">
-              Бар (в счёт зарплаты)
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-[11px] text-slate-700">
+                        <span className="font-bold uppercase tracking-widest text-slate-400 block mb-1">
+                          Расчет бонуса
+                        </span>
+                        {c.bonus_amount > 0 ? (
+                          <>
+                            {isPerShift ? (
+                              <span>
+                                Суммарный бонус за все смены периода
+                              </span>
+                            ) : (
+                              <span>
+                                Средняя оценка: {Math.round(c.current_value)}
+                                %. Бонус: {formatCurrency(c.bonus_amount)}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-slate-500 italic">
+                            Цель не достигнута
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </PayrollManagerKpiCard>
+                );
+              })}
             </div>
-            <div className="text-sm font-black text-rose-700 whitespace-nowrap">
-              -{formatCurrency(deductions)}
-            </div>
-          </div>
-          {employee.salary_deduction > 0 && (
-            <div className="flex items-center justify-between gap-4">
-              <div className="text-sm font-bold text-slate-900">
-                Списание по недостаче
-              </div>
-              <div className="text-sm font-black text-rose-700 whitespace-nowrap">
-                -{formatCurrency(employee.salary_deduction)}
-              </div>
+          ) : (
+            <div className="text-sm text-muted-foreground">
+              Чек-листы не настроены
             </div>
           )}
         </div>
+
+        {(deductions > 0 || employee.salary_deduction > 0) && (
+          <div className="pt-5 border-t border-slate-200 space-y-3">
+            <div className="text-sm font-bold text-slate-900">Удержания</div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 sm:p-4 space-y-2">
+              {deductions > 0 && (
+                <div className="flex items-center justify-between gap-4">
+                  <div className="text-sm font-medium text-slate-700">
+                    Бар (в счёт зарплаты)
+                  </div>
+                  <div className="text-sm font-bold text-rose-600 whitespace-nowrap">
+                    -{formatCurrency(deductions)}
+                  </div>
+                </div>
+              )}
+              {employee.salary_deduction > 0 && (
+                <div className="flex items-center justify-between gap-4">
+                  <div className="text-sm font-medium text-slate-700">
+                    Списание по недостаче
+                  </div>
+                  <div className="text-sm font-bold text-rose-600 whitespace-nowrap">
+                    -{formatCurrency(employee.salary_deduction)}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -1912,17 +1881,13 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
     return null;
   };
 
-  if (loading)
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
+  if (loading) return <PageSkeleton />;
   if (!data)
     return (
-      <div className="flex items-center justify-center h-64 text-muted-foreground">
-        Нет данных
-      </div>
+      <EmptyState
+        title="Нет данных"
+        description="Не удалось загрузить расчёт зарплат за выбранный период"
+      />
     );
 
   const stats = data.stats || {
@@ -1947,158 +1912,68 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
   ];
 
   return (
-    <div className="space-y-8 pb-28 sm:pb-12">
-      <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between mb-8">
-        <div className="flex flex-col gap-4">
-          <div className="space-y-1">
-            <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900">
-              Зарплаты
-            </h1>
-            <p className="text-slate-500 text-lg mt-2">
-              Начисления, выплаты и остатки по сотрудникам
-            </p>
-          </div>
-          <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2 md:w-auto md:gap-3 shadow-sm">
+    <div className="space-y-6 sm:space-y-8 pb-12">
+      <PageHeader
+        title="Зарплаты"
+        description="Начисления, выплаты и остатки по сотрудникам"
+        hideMobileBar
+      >
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <div className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-1 md:w-auto">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => navigateMonth(-1)}
-              className="h-10 w-10 rounded-xl md:h-8 md:w-8 md:rounded-md"
+              className="h-8 w-8 rounded-lg"
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <div className="min-w-0 flex-1 text-center text-xl font-semibold tracking-[-0.03em] text-slate-900 md:min-w-40 md:flex-none md:text-lg md:font-medium md:tracking-normal">
+            <div className="min-w-0 flex-1 text-center text-sm font-semibold text-slate-900 md:min-w-36 md:flex-none">
               {monthNames[selectedMonth - 1]}{" "}
-              <span className="text-muted-foreground">{selectedYear}</span>
+              <span className="text-slate-400 font-medium">{selectedYear}</span>
             </div>
             <Button
               variant="ghost"
               size="icon"
               onClick={() => navigateMonth(1)}
-              className="h-10 w-10 rounded-xl md:h-8 md:w-8 md:rounded-md"
+              className="h-8 w-8 rounded-lg"
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {data.leaderboard?.is_frozen ? (
-            <Badge
-              variant="secondary"
-              className="gap-1.5 px-3 py-2 text-xs md:text-sm"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              Рейтинг заморожен
-            </Badge>
-          ) : null}
-        </div>
-      </div>
+      </PageHeader>
 
-      <div className="grid grid-cols-2 gap-3 md:gap-6 lg:grid-cols-4">
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 flex flex-col gap-4">
-          <div className="flex flex-row items-center justify-between space-y-0">
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-              Сотрудники
-            </h3>
-            <div className="rounded-lg bg-primary/10 p-1.5 md:p-2">
-              <Users className="h-3.5 w-3.5 text-primary md:h-4 md:w-4" />
-            </div>
-          </div>
-          <div>
-            <div className="text-3xl font-black tracking-tight text-slate-900">
-              {stats.total_employees}
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 flex flex-col gap-4">
-          <div className="flex flex-row items-center justify-between space-y-0">
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-              Начислено
-            </h3>
-            <div className="rounded-lg bg-primary/10 p-1.5 md:p-2">
-              <DollarSign className="h-3.5 w-3.5 text-primary md:h-4 md:w-4" />
-            </div>
-          </div>
-          <div>
-            <div className="text-3xl font-black tracking-tight text-slate-900">
-              {formatCurrency(stats.total_accrued)}
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 flex flex-col gap-4">
-          <div className="flex flex-row items-center justify-between space-y-0">
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-              Выплачено
-            </h3>
-            <div className="rounded-lg bg-primary/10 p-1.5 md:p-2">
-              <CheckCircle className="h-3.5 w-3.5 text-primary md:h-4 md:w-4" />
-            </div>
-          </div>
-          <div>
-            <div className="text-3xl font-black tracking-tight text-slate-900">
-              {formatCurrency(stats.total_paid)}
-            </div>
-          </div>
-        </div>
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 flex flex-col gap-4">
-          <div className="flex flex-row items-center justify-between space-y-0">
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-              К выплате
-            </h3>
-            <div className="rounded-lg bg-primary/10 p-1.5 md:p-2">
-              <Clock className="h-3.5 w-3.5 text-primary md:h-4 md:w-4" />
-            </div>
-          </div>
-          <div>
-            <div className="text-3xl font-black tracking-tight text-slate-900">
-              {formatCurrency(stats.pending_payment)}
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <StatCard label="Сотрудники" value={stats.total_employees} />
+        <StatCard label="Начислено" value={formatCurrency(stats.total_accrued)} />
+        <StatCard
+          label="Выплачено"
+          value={formatCurrency(stats.total_paid)}
+          tone="success"
+        />
+        <StatCard
+          label="К выплате"
+          value={formatCurrency(stats.pending_payment)}
+        />
       </div>
-
-      {data.leaderboard?.top?.length ? (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8">
-          <div className="mb-6">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-3">
-              <Trophy className="h-4 w-4 text-amber-500" />
-              Рейтинг сотрудников
-            </h2>
-          </div>
-          <div className="space-y-2">
-            {data.leaderboard.top.slice(0, 5).map((item) => (
-              <div
-                key={item.user_id}
-                className="flex items-center justify-between rounded-xl border px-4 py-3"
-              >
-                <div className="flex items-center gap-3">
-                  <Badge variant={item.rank === 1 ? "default" : "secondary"}>
-                    #{item.rank}
-                  </Badge>
-                  <span className="font-medium">{item.full_name}</span>
-                </div>
-                <span className="font-bold">{item.score.toFixed(1)} / 10</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
 
       {filteredEmployees.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">
-          Сотрудники не найдены
-        </div>
+        <EmptyState
+          title="Сотрудники не найдены"
+          description="В выбранном периоде нет сотрудников для расчёта"
+        />
       ) : (
         <div className="space-y-4">
           {filteredEmployees.map((employee) => (
             <div
               key={employee.id}
-              className="bg-white rounded-3xl border border-slate-200 overflow-hidden transition-all hover:shadow-md"
+              className="bg-white rounded-2xl border border-slate-200 overflow-hidden transition-colors hover:border-slate-300"
             >
-              <div className="p-6 sm:p-8">
+              <div className="p-4 sm:p-6">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex-1">
-                    <div className="mb-4 flex flex-wrap items-start gap-2">
+                    <div className="mb-3 sm:mb-4 flex flex-wrap items-start gap-2">
                       <div>
                         <h3 className="font-bold text-base md:text-lg text-slate-900">
                           {employee.full_name}
@@ -2116,19 +1991,9 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                             KPI
                           </Badge>
                         )}
-                        {employee.leaderboard?.rank ? (
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] h-5 gap-1 bg-amber-50 text-amber-700 border-amber-200 font-bold uppercase tracking-wider"
-                          >
-                            <Trophy className="h-2.5 w-2.5" />#
-                            {employee.leaderboard.rank} ·{" "}
-                            {employee.leaderboard.score.toFixed(1)}
-                          </Badge>
-                        ) : null}
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 md:grid-cols-5 md:gap-4">
+                    <div className="grid grid-cols-2 gap-2 text-xs md:grid-cols-5 md:gap-3">
                       <div className="rounded-xl border border-slate-100/60 bg-slate-50/60 p-3">
                         <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
                           Смены
@@ -2155,7 +2020,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                           </p>
                           {employee.total_paid_bonus &&
                           employee.total_paid_bonus > 0 ? (
-                            <p className="text-[9px] text-purple-600 font-bold">
+                            <p className="text-[9px] text-slate-500 font-bold">
                               +{formatCurrency(employee.total_paid_bonus)} бон.
                             </p>
                           ) : null}
@@ -2198,12 +2063,12 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         if (personalReceiptsCount === 0) return null;
 
                         return (
-                          <div className="rounded-xl border border-blue-100/60 bg-blue-50/40 p-3">
-                            <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-blue-600/70">
+                          <div className="rounded-xl border border-slate-100/60 bg-slate-50/60 p-3">
+                            <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
                               Средний чек
                             </p>
                             <div className="flex flex-col">
-                              <p className="font-bold text-blue-600">
+                              <p className="font-bold text-slate-900">
                                 {formatCurrency(personalAverageCheck)}
                               </p>
                               <p className="text-[9px] text-muted-foreground font-medium">
@@ -2223,11 +2088,11 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         if (totalLate === 0) return null;
 
                         return (
-                          <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-3 animate-in fade-in duration-200">
-                            <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-rose-600/80">
+                          <div className="rounded-xl border border-slate-100/60 bg-slate-50/60 p-3">
+                            <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
                               Опоздания
                             </p>
-                            <p className="font-bold text-rose-700">
+                            <p className="font-bold text-rose-600">
                               {totalLate} {totalLate === 1 ? 'раз' : 'раза'}
                               {pendingLate > 0 && (
                                 <span className="text-[9px] text-amber-600 font-bold block mt-0.5">
@@ -2240,8 +2105,8 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                       })()}
                       {employee.total_bar_purchases &&
                       employee.total_bar_purchases > 0 ? (
-                        <div className="rounded-xl border border-rose-100/60 bg-rose-50/40 p-3">
-                          <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-rose-600/70">
+                        <div className="rounded-xl border border-slate-100/60 bg-slate-50/60 p-3">
+                          <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
                             Покупки бара
                           </p>
                           <p className="font-bold text-rose-600">
@@ -2250,25 +2115,23 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         </div>
                       ) : null}
                       {employee.has_kpi_feature && (
-                        <div className="rounded-xl border border-emerald-100/60 bg-emerald-50/40 p-3">
-                          <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-emerald-600/70">
+                        <div className="rounded-xl border border-slate-100/60 bg-slate-50/60 p-3">
+                          <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
                             KPI премия
                           </p>
                           <p
-                            className={`font-bold ${employee.kpi_bonus_amount && employee.kpi_bonus_amount > 0 ? "text-emerald-600" : ""}`}
+                            className={`font-bold ${employee.kpi_bonus_amount && employee.kpi_bonus_amount > 0 ? "text-emerald-600" : "text-slate-900"}`}
                           >
                             {formatCurrency(employee.kpi_bonus_amount || 0)}
                           </p>
                         </div>
                       )}
                       {employee.has_virtual_balance_feature && (
-                        <div className="rounded-xl border border-purple-100/60 bg-purple-50/40 p-3">
-                          <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-purple-600/70">
+                        <div className="rounded-xl border border-slate-100/60 bg-slate-50/60 p-3">
+                          <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
                             Бонусный баланс
                           </p>
-                          <p
-                            className={`font-bold ${employee.virtual_balance && employee.virtual_balance > 0 ? "text-purple-600" : ""}`}
-                          >
+                          <p className="font-bold text-slate-900">
                             {formatCurrency(employee.virtual_balance || 0)}
                           </p>
                         </div>
@@ -2278,33 +2141,28 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                 </div>
 
                 {expandedCards.has(employee.id) && (
-                  <div className="mt-6 pt-6 border-t animate-in fade-in duration-300">
-                    <div className="flex border-b mb-6 overflow-x-auto scrollbar-hide">
-                      {[
-                        { id: "overview", label: "Обзор" },
-                        { id: "kpi", label: "KPI" },
-                        { id: "adjustments", label: "Начисления и штрафы" },
-                        { id: "shifts", label: "Смены" },
-                        { id: "bar", label: "Бар" },
-                        { id: "payments", label: "Выплаты" },
-                      ].map((tab) => (
-                        <button
-                          key={tab.id}
-                          onClick={() =>
-                            setActiveTabs((prev) => ({
-                              ...prev,
-                              [employee.id]: tab.id,
-                            }))
-                          }
-                          className={`px-4 py-2 text-sm font-medium transition-colors border-b-2 whitespace-nowrap ${activeTabs[employee.id] === tab.id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
+                  <div className="mt-6 pt-6 border-t border-slate-100">
+                    <PillTabs
+                      className="mb-6"
+                      items={[
+                        { value: "overview", label: "Обзор" },
+                        { value: "kpi", label: "KPI" },
+                        { value: "adjustments", label: "Начисления и штрафы" },
+                        { value: "shifts", label: "Смены" },
+                        { value: "bar", label: "Бар" },
+                        { value: "payments", label: "Выплаты" },
+                      ]}
+                      value={activeTabs[employee.id] || "overview"}
+                      onChange={(tabId) =>
+                        setActiveTabs((prev) => ({
+                          ...prev,
+                          [employee.id]: tabId,
+                        }))
+                      }
+                    />
 
                     {activeTabs[employee.id] === "overview" && (
-                      <div className="space-y-6 animate-in slide-in-from-left-2 duration-300">
+                      <div className="space-y-6">
                         {/* 1. Metrics Grid (copied from Shifts tab) */}
                         {(() => {
                           const totalRevenue =
@@ -2337,21 +2195,16 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                           return (
                             <div className="space-y-4">
                               {/* Total Revenue Card */}
-                              <div className="bg-background p-4 md:p-6 rounded-2xl border shadow-sm border-slate-100">
-                                <div className="flex justify-between items-start mb-3">
-                                  <div>
-                                    <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-1">
-                                      Выручка за период
-                                    </p>
-                                    <p className="text-2xl md:text-3xl font-black tracking-tight text-slate-900">
-                                      {formatCurrency(totalRevenue)}
-                                    </p>
-                                  </div>
-                                  <div className="bg-emerald-100 p-2.5 rounded-xl text-emerald-700">
-                                    <Wallet className="h-5 w-5" />
-                                  </div>
+                              <div className="bg-slate-50/60 p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200">
+                                <div className="mb-3">
+                                  <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest mb-1">
+                                    Выручка за период
+                                  </p>
+                                  <p className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+                                    {formatCurrency(totalRevenue)}
+                                  </p>
                                 </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 pt-4 border-t border-dashed border-slate-100">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-200">
                                   {(Array.isArray(employee.period_bonuses)
                                     ? employee.period_bonuses
                                     : []
@@ -2385,7 +2238,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                       <span className="text-muted-foreground font-medium">
                                         Личный средний чек:
                                       </span>
-                                      <span className="font-bold text-blue-600">
+                                      <span className="font-bold text-slate-900">
                                         {formatCurrency(personalAverageCheck)}
                                         <span className="text-[10px] text-muted-foreground font-normal ml-1">
                                           ({personalReceiptsCount} {getReceiptWord(personalReceiptsCount)})
@@ -2398,289 +2251,59 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                             </div>
                           );
                         })()}
-
-                        {employee.leaderboard?.breakdown && (
-                          <div className="bg-amber-50/40 border border-amber-100/60 rounded-2xl p-4 md:p-6 space-y-4">
-                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                              <div>
-                                <h4 className="text-sm font-bold flex items-center gap-2 text-amber-900">
-                                  <Trophy className="h-4 w-4 text-amber-500" />
-                                  Анализ оценки
-                                </h4>
-                                <p className="text-[11px] text-amber-800/70 mt-1 font-medium">
-                                  Итог: {employee.leaderboard.score.toFixed(1)}{" "}
-                                  / 10, место #{employee.leaderboard.rank} из{" "}
-                                  {employee.leaderboard.total_participants}
-                                </p>
-                              </div>
-                              <div className="self-start">
-                                {employee.leaderboard.is_frozen ? (
-                                  <Badge
-                                    variant="secondary"
-                                    className="gap-1.5 bg-amber-100 text-amber-800 border-amber-200"
-                                  >
-                                    <Lock className="h-3 w-3" />
-                                    Заморожен
-                                  </Badge>
-                                ) : (
-                                  <Badge
-                                    variant="outline"
-                                    className="bg-white/50 border-amber-200 text-amber-700"
-                                  >
-                                    Живой рейтинг
-                                  </Badge>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 md:gap-3">
-                              {[
-                                {
-                                  key: "revenue",
-                                  label: "Выручка",
-                                  weight: "35%",
-                                  value: employee.leaderboard.breakdown.revenue,
-                                  tone: "emerald",
-                                },
-                                {
-                                  key: "checklist",
-                                  label: "Чек-листы",
-                                  weight: "25%",
-                                  value:
-                                    employee.leaderboard.breakdown.checklist,
-                                  tone: "purple",
-                                },
-                                {
-                                  key: "maintenance",
-                                  label: "Обслуживание",
-                                  weight: "20%",
-                                  value:
-                                    employee.leaderboard.breakdown.maintenance,
-                                  tone: "indigo",
-                                },
-                                {
-                                  key: "schedule",
-                                  label: "График",
-                                  weight: "10%",
-                                  value:
-                                    employee.leaderboard.breakdown.schedule,
-                                  tone: "sky",
-                                },
-                                {
-                                  key: "discipline",
-                                  label: "Дисциплина",
-                                  weight: "10%",
-                                  value:
-                                    employee.leaderboard.breakdown.discipline,
-                                  tone: "rose",
-                                },
-                              ].map((item) => (
-                                <div
-                                  key={item.key}
-                                  className="rounded-xl bg-white border border-amber-100/50 p-3 shadow-sm"
-                                >
-                                  <div className="flex items-center justify-between gap-2 mb-2">
-                                    <span className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">
-                                      {item.label}
-                                    </span>
-                                    <span className="text-[9px] font-black text-amber-600">
-                                      {item.weight}
-                                    </span>
-                                  </div>
-                                  <div className="text-lg font-black text-slate-900">
-                                    {item.value.toFixed(1)}
-                                  </div>
-                                  <div className="mt-2 h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                                    <div
-                                      className="h-full rounded-full bg-amber-500"
-                                      style={{
-                                        width: `${Math.min(item.value * 10, 100)}%`,
-                                      }}
-                                    />
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-
-                            {employee.leaderboard.details && (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
-                                <div className="rounded-xl bg-white/60 border border-amber-100/50 p-4 space-y-2 shadow-sm">
-                                  <p className="font-bold text-amber-900 mb-2 uppercase tracking-wider text-[10px]">
-                                    Исходные данные
-                                  </p>
-                                  <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground font-medium">
-                                      Выручка на смену
-                                    </span>
-                                    <span className="font-bold text-slate-900">
-                                      {formatCurrency(
-                                        employee.leaderboard.details
-                                          .revenue_per_shift,
-                                      )}
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground font-medium">
-                                      Чек-лист средний
-                                    </span>
-                                    <span className="font-bold text-slate-900">
-                                      {employee.leaderboard.details.evaluation_score.toFixed(
-                                        1,
-                                      )}
-                                      %
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground font-medium">
-                                      Смены
-                                    </span>
-                                    <span className="font-bold text-slate-900">
-                                      {
-                                        employee.leaderboard.details
-                                          .completed_shifts
-                                      }{" "}
-                                      /{" "}
-                                      {employee.leaderboard.details
-                                        .planned_shifts ||
-                                        employee.leaderboard.details
-                                          .completed_shifts}
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground font-medium">
-                                      Обслуживание
-                                    </span>
-                                    <span className="font-bold text-slate-900">
-                                      {
-                                        employee.leaderboard.details
-                                          .maintenance_tasks_completed
-                                      }{" "}
-                                      /{" "}
-                                      {
-                                        employee.leaderboard.details
-                                          .maintenance_tasks_assigned
-                                      }
-                                    </span>
-                                  </div>
-                                </div>
-                                <div className="rounded-xl bg-white/60 border border-amber-100/50 p-4 space-y-2 shadow-sm">
-                                  <p className="font-bold text-rose-900 mb-2 uppercase tracking-wider text-[10px]">
-                                    Факторы снижения
-                                  </p>
-                                  <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground font-medium">
-                                      Просрочки открытые
-                                    </span>
-                                    <span className="font-bold text-rose-600">
-                                      {
-                                        employee.leaderboard.details
-                                          .maintenance_overdue_open_tasks
-                                      }
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground font-medium">
-                                      Возвраты в доработку
-                                    </span>
-                                    <span className="font-bold text-rose-600">
-                                      {
-                                        employee.leaderboard.details
-                                          .maintenance_rework_open_tasks
-                                      }
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground font-medium">
-                                      Старые rework
-                                    </span>
-                                    <span className="font-bold text-rose-600">
-                                      {
-                                        employee.leaderboard.details
-                                          .maintenance_stale_rework_tasks
-                                      }
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground font-medium">
-                                      Закрыто с просрочкой
-                                    </span>
-                                    <span className="font-bold text-rose-600">
-                                      {
-                                        employee.leaderboard.details
-                                          .maintenance_overdue_completed_tasks
-                                      }
-                                    </span>
-                                  </div>
-                                  <div className="flex justify-between gap-4">
-                                    <span className="text-muted-foreground font-medium">
-                                      Дней просрочки
-                                    </span>
-                                    <span className="font-bold text-rose-600">
-                                      {
-                                        employee.leaderboard.details
-                                          .maintenance_overdue_completed_days
-                                      }
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
                       </div>
                     )}
 
                     {activeTabs[employee.id] === "kpi" && (
-                      <div className="space-y-4 animate-in slide-in-from-left-2 duration-300">
+                      <div className="space-y-4">
                         <PayrollKpiTab employee={employee} />
                       </div>
                     )}
 
                     {activeTabs[employee.id] === "adjustments" && (
-                      <div className="space-y-4 animate-in slide-in-from-left-2 duration-300">
-                        <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
-                          <h4 className="font-bold text-base text-slate-900 mb-6">
-                            Ручные начисления и штрафы
-                          </h4>
+                      <div className="space-y-4">
+                        <h4 className="font-bold text-sm text-slate-900">
+                          Ручные начисления и штрафы
+                        </h4>
 
-                          {(!employee.manual_bonuses || employee.manual_bonuses.length === 0) ? (
-                            <div className="py-12 text-center text-muted-foreground italic border border-dashed border-slate-200 rounded-2xl bg-slate-50/20">
-                              Нет ручных начислений или штрафов в этом периоде
-                            </div>
-                          ) : (
-                            <div className="divide-y divide-slate-100">
-                              {employee.manual_bonuses.map((b: any) => (
-                                <div key={b.id} className="py-4 flex items-center justify-between gap-4 first:pt-0 last:pb-0">
-                                  <div className="min-w-0">
-                                    <div className="font-bold text-sm text-slate-800">{b.name}</div>
-                                    {b.comment && (
-                                      <div className="text-xs text-muted-foreground mt-0.5 max-w-md break-words italic">
-                                        &ldquo;{b.comment}&rdquo;
-                                      </div>
-                                    )}
-                                    <div className="text-[10px] text-slate-400 mt-1">
-                                      {new Date(b.date).toLocaleDateString("ru-RU")}
+                        {(!employee.manual_bonuses || employee.manual_bonuses.length === 0) ? (
+                          <EmptyState
+                            title="Нет ручных начислений или штрафов"
+                            description="В этом периоде ручных корректировок не было"
+                          />
+                        ) : (
+                          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 sm:px-4">
+                            {employee.manual_bonuses.map((b: any) => (
+                              <div key={b.id} className="py-3.5 flex items-center justify-between gap-4">
+                                <div className="min-w-0">
+                                  <div className="font-bold text-sm text-slate-800">{b.name}</div>
+                                  {b.comment && (
+                                    <div className="text-xs text-muted-foreground mt-0.5 max-w-md break-words italic">
+                                      &ldquo;{b.comment}&rdquo;
                                     </div>
-                                  </div>
-                                  <div className="flex items-center gap-4 shrink-0">
-                                    <span className={`text-sm font-black ${b.amount >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-                                      {b.amount >= 0 ? "+" : ""}
-                                      {formatCurrency(b.amount)}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteShift(b.id)}
-                                      className="text-slate-400 hover:text-rose-600 p-2 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
-                                      title="Удалить"
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                    </button>
+                                  )}
+                                  <div className="text-[10px] text-slate-400 mt-1">
+                                    {new Date(b.date).toLocaleDateString("ru-RU")}
                                   </div>
                                 </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
+                                <div className="flex items-center gap-4 shrink-0">
+                                  <span className={`text-sm font-bold ${b.amount >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                                    {b.amount >= 0 ? "+" : ""}
+                                    {formatCurrency(b.amount)}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteShift(b.id)}
+                                    className="text-slate-400 hover:text-rose-600 p-2 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
+                                    title="Удалить"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -2779,28 +2402,38 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                       : "Ожидает";
                                   const statusClass =
                                     shift.status === "PAID" || shift.is_paid
-                                      ? "bg-green-100 text-green-700 border border-green-200"
-                                      : "bg-amber-50 text-amber-700 border border-amber-100";
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : "bg-amber-50 text-amber-700 border-amber-200";
+                                  const formattedHours =
+                                    Math.round((Number(hours) || 0) * 10) / 10;
 
                                   return (
                                     <div
                                       key={shift.id}
-                                      className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden"
+                                      className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white overflow-hidden"
                                     >
-                                      <button
-                                        type="button"
-                                        className="w-full text-left p-4 hover:bg-slate-50 transition-colors"
+                                      <div
+                                        role="button"
+                                        tabIndex={0}
+                                        className="w-full text-left p-3.5 sm:p-4 hover:bg-slate-50/70 transition-colors cursor-pointer"
                                         onClick={() =>
                                           toggleShiftDetail(
                                             employee.id,
                                             shift.id,
                                           )
                                         }
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            toggleShiftDetail(employee.id, shift.id);
+                                          }
+                                        }}
                                       >
-                                        <div className="flex items-start justify-between gap-4">
-                                          <div className="min-w-0">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                              <div className="text-sm font-black text-slate-900">
+                                        {/* Row 1: Date/Meta + Final Payout */}
+                                        <div className="flex items-start justify-between gap-3">
+                                          <div className="min-w-0 space-y-1.5">
+                                            <div className="flex items-baseline gap-2 flex-wrap">
+                                              <span className="text-sm sm:text-base font-bold text-slate-900 tabular-nums">
                                                 {sDate.toLocaleDateString(
                                                   "ru-RU",
                                                   {
@@ -2808,30 +2441,27 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                                     month: "2-digit",
                                                   },
                                                 )}
-                                              </div>
-                                              <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                                                {dayOfWeek} •{" "}
-                                                {shiftTypeLabel(
-                                                  shift.shift_type,
-                                                )}
-                                                {shift.date && (
-                                                  <>
-                                                    {" • "}
-                                                    {new Date(shift.date).toLocaleTimeString("ru-RU", {
-                                                      hour: "2-digit",
-                                                      minute: "2-digit",
-                                                      timeZone: data?.timezone || "Europe/Moscow"
-                                                    })}
-                                                  </>
-                                                )}
-                                              </div>
+                                              </span>
+                                              <span className="text-xs font-medium text-slate-400">
+                                                {dayOfWeek} · {shiftTypeLabel(shift.shift_type)}
+                                                {shift.date &&
+                                                  ` · ${new Date(shift.date).toLocaleTimeString("ru-RU", {
+                                                    hour: "2-digit",
+                                                    minute: "2-digit",
+                                                    timeZone: data?.timezone || "Europe/Moscow",
+                                                  })}`}
+                                              </span>
+                                            </div>
+
+                                            {/* Badges row */}
+                                            <div className="flex items-center gap-1.5 flex-wrap">
                                               {shift.role_name ? (
-                                                <span className="text-[9px] px-2 py-0.5 rounded-full font-black uppercase tracking-tight border bg-slate-50 text-slate-700 border-slate-200">
+                                                <span className="text-[10px] px-2 py-0.5 rounded-md font-medium border bg-slate-50 text-slate-600 border-slate-200">
                                                   {shift.role_name}
                                                 </span>
                                               ) : null}
                                               <span
-                                                className={`text-[9px] px-2 py-0.5 rounded-full font-black uppercase tracking-tight shadow-sm border ${statusClass}`}
+                                                className={`text-[10px] px-2 py-0.5 rounded-md font-semibold border ${statusClass}`}
                                               >
                                                 {statusLabel}
                                               </span>
@@ -2839,7 +2469,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                                 <button
                                                   type="button"
                                                   onClick={(e) => {
-                                                    e.stopPropagation(); // Prevent row collapse/expand
+                                                    e.stopPropagation();
                                                     setLatenessModal({
                                                       open: true,
                                                       employeeId: employee.id,
@@ -2847,83 +2477,88 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                                       shift: shift
                                                     });
                                                   }}
-                                                  className={`text-[9px] px-2 py-0.5 rounded-full font-black uppercase tracking-tight shadow-sm border transition-all cursor-pointer hover:brightness-90 flex items-center gap-1 ${
+                                                  className={`text-[10px] px-2 py-0.5 rounded-md font-semibold border transition-colors cursor-pointer flex items-center gap-1 ${
                                                     shift.lateness_status === 'PENDING'
-                                                      ? 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200'
+                                                      ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
                                                       : shift.lateness_status === 'CONFIRMED'
-                                                        ? 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200'
-                                                        : 'bg-slate-100 text-slate-500 border-slate-300 hover:bg-slate-200'
+                                                        ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                                        : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
                                                   }`}
                                                 >
-                                                  {shift.lateness_status === 'PENDING' && `⚠️ Опоздание: ${shift.lateness_minutes} мин`}
-                                                  {shift.lateness_status === 'CONFIRMED' && `⚠️ Опоздание (Штраф: ${formatCurrency(shift.lateness_penalty)})`}
-                                                  {shift.lateness_status === 'CANCELLED' && `✓ Опоздание ${shift.lateness_minutes} мин (прощено)`}
+                                                  {shift.lateness_status === 'PENDING' && `Опоздание ${shift.lateness_minutes} мин`}
+                                                  {shift.lateness_status === 'CONFIRMED' && `Штраф ${formatCurrency(shift.lateness_penalty)}`}
+                                                  {shift.lateness_status === 'CANCELLED' && `Опоздание ${shift.lateness_minutes} мин прощено`}
                                                 </button>
                                               )}
-                                            </div>
-
-                                            <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-                                              <span className="font-bold text-slate-900">
-                                                {hours} ч
-                                              </span>
-                                              <span>
-                                                Выручка:{" "}
-                                                <span className="font-bold text-slate-900">
-                                                  {formatCurrency(revenue)}
-                                                </span>
-                                              </span>
-                                              {bonusesSum > 0 ? (
-                                                <span>
-                                                  Бонусы:{" "}
-                                                  <span className="font-black text-emerald-700">
-                                                    +
-                                                    {formatCurrency(bonusesSum)}
-                                                  </span>
-                                                </span>
-                                              ) : null}
-                                              {barDeduction > 0 ? (
-                                                <span>
-                                                  Бар:{" "}
-                                                  <span className="font-black text-rose-700">
-                                                    -
-                                                    {formatCurrency(
-                                                      barDeduction,
-                                                    )}
-                                                  </span>
-                                                </span>
-                                              ) : null}
                                             </div>
                                           </div>
 
                                           <div className="text-right shrink-0">
-                                            <div className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest">
-                                              Итого
+                                            <div className="text-lg sm:text-xl font-bold text-slate-900 tabular-nums leading-tight">
+                                              {formatCurrency(shift.calculated_salary)}
                                             </div>
-                                            <div className="text-xl font-black text-blue-600">
-                                              {formatCurrency(
-                                                shift.calculated_salary,
-                                              )}
-                                            </div>
-                                            <div className="mt-1 text-[10px] text-muted-foreground whitespace-nowrap">
-                                              База {formatCurrency(baseSum)} • +
-                                              {formatCurrency(bonusesSum)} • -
-                                              {formatCurrency(deductionsSum)}
+                                            <div className="text-[10px] font-medium text-slate-400 mt-0.5">
+                                              Итого за смену
                                             </div>
                                           </div>
                                         </div>
-                                      </button>
+
+                                        {/* Row 2: Compact metrics strip without duplicates */}
+                                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs text-slate-500">
+                                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                            <span className="font-semibold text-slate-700 tabular-nums">
+                                              {formattedHours} ч
+                                            </span>
+                                            <span className="text-slate-300">·</span>
+                                            <span>
+                                              Выручка{" "}
+                                              <span className="font-semibold text-slate-900 tabular-nums">
+                                                {formatCurrency(revenue)}
+                                              </span>
+                                            </span>
+                                          </div>
+
+                                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                                            <span>База {formatCurrency(baseSum)}</span>
+                                            {bonusesSum > 0 && (
+                                              <>
+                                                <span className="text-slate-300">·</span>
+                                                <span className="font-semibold text-emerald-600">
+                                                  +{formatCurrency(bonusesSum)}
+                                                </span>
+                                              </>
+                                            )}
+                                            {deductionsSum > 0 && (
+                                              <>
+                                                <span className="text-slate-300">·</span>
+                                                <span className="font-semibold text-rose-600">
+                                                  -{formatCurrency(deductionsSum)}
+                                                </span>
+                                              </>
+                                            )}
+                                            {barDeduction > 0 && deductionsSum === 0 && (
+                                              <>
+                                                <span className="text-slate-300">·</span>
+                                                <span className="font-semibold text-rose-600">
+                                                  Бар -{formatCurrency(barDeduction)}
+                                                </span>
+                                              </>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
 
                                       {isExpanded && (
-                                        <div className="border-t border-slate-200 p-4 bg-slate-50/30 space-y-4">
-                                          <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                                            <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                                        <div className="border-t border-slate-200 p-3.5 sm:p-4 bg-slate-50/40 space-y-3">
+                                          <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4">
+                                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                                               Расчёт по шагам
                                             </div>
                                             <div className="mt-2 text-sm font-semibold text-slate-900">
                                               {formatCurrency(baseSum)} +{" "}
                                               {formatCurrency(bonusesSum)} −{" "}
                                               {formatCurrency(deductionsSum)} ={" "}
-                                              <span className="font-black text-blue-700">
+                                              <span className="font-bold text-slate-900">
                                                 {formatCurrency(
                                                   shift.calculated_salary,
                                                 )}
@@ -3018,7 +2653,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                               {hasVirtualBonuses &&
                                               virtualBonuses.length > 0 ? (
                                                 <div className="pt-3 border-t border-slate-200">
-                                                  <div className="text-[10px] font-black uppercase tracking-wider text-purple-600">
+                                                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                                                     Виртуальный баланс
                                                   </div>
                                                   <div className="mt-2 space-y-1">
@@ -3031,7 +2666,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                                           <div className="text-slate-700 truncate">
                                                             {b.name || b.type}
                                                           </div>
-                                                          <div className="font-black text-purple-700 whitespace-nowrap">
+                                                          <div className="font-bold text-slate-900 whitespace-nowrap">
                                                             +
                                                             {formatCurrency(
                                                               b.amount || 0,
@@ -3128,7 +2763,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                                       alert('Ошибка соединения');
                                                     }
                                                   }}
-                                                  className="h-9 px-3 text-xs font-semibold rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
+                                                  className="h-9 px-3 text-xs font-semibold rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer"
                                                 >
                                                   Подтвердить штраф
                                                 </button>
@@ -3156,7 +2791,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                                       alert('Ошибка соединения');
                                                     }
                                                   }}
-                                                  className="h-9 px-3 text-xs font-semibold rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+                                                  className="h-9 px-3 text-xs font-semibold rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 transition-colors cursor-pointer"
                                                 >
                                                   Простить
                                                 </button>
@@ -3198,7 +2833,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                                         alert('Ошибка соединения');
                                                       }
                                                     }}
-                                                    className="h-7 px-2.5 text-[10px] font-black uppercase tracking-wider rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition-colors shadow-sm cursor-pointer"
+                                                    className="h-7 px-2.5 text-[10px] font-black uppercase tracking-wider rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition-colors cursor-pointer"
                                                   >
                                                     Штраф
                                                   </button>
@@ -3215,12 +2850,10 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                               {(employee.shifts || []).filter(
                                 (s: any) => s.type !== "PERIOD_BONUS",
                               ).length === 0 && (
-                                <div className="p-12 text-center bg-muted/5 rounded-2xl border border-slate-200">
-                                  <Clock className="h-8 w-8 text-muted-foreground/20 mx-auto mb-2" />
-                                  <p className="text-sm text-muted-foreground italic">
-                                    Нет данных по сменам в этом периоде
-                                  </p>
-                                </div>
+                                <EmptyState
+                                  title="Нет данных по сменам"
+                                  description="В этом периоде отработанных смен нет"
+                                />
                               )}
                             </div>
                           );
@@ -3230,20 +2863,19 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
 
                     {activeTabs[employee.id] === "bar" && (
                       <div className="space-y-4 animate-in slide-in-from-left-2 duration-300">
-                        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
                           <div className="p-4 bg-slate-50/50 border-b border-slate-100 flex justify-between items-center">
                             <h4 className="font-bold text-sm text-slate-900">
                               Покупки из бара
                             </h4>
                             <div className="text-right">
-                              <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">
+                              <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest">
                                 Итого удержано
                               </p>
-                              <p className="text-lg font-black text-rose-600">
-                                -
-                                {formatCurrency(
-                                  employee.total_bar_purchases || 0,
-                                )}
+                              <p className={cn("text-lg font-bold", (employee.total_bar_purchases || 0) > 0 ? "text-rose-600" : "text-slate-500")}>
+                                {(employee.total_bar_purchases || 0) > 0
+                                  ? `-${formatCurrency(employee.total_bar_purchases || 0)}`
+                                  : formatCurrency(0)}
                               </p>
                             </div>
                           </div>
@@ -3374,9 +3006,9 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                   <tr>
                                     <td
                                       colSpan={3}
-                                      className="px-4 py-12 text-center text-muted-foreground italic bg-slate-50/20"
+                                      className="px-4 py-10 text-center text-sm text-slate-400"
                                     >
-                                      <p>В этом периоде покупок не было</p>
+                                      В этом периоде покупок не было
                                     </td>
                                   </tr>
                                 )}
@@ -3388,74 +3020,66 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                     )}
 
                     {activeTabs[employee.id] === "payments" && (
-                      <div className="space-y-4 animate-in slide-in-from-left-2 duration-300">
-                        <div className="bg-slate-50/50 rounded-2xl border border-slate-100 p-4 md:p-6 shadow-sm">
-                          <h5 className="text-sm font-black text-slate-900 uppercase tracking-widest mb-6">
-                            История транзакций
-                          </h5>
-                          <div className="space-y-3">
-                            {(employee.payment_history || []).map(
-                              (payment: any, idx: number) => (
-                                <div
-                                  key={idx}
-                                  className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-white rounded-xl border border-slate-100 shadow-sm gap-4"
-                                >
-                                  <div className="flex items-center gap-4">
-                                    <div
-                                      className={`p-3 rounded-xl ${payment.payment_type === "advance" ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"}`}
-                                    >
-                                      <DollarSign className="h-5 w-5" />
-                                    </div>
-                                    <div>
-                                      <p className="text-base font-black text-slate-900">
-                                        {formatCurrency(payment.amount)}
-                                      </p>
-                                      <p className="text-[11px] font-medium text-muted-foreground mt-0.5">
-                                        {new Date(
-                                          payment.date,
-                                        ).toLocaleDateString("ru-RU", {
-                                          day: "2-digit",
-                                          month: "long",
-                                        })}{" "}
-                                        •{" "}
-                                        {payment.method === "VIRTUAL"
-                                          ? "Виртуально"
-                                          : payment.method === "CASH"
-                                            ? "Наличные"
-                                            : "Безнал"}
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center justify-between sm:justify-end gap-3 border-t sm:border-none pt-3 sm:pt-0">
-                                    <span
-                                      className={`text-[10px] font-black px-2.5 py-1 rounded-lg uppercase tracking-wider ${payment.payment_type === "advance" ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"}`}
-                                    >
-                                      {payment.payment_type === "advance"
-                                        ? "Аванс"
-                                        : "Зарплата"}
-                                    </span>
-                                    {payment.id && (
-                                      <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-9 w-9 text-muted-foreground hover:text-destructive hover:bg-destructive/5 rounded-xl transition-colors"
-                                        onClick={() =>
-                                          setConfirmingDeleteId(payment.id!)
-                                        }
-                                      >
-                                        <Trash2 className="h-4 w-4" />
-                                      </Button>
-                                    )}
-                                  </div>
+                      <div className="space-y-3">
+                        <h5 className="text-xs font-bold text-slate-500 uppercase tracking-widest">
+                          История транзакций
+                        </h5>
+                        <div className="space-y-2.5">
+                          {(employee.payment_history || []).map(
+                            (payment: any, idx: number) => (
+                              <div
+                                key={idx}
+                                className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 sm:p-4 bg-slate-50/50 rounded-xl border border-slate-200 gap-3"
+                              >
+                                <div>
+                                  <p className="text-base font-bold text-slate-900">
+                                    {formatCurrency(payment.amount)}
+                                  </p>
+                                  <p className="text-[11px] font-medium text-muted-foreground mt-0.5">
+                                    {new Date(
+                                      payment.date,
+                                    ).toLocaleDateString("ru-RU", {
+                                      day: "2-digit",
+                                      month: "long",
+                                    })}{" "}
+                                    •{" "}
+                                    {payment.method === "VIRTUAL"
+                                      ? "Виртуально"
+                                      : payment.method === "CASH"
+                                        ? "Наличные"
+                                        : "Безнал"}
+                                  </p>
                                 </div>
-                              ),
-                            )}
-                            {(employee.payment_history || []).length === 0 && (
-                              <div className="py-12 text-center text-muted-foreground italic bg-white rounded-xl border border-dashed border-slate-200">
-                                Выплат еще не было
+                                <div className="flex items-center justify-between sm:justify-end gap-3 border-t sm:border-none pt-3 sm:pt-0">
+                                  <span
+                                    className={`text-[10px] font-bold px-2.5 py-1 rounded-lg uppercase tracking-wider ${payment.payment_type === "advance" ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}
+                                  >
+                                    {payment.payment_type === "advance"
+                                      ? "Аванс"
+                                      : "Зарплата"}
+                                  </span>
+                                  {payment.id && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-9 w-9 text-muted-foreground hover:text-destructive hover:bg-destructive/5 rounded-xl transition-colors"
+                                      onClick={() =>
+                                        setConfirmingDeleteId(payment.id!)
+                                      }
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  )}
+                                </div>
                               </div>
-                            )}
-                          </div>
+                            ),
+                          )}
+                          {(employee.payment_history || []).length === 0 && (
+                            <EmptyState
+                              title="Выплат ещё не было"
+                              description="В выбранном периоде транзакций не проводилось"
+                            />
+                          )}
                         </div>
                       </div>
                     )}
@@ -3466,8 +3090,9 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                   {expandedCards.has(employee.id) && (
                     <Button
                       type="button"
+                      variant="outline"
                       size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium flex items-center gap-1.5 shadow-sm cursor-pointer"
+                      className="rounded-xl border-slate-200 text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
                       onClick={() => {
                         setBonusForm({
                           amount: "",
@@ -3491,7 +3116,9 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                   </Button>
                   {employee.balance > 0 && (
                     <Button
+                      type="button"
                       size="sm"
+                      className="touch-manipulation"
                       onClick={() => openPaymentModal(employee)}
                     >
                       Выплатить
@@ -3504,26 +3131,36 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
         </div>
       )}
 
-      {paymentModal.open && paymentModal.employee && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-stretch justify-stretch sm:items-center sm:justify-center sm:p-4">
-          <div className="bg-white w-full h-full sm:h-auto sm:max-h-[90vh] overflow-y-auto sm:rounded-3xl border border-slate-200 shadow-2xl p-6 sm:p-8 sm:max-w-md">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900 mb-6">
-              Выплата: {paymentModal.employee.full_name}
-            </h2>
-            <div className="space-y-4 pb-6 sm:pb-0">
+      <Dialog
+        open={paymentModal.open && Boolean(paymentModal.employee)}
+        onOpenChange={(open) => {
+          if (!open && !processingPayment) closePaymentModal();
+        }}
+      >
+        {paymentModal.employee && (
+          <DialogContent className="w-[calc(100%-1.5rem)] max-w-md max-h-[90dvh] p-0 gap-0 overflow-hidden flex flex-col rounded-2xl border-slate-200 bg-white shadow-none">
+            <DialogHeader className="shrink-0 px-5 pt-5 pb-3 border-b border-slate-100 text-left pr-10">
+              <DialogTitle className="text-xl font-bold tracking-tight text-slate-900">
+                Выплата: {paymentModal.employee.full_name}
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4">
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">
                   Сумма
                 </label>
                 <input
-                  type="number"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   value={paymentForm.amount}
-                  onChange={(e) =>
-                    setPaymentForm({ ...paymentForm, amount: e.target.value })
-                  }
-                  className="w-full h-12 bg-slate-50/50 border border-slate-200 rounded-xl px-4 font-medium text-slate-900 focus:bg-white transition-colors"
-                  placeholder="0.00"
+                  onChange={(e) => {
+                    const sanitized = e.target.value.replace(/[^0-9.,]/g, "");
+                    setPaymentError(null);
+                    setPaymentForm({ ...paymentForm, amount: sanitized });
+                  }}
+                  className="w-full h-12 bg-slate-50/50 border border-slate-200 rounded-xl px-4 text-base font-medium text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
+                  placeholder="0"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
                   Остаток к выплате:{" "}
@@ -3534,7 +3171,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                 <Button
                   type="button"
                   variant="outline"
-                  className="w-full"
+                  className="w-full touch-manipulation"
                   onClick={() => setPeriodCalcOpen((v) => !v)}
                 >
                   Доп. расчёт по периоду
@@ -3550,7 +3187,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                           type="date"
                           value={periodCalcStart}
                           onChange={(e) => setPeriodCalcStart(e.target.value)}
-                          className="w-full h-11 bg-white border border-slate-200 rounded-xl px-3 font-medium text-slate-900"
+                          className="w-full h-11 bg-white border border-slate-200 rounded-xl px-3 text-base font-medium text-slate-900"
                         />
                       </div>
                       <div>
@@ -3561,7 +3198,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                           type="date"
                           value={periodCalcEnd}
                           onChange={(e) => setPeriodCalcEnd(e.target.value)}
-                          className="w-full h-11 bg-white border border-slate-200 rounded-xl px-3 font-medium text-slate-900"
+                          className="w-full h-11 bg-white border border-slate-200 rounded-xl px-3 text-base font-medium text-slate-900"
                         />
                       </div>
                     </div>
@@ -3572,7 +3209,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         id="useActualKpi"
                         checked={useActualKpi}
                         onChange={(e) => setUseActualKpi(e.target.checked)}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                        className="rounded border-slate-300 text-slate-900 focus:ring-slate-900 w-4 h-4 cursor-pointer"
                       />
                       <label htmlFor="useActualKpi" className="text-xs font-semibold text-slate-700 cursor-pointer select-none">
                         Использовать фактический KPI месяца
@@ -3615,7 +3252,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         </div>
                         <div className="flex justify-between gap-4 pt-2 border-t border-slate-200">
                           <span className="text-slate-500">Итого</span>
-                          <span className="font-black text-slate-900">
+                          <span className="font-bold text-slate-900">
                             {formatCurrency(periodCalcSummary.total)}
                           </span>
                         </div>
@@ -3623,15 +3260,16 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                           <Button
                             type="button"
                             variant="default"
-                            className="w-full mt-2"
-                            onClick={() =>
+                            className="w-full mt-2 touch-manipulation"
+                            onClick={() => {
+                              setPaymentError(null);
                               setPaymentForm((prev) => ({
                                 ...prev,
                                 amount: Math.round(
                                   Number(periodCalcSummary.total) || 0,
                                 ).toString(),
-                              }))
-                            }
+                              }));
+                            }}
                           >
                             Подставить сумму
                           </Button>
@@ -3653,10 +3291,11 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         ? "default"
                         : "outline"
                     }
-                    className="flex-1"
+                    className="flex-1 touch-manipulation"
                     onClick={() => {
                       const baseAmount =
                         paymentModal.employee?.breakdown?.base_salary || 0;
+                      setPaymentError(null);
                       setPaymentForm((prev) => ({
                         ...prev,
                         paymentType: "advance",
@@ -3673,13 +3312,14 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                         ? "default"
                         : "outline"
                     }
-                    className="flex-1"
+                    className="flex-1 touch-manipulation"
                     onClick={() => {
                       const fullAmount = paymentModal.employee?.balance || 0;
+                      setPaymentError(null);
                       setPaymentForm((prev) => ({
                         ...prev,
                         paymentType: "salary",
-                        amount: fullAmount.toString(),
+                        amount: Math.round(Number(fullAmount) || 0).toString(),
                       }));
                     }}
                   >
@@ -3693,14 +3333,15 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                           ? "default"
                           : "outline"
                       }
-                      className="flex-1"
+                      className="flex-1 touch-manipulation"
                       onClick={() => {
                         const bonusAmount =
                           paymentModal.employee?.virtual_balance || 0;
+                        setPaymentError(null);
                         setPaymentForm((prev) => ({
                           ...prev,
                           paymentType: "bonus",
-                          amount: bonusAmount.toString(),
+                          amount: Math.round(Number(bonusAmount) || 0).toString(),
                           method: "VIRTUAL",
                         }));
                       }}
@@ -3728,7 +3369,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, method: e.target.value })
                     }
-                    className="w-full h-12 bg-slate-50/50 border border-slate-200 rounded-xl px-4 font-medium text-slate-900 focus:bg-white transition-colors"
+                    className="w-full h-12 bg-slate-50/50 border border-slate-200 rounded-xl px-4 text-base font-medium text-slate-900 focus:bg-white transition-colors"
                   >
                     <option value="CASH">Наличные</option>
                     <option value="CARD">Карта</option>
@@ -3745,36 +3386,44 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                   onChange={(e) =>
                     setPaymentForm({ ...paymentForm, notes: e.target.value })
                   }
-                  className="w-full h-12 bg-slate-50/50 border border-slate-200 rounded-xl px-4 font-medium text-slate-900 focus:bg-white transition-colors"
-                  rows={3}
+                  className="w-full min-h-20 bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-3 text-base font-medium text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
+                  rows={2}
                   placeholder="Примечание..."
                 />
               </div>
+
+              {paymentError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
+                  {paymentError}
+                </div>
+              )}
             </div>
-            <div className="flex gap-3 mt-6">
+
+            <DialogFooter className="shrink-0 px-5 py-4 border-t border-slate-100 bg-white flex-row gap-3 sm:space-x-0">
               <Button
+                type="button"
                 variant="outline"
                 onClick={closePaymentModal}
-                className="flex-1"
+                className="flex-1 h-11 rounded-xl touch-manipulation"
                 disabled={processingPayment}
               >
                 Отмена
               </Button>
               <Button
+                type="button"
                 onClick={handlePayment}
-                className="flex-1"
+                className="flex-1 h-11 rounded-xl touch-manipulation"
                 disabled={
                   processingPayment ||
-                  !paymentForm.amount ||
-                  parseFloat(paymentForm.amount) <= 0
+                  !(parsePaymentAmount(paymentForm.amount) > 0)
                 }
               >
                 {processingPayment ? "Обработка..." : "Выплатить"}
               </Button>
-            </div>
-          </div>
-        </div>
-      )}
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
       {confirmingDeleteId && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-60">

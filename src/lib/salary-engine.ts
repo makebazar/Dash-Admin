@@ -2,10 +2,6 @@ import { query } from "@/db";
 import { calculateSalary } from "@/lib/salary-calculator";
 import { calculateMaintenanceOverduePenalty } from "@/lib/maintenance-penalties";
 import { calculateMaintenanceQualityMetrics } from "@/lib/maintenance-kpi-quality";
-import {
-  getClubEmployeeLeaderboardState,
-  getLeaderboardBonusAmount,
-} from "@/lib/employee-leaderboard";
 
 export interface SalaryComponent {
   name: string;
@@ -33,8 +29,6 @@ export interface MonthlySalaryReport {
     planned_shifts: number;
     evaluation_score?: number;
     evaluation_count?: number;
-    leaderboard_score?: number;
-    leaderboard_rank?: number;
     maintenance_overdue_penalty?: number;
   };
   breakdown: {
@@ -50,7 +44,6 @@ export interface MonthlySalaryReport {
     balance_real: number;
     balance_virtual: number;
   };
-  leaderboard?: any;
   _legacy_summary_format?: any;
 }
 
@@ -129,21 +122,6 @@ function mapToMonthlySalaryReport(
     });
   }
 
-  // 5. Leaderboard Bonuses
-  if (emp.breakdown && Array.isArray(emp.breakdown.leaderboard_bonuses)) {
-    emp.breakdown.leaderboard_bonuses.forEach((lb: any) => {
-      bonuses.push({
-        name: lb.name || "Рейтинг",
-        amount: lb.bonus_amount || lb.amount || 0,
-        type: "LEADERBOARD_BONUS",
-        original_type: "leaderboard_rank",
-        payout_type: lb.payout_type || "REAL_MONEY",
-        rank: lb.rank,
-        score: lb.score,
-      });
-    });
-  }
-
   // 6. Deductions
   if (emp.total_bar_purchases > 0) {
     deductions.push({
@@ -185,8 +163,6 @@ function mapToMonthlySalaryReport(
       planned_shifts: emp.planned_shifts || 15,
       evaluation_score: emp.metrics?.evaluation_score,
       evaluation_count: emp.metrics?.evaluation_count,
-      leaderboard_score: emp.metrics?.leaderboard_score,
-      leaderboard_rank: emp.metrics?.leaderboard_rank,
       maintenance_overdue_penalty:
         emp.metrics?.maintenance_overdue_penalty || 0,
     },
@@ -203,7 +179,6 @@ function mapToMonthlySalaryReport(
       balance_real: emp.balance || 0,
       balance_virtual: emp.virtual_balance || 0,
     },
-    leaderboard: emp.leaderboard,
     _legacy_summary_format: emp,
   };
 }
@@ -216,8 +191,6 @@ export async function generateMonthlySalaryReport(
   const now = new Date();
   // Hoist variables that were used in the original route's try block
   let filteredSummary: any[] = [];
-  let leaderboardState: any = null;
-  let leaderboardTop: any[] = [];
 
   // CORE LOGIC START
   const startOfMonth = new Date(year, month - 1, 1);
@@ -1833,9 +1806,6 @@ export async function generateMonthlySalaryReport(
       // Update feature flags based on processed shifts
       const periodBonuses_local = activeScheme?.period_bonuses || [];
       const bonuses_local = activeScheme?.bonuses || [];
-      const leaderboardBonusConfigs = bonuses_local.filter(
-        (b: any) => b.type === "leaderboard_rank",
-      );
 
       const has_kpi_feature =
         bonuses_status.length > 0 || // Use bonuses_status which covers both sources
@@ -2316,10 +2286,7 @@ export async function generateMonthlySalaryReport(
         has_period_kpi:
           bonuses_status.length > 0 ||
           schemePeriodBonusesForFeatures.length > 0 ||
-          enriched_legacy_period_bonuses.length > 0 ||
-          schemeBonusesForFeatures.some(
-            (b: any) => b.type === "leaderboard_rank",
-          ),
+          enriched_legacy_period_bonuses.length > 0,
         has_checklist_month: checklistConfigsForFeatures.some(
           (b: any) => String(b.mode || "").toUpperCase() === "MONTH",
         ),
@@ -2538,180 +2505,20 @@ export async function generateMonthlySalaryReport(
         ),
         metric_categories: metricCategories,
         metric_metadata: metricMetadata,
-        _leaderboard_bonus_configs: leaderboardBonusConfigs,
       };
     }),
   );
 
-  const hasAnyLeaderboardBonusConfig = summary.some(
-    (employee: any) =>
-      Array.isArray(employee?._leaderboard_bonus_configs) &&
-      employee._leaderboard_bonus_configs.length > 0,
-  );
-
-  if (!hasAnyLeaderboardBonusConfig) {
-    const cleanedSummary = summary.map((employee: any) => {
-      const { _leaderboard_bonus_configs, ...cleanEmployee } = employee;
-      return cleanEmployee;
-    });
-
-    filteredSummary = cleanedSummary.filter(
-      (emp: any) =>
-        emp.shifts_count > 0 || emp.total_accrued !== 0 || emp.total_paid !== 0,
-    );
-
-    const reports = filteredSummary.map((emp) =>
-      mapToMonthlySalaryReport(emp, month, year),
-    );
-    return { reports, leaderboardState: null, leaderboardTop: [] };
-  }
-
-  leaderboardState = await getClubEmployeeLeaderboardState(clubId, year, month);
-  const leaderboard = leaderboardState.leaderboard;
-  const leaderboardMap = new Map(
-    leaderboard.map((item: any) => [item.user_id, item]),
-  );
-  leaderboardTop = leaderboard.slice(0, 5).map((item: any) => ({
-    rank: item.rank,
-    user_id: item.user_id,
-    full_name: item.full_name,
-    score: item.score,
-  }));
-  const leaderboardLeader = leaderboardTop[0] || null;
-
-  const summaryWithLeaderboard = summary.map((employee: any) => {
-    const board: any = leaderboardMap.get(employee.id);
-    const leaderboardBonusConfigs = employee._leaderboard_bonus_configs || [];
-    const leaderboardStatuses: any[] = [];
-    let leaderboardBonusReal = 0;
-    let leaderboardBonusVirtual = 0;
-
-    leaderboardBonusConfigs.forEach((bonus: any) => {
-      const amount = getLeaderboardBonusAmount(bonus, board?.rank);
-      if (amount <= 0 || !board) return;
-
-      const payoutType = bonus.payout_type || "REAL_MONEY";
-      if (payoutType === "VIRTUAL_BALANCE") {
-        leaderboardBonusVirtual += amount;
-      } else {
-        leaderboardBonusReal += amount;
-      }
-
-      leaderboardStatuses.push({
-        ...bonus,
-        metric_key: "leaderboard_rank",
-        current_value: board.rank,
-        target_value: Number(bonus.rank_to ?? bonus.rank_from ?? 1) || 1,
-        progress_percent: board.score * 10,
-        is_met: true,
-        current_reward_value: amount,
-        current_reward_type: "FIXED",
-        bonus_amount: amount,
-        rank: board.rank,
-        score: board.score,
-      });
-    });
-
-    const { _leaderboard_bonus_configs, ...cleanEmployee } = employee;
-
-    if (!board || leaderboardBonusConfigs.length === 0) {
-      return {
-        ...cleanEmployee,
-        leaderboard: null,
-      };
-    }
-
-    return {
-      ...cleanEmployee,
-      total_accrued: cleanEmployee.total_accrued + leaderboardBonusReal,
-      kpi_bonus_amount: cleanEmployee.kpi_bonus_amount + leaderboardBonusReal,
-      virtual_balance_accrued:
-        cleanEmployee.virtual_balance_accrued + leaderboardBonusVirtual,
-      balance: cleanEmployee.balance + leaderboardBonusReal,
-      virtual_balance: cleanEmployee.virtual_balance + leaderboardBonusVirtual,
-      period_bonuses: [...cleanEmployee.period_bonuses, ...leaderboardStatuses],
-      has_kpi_feature:
-        cleanEmployee.has_kpi_feature ||
-        leaderboardBonusConfigs.some(
-          (bonus: any) =>
-            (bonus.payout_type || "REAL_MONEY") !== "VIRTUAL_BALANCE",
-        ),
-      has_virtual_balance_feature:
-        cleanEmployee.has_virtual_balance_feature ||
-        leaderboardBonusConfigs.some(
-          (bonus: any) => bonus.payout_type === "VIRTUAL_BALANCE",
-        ),
-      breakdown: {
-        ...cleanEmployee.breakdown,
-        virtual_balance:
-          cleanEmployee.breakdown.virtual_balance + leaderboardBonusVirtual,
-        kpi_bonuses: cleanEmployee.breakdown.kpi_bonuses + leaderboardBonusReal,
-        accrued_payout:
-          cleanEmployee.breakdown.accrued_payout + leaderboardBonusReal,
-        leaderboard_bonuses: leaderboardStatuses,
-      },
-      metrics: {
-        ...cleanEmployee.metrics,
-        leaderboard_score: board?.score || 0,
-        leaderboard_rank: board?.rank || null,
-        leaderboard_revenue_score: board?.revenue_score || 0,
-        leaderboard_checklist_score: board?.checklist_score || 0,
-        leaderboard_maintenance_score: board?.maintenance_score || 0,
-        leaderboard_schedule_score: board?.schedule_score || 0,
-        leaderboard_discipline_score: board?.discipline_score || 0,
-      },
-      leaderboard: {
-        rank: board.rank,
-        score: board.score,
-        total_participants: leaderboard.length,
-        is_frozen: leaderboardState.meta.is_frozen,
-        finalized_at: leaderboardState.meta.finalized_at,
-        leader: leaderboardLeader,
-        top: leaderboardTop,
-        breakdown: {
-          revenue: board.revenue_score,
-          checklist: board.checklist_score,
-          maintenance: board.maintenance_score,
-          schedule: board.schedule_score,
-          discipline: board.discipline_score,
-        },
-        details: {
-          revenue_per_shift: board.revenue_per_shift,
-          completed_shifts: board.completed_shifts,
-          planned_shifts: board.planned_shifts,
-          evaluation_score: board.evaluation_score,
-          maintenance_tasks_completed: board.maintenance_tasks_completed,
-          maintenance_tasks_assigned: board.maintenance_tasks_assigned,
-          maintenance_overdue_open_tasks: board.maintenance_overdue_open_tasks,
-          maintenance_rework_open_tasks: board.maintenance_rework_open_tasks,
-          maintenance_stale_rework_tasks: board.maintenance_stale_rework_tasks,
-          maintenance_overdue_completed_tasks:
-            board.maintenance_overdue_completed_tasks,
-          maintenance_overdue_completed_days:
-            board.maintenance_overdue_completed_days,
-        },
-      },
-    };
-  });
-
   // Filter out employees with 0 shifts, unless they have some financial activity (accruals or payments)
-  filteredSummary = summaryWithLeaderboard.filter(
-    (emp) =>
+  filteredSummary = summary.filter(
+    (emp: any) =>
       emp.shifts_count > 0 || emp.total_accrued !== 0 || emp.total_paid !== 0,
   );
 
   // CORE LOGIC END
 
-  // Ensure filteredSummary is populated if early return wasn't triggered
-  if (filteredSummary.length === 0 && typeof summary !== "undefined") {
-    filteredSummary =
-      typeof summaryWithLeaderboard !== "undefined"
-        ? summaryWithLeaderboard
-        : summary;
-  }
-
   const reports = filteredSummary.map((emp) =>
     mapToMonthlySalaryReport(emp, month, year),
   );
-  return { reports, leaderboardState, leaderboardTop };
+  return { reports };
 }

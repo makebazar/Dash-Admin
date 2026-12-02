@@ -46,9 +46,9 @@ export function PayrollManagerKpiCard({
   const isVirtual = payoutType === "VIRTUAL_BALANCE";
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden transition-all duration-200 hover:border-slate-300">
-      <div className="p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+    <div className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white overflow-hidden transition-colors hover:border-slate-300">
+      <div className="p-3.5 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4">
           {/* Left Side: Info */}
           <div className="space-y-3 flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -58,9 +58,9 @@ export function PayrollManagerKpiCard({
               <Badge
                 variant="outline"
                 className={cn(
-                  "text-[10px] px-2 py-0 h-5 font-black uppercase tracking-widest border-transparent",
+                  "text-[10px] px-2 py-0 h-5 font-bold uppercase tracking-widest border-transparent",
                   isVirtual
-                    ? "bg-purple-50 text-purple-700"
+                    ? "bg-slate-100 text-slate-700"
                     : "bg-emerald-50 text-emerald-700",
                 )}
               >
@@ -119,13 +119,17 @@ export function PayrollManagerKpiCard({
 
           {/* Right Side: Bonus */}
           <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 mt-3 sm:mt-0 border-slate-100">
-            <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 sm:text-right">
+            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 sm:text-right">
               Начислено
             </div>
             <div
               className={cn(
-                "text-xl font-black whitespace-nowrap",
-                isVirtual ? "text-purple-600" : "text-emerald-600",
+                "text-xl font-bold whitespace-nowrap",
+                bonusAmount <= 0
+                  ? "text-slate-500"
+                  : isVirtual
+                    ? "text-slate-900"
+                    : "text-emerald-600",
               )}
             >
               +{formatCurrency(bonusAmount)}

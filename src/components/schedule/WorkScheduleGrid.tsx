@@ -8,10 +8,31 @@ import {
   Plus,
   Loader2,
   GripVertical,
-  Calendar as CalendarIcon,
+  ArrowLeftRight,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
-import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { PillTabs } from "@/components/layout/PageShell";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   DndContext,
   closestCenter,
@@ -37,9 +58,17 @@ interface WorkScheduleGridProps {
   initialData: any;
   refreshData: () => void;
   readOnly?: boolean;
+  allowSelfReplacementUserId?: string | null;
 }
 
 type ScheduleMap = Record<string, Record<string, string>>;
+type ScheduleMetaItem = {
+  status: string;
+  replaced_by_user_id: string | null;
+  replaces_user_id: string | null;
+  note: string | null;
+};
+type ScheduleMetaMap = Record<string, Record<string, ScheduleMetaItem>>;
 
 function SortableRow({
   emp,
@@ -47,9 +76,15 @@ function SortableRow({
   month,
   year,
   localSchedule,
+  scheduleMeta,
+  actualShifts,
+  employeeNameMap,
+  showFactDots,
   isUpdating,
-  toggleShift,
+  onCellClick,
+  onCellContextMenu,
   readOnly,
+  allowSelfReplacementUserId,
   todayStr,
   countFullAsTwo,
 }: any) {
@@ -75,118 +110,183 @@ function SortableRow({
     const counts: Record<string, number> = { FULL: 0, DAY: 0, NIGHT: 0 };
     Object.entries(localSchedule[emp.id])
       .filter(([date]) => String(date).startsWith(prefix))
-      .forEach(([, type]: any) => {
+      .forEach(([date, type]: any) => {
+        const meta = scheduleMeta?.[emp.id]?.[date];
+        if (meta?.status === "REPLACED" || meta?.status === "NO_SHOW") return;
         const typeKey = type as string;
-        if (counts.hasOwnProperty(typeKey)) {
-          counts[typeKey as keyof typeof counts]++;
+        if (Object.prototype.hasOwnProperty.call(counts, typeKey)) {
+          counts[typeKey]++;
         }
       });
 
     return counts.FULL * (countFullAsTwo ? 2 : 1) + counts.DAY + counts.NIGHT;
-  }, [localSchedule, emp.id, month, year, countFullAsTwo]);
+  }, [localSchedule, scheduleMeta, emp.id, month, year, countFullAsTwo]);
+
+  const shortMobileName = useMemo(() => {
+    const parts = String(emp.full_name || "").trim().split(/\s+/);
+    if (parts.length <= 1) return parts[0] || "—";
+    return `${parts[0]} ${parts[1][0]}.`;
+  }, [emp.full_name]);
 
   return (
     <tr
       ref={setNodeRef}
       style={style}
       className={cn(
-        "group transition-colors h-14",
-        isDragging ? "bg-accent/50 shadow-lg" : "hover:bg-accent/30",
+        "group transition-colors h-12 md:h-14",
+        isDragging ? "bg-slate-100" : "hover:bg-slate-50/60",
       )}
     >
-      <td
-        className={cn(
-          "sticky left-0 z-20 bg-card p-0 border-r border-border shadow-[1px_0_0_0_hsl(var(--border))]",
-          isDragging && "shadow-none",
-        )}
-      >
-        <div className="flex h-full min-h-[56px] items-center">
-          {/* Drag Handle */}
+      <td className="sticky left-0 z-20 bg-white p-0 border-r border-slate-200 w-[112px] min-w-[112px] max-w-[112px] md:w-64 md:min-w-[256px] md:max-w-[256px]">
+        <div className="flex h-full min-h-12 md:min-h-14 items-center">
           {!readOnly && (
             <button
               {...attributes}
               {...listeners}
-              className="flex items-center justify-center w-10 h-full cursor-grab active:cursor-grabbing hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+              className="hidden md:flex items-center justify-center w-9 h-full cursor-grab active:cursor-grabbing hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors shrink-0"
+              title="Перетащить"
             >
               <GripVertical className="h-4 w-4" />
             </button>
           )}
-          {readOnly && <div className="w-5" />}
-
           <div
             className={cn(
-              "flex flex-col flex-1 justify-center py-2 pr-4",
-              emp.dismissed_at && "opacity-70 grayscale",
+              "flex flex-col flex-1 justify-center py-1.5 px-2.5 md:py-2 md:pr-3 min-w-0",
+              readOnly && "md:pl-4",
+              emp.dismissed_at && "opacity-60",
             )}
           >
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-foreground truncate">
+            <div className="flex items-center justify-between gap-1.5 min-w-0">
+              <span className="font-semibold text-xs md:text-sm text-slate-900 truncate md:hidden">
+                {shortMobileName}
+              </span>
+              <span className="hidden md:inline font-semibold text-sm text-slate-900 truncate">
                 {emp.full_name}
               </span>
               {shiftCount > 0 && (
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-accent text-muted-foreground">
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 tabular-nums shrink-0">
                   {shiftCount}
                 </span>
               )}
+            </div>
+            <div className="hidden md:flex items-center gap-1.5 mt-0.5">
+              <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider truncate">
+                {emp.role}
+              </span>
               {emp.dismissed_at && (
-                <span className="text-[9px] font-bold text-rose-500 bg-rose-500/10 px-1.5 py-0.5 rounded-md border border-rose-500/20">
-                  УВОЛ
+                <span className="text-[9px] font-semibold text-rose-600 bg-rose-50 px-1 py-0.2 rounded border border-rose-200">
+                  Увол.
                 </span>
               )}
             </div>
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
-              {emp.role}
-            </span>
           </div>
         </div>
       </td>
       {days.map((d: any) => {
         const dateStr = d.dateStr;
         const type = localSchedule[emp.id]?.[dateStr];
+        const meta: ScheduleMetaItem | undefined = scheduleMeta?.[emp.id]?.[dateStr];
+        const isReplaced = meta?.status === "REPLACED" || meta?.status === "NO_SHOW";
+        const isReplacement = Boolean(meta?.replaces_user_id);
+        const hasActualShift = Boolean(actualShifts?.[emp.id]?.[dateStr]);
+        const isPast = dateStr < todayStr;
+        const isToday = dateStr === todayStr;
         const cellId = `${emp.id}-${dateStr}`;
         const updating = isUpdating === cellId;
-        const isToday = dateStr === todayStr;
+
+        const replacedByName = meta?.replaced_by_user_id
+          ? employeeNameMap.get(meta.replaced_by_user_id)
+          : null;
+        const replacesName = meta?.replaces_user_id
+          ? employeeNameMap.get(meta.replaces_user_id)
+          : null;
+
+        const titleParts: string[] = [];
+        if (isReplaced && replacedByName) {
+          titleParts.push(`Заменён → ${replacedByName}`);
+        } else if (isReplacement && replacesName) {
+          titleParts.push(`Замена за ${replacesName}`);
+        }
+        if (meta?.note) titleParts.push(meta.note);
+        if (showFactDots && dateStr <= todayStr) {
+          if (hasActualShift) titleParts.push("Факт: смена открыта");
+          else if (isPast && type && !isReplaced) titleParts.push("Факт: смена не открыта");
+        }
+
+        const canSelfReplace = Boolean(
+          readOnly &&
+          allowSelfReplacementUserId &&
+          String(emp.id) === String(allowSelfReplacementUserId) &&
+          type,
+        );
+        const isCellInteractive = !readOnly || canSelfReplace;
 
         return (
           <td
             key={dateStr}
-            onClick={() => !readOnly && toggleShift(emp.id, dateStr)}
+            title={titleParts.join(" · ") || undefined}
+            onClick={() => isCellInteractive && onCellClick(emp.id, dateStr)}
+            onContextMenu={(e) => {
+              if (readOnly) return;
+              e.preventDefault();
+              onCellContextMenu(emp.id, dateStr);
+            }}
             className={cn(
-              "p-0 border-r border-border relative group/cell transition-colors",
-              !readOnly && "cursor-pointer hover:bg-accent/50",
-              readOnly && "cursor-default",
+              "p-0 border-r border-slate-100 relative group/cell transition-colors min-w-[38px] md:min-w-[42px]",
+              isCellInteractive && "cursor-pointer hover:bg-slate-50",
+              !isCellInteractive && "cursor-default",
               d.isOutside && "opacity-40",
-              isToday && "bg-primary/5",
+              isToday && "bg-slate-900/[0.03]",
             )}
           >
             <div
               className={cn(
-                "w-full h-14 flex items-center justify-center transition-all duration-200",
-                type === "DAY" &&
-                  "bg-amber-500/10 text-amber-500 shadow-sm inset-y-0",
-                type === "NIGHT" &&
-                  "bg-indigo-500/10 text-indigo-400 shadow-sm inset-y-0",
-                type === "FULL" &&
-                  "bg-slate-900/5 text-slate-700 shadow-sm inset-y-0",
-                !type && "text-muted-foreground/20",
+                "w-full h-12 md:h-14 flex items-center justify-center transition-all duration-150 relative",
+                type === "DAY" && "bg-amber-500/10 text-amber-600",
+                type === "NIGHT" && "bg-indigo-500/10 text-indigo-500",
+                type === "FULL" && "bg-slate-900/[0.06] text-slate-700",
+                !type && "text-slate-300",
+                isReplaced && "opacity-40",
                 updating && "opacity-40 scale-90",
               )}
             >
-              {type === "DAY" && <Sun className="h-5 w-5" />}
-              {type === "NIGHT" && <Moon className="h-5 w-5" />}
+              {type === "DAY" && <Sun className="h-4 w-4 md:h-5 md:w-5" />}
+              {type === "NIGHT" && <Moon className="h-4 w-4 md:h-5 md:w-5" />}
               {type === "FULL" && (
-                <div className="flex items-center gap-1">
-                  <Sun className="h-4 w-4 text-amber-500" />
-                  <Moon className="h-4 w-4 text-indigo-400" />
+                <div className="flex items-center gap-0.5 md:gap-1">
+                  <Sun className="h-3.5 w-3.5 md:h-4 md:w-4 text-amber-500" />
+                  <Moon className="h-3.5 w-3.5 md:h-4 md:w-4 text-indigo-500" />
                 </div>
               )}
               {!type && !readOnly && (
                 <Plus className="h-3 w-3 opacity-0 group-hover/cell:opacity-100 transition-opacity" />
               )}
+
+              {(isReplaced || isReplacement) && (
+                <span
+                  className={cn(
+                    "absolute bottom-0.5 left-0.5 text-[8px] font-bold uppercase leading-none px-1 py-0.5 rounded",
+                    isReplaced
+                      ? "bg-rose-100 text-rose-700"
+                      : "bg-sky-100 text-sky-700",
+                  )}
+                >
+                  зам
+                </span>
+              )}
+
+              {showFactDots && dateStr <= todayStr && (hasActualShift || (isPast && type && !isReplaced)) && (
+                <span
+                  className={cn(
+                    "absolute top-1 right-1 h-1.5 w-1.5 rounded-full",
+                    hasActualShift ? "bg-emerald-500" : "bg-rose-400",
+                  )}
+                />
+              )}
             </div>
             {updating && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <Loader2 className="h-4 w-4 animate-spin text-foreground/50" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" />
               </div>
             )}
           </td>
@@ -203,35 +303,187 @@ export function WorkScheduleGrid({
   initialData,
   refreshData,
   readOnly = false,
+  allowSelfReplacementUserId = null,
 }: WorkScheduleGridProps) {
   if (!initialData) return null;
 
-  const { employees: initialEmployees, schedule, clubSettings } = initialData;
+  const {
+    employees: initialEmployees,
+    schedule,
+    scheduleMeta = {},
+    actualShifts = {},
+    clubSettings,
+  } = initialData;
+
   const [localSchedule, setLocalSchedule] = useState<ScheduleMap>(
     schedule || {},
   );
+  const [localMeta, setLocalMeta] = useState<ScheduleMetaMap>(scheduleMeta || {});
   const [localEmployees, setLocalEmployees] = useState(initialEmployees || []);
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const localScheduleRef = useRef<ScheduleMap>(schedule || {});
   const updateQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   const updateTokenRef = useRef<Map<string, symbol>>(new Map());
+
+  const [interactionMode, setInteractionMode] = useState<"shifts" | "replace">("shifts");
   const [countFullAsTwo, setCountFullAsTwo] = useState(true);
+  const [showFactDots, setShowFactDots] = useState(true);
+
+  const [replaceDialog, setReplaceDialog] = useState<{
+    open: boolean;
+    fromUserId: string;
+    dateStr: string;
+    shiftType: string;
+  } | null>(null);
+  const [replaceToUserId, setReplaceToUserId] = useState<string>("");
+  const [replaceReason, setReplaceReason] = useState<string>("");
+  const [isSavingReplace, setIsSavingReplace] = useState(false);
+
+  // Auto-fill dialog state
+  const [isAutoFillOpen, setIsAutoFillOpen] = useState(false);
+  const [autoFillTab, setAutoFillTab] = useState<"cycle" | "copy">("cycle");
+  const [autoUserId, setAutoUserId] = useState<string>("");
+  const [autoPattern, setAutoPattern] = useState<"2/2-day" | "2/2-night" | "day-night-2off" | "full-2off" | "5/2-day">("2/2-day");
+  const [autoStartDay, setAutoStartDay] = useState<string>("1");
+  const [autoOverwrite, setAutoOverwrite] = useState(false);
+  const [autoContinueCycle, setAutoContinueCycle] = useState(true);
+  const [isAutoFilling, setIsAutoFilling] = useState(false);
+
+  const AUTO_FILL_PATTERNS: Record<string, Array<string | null>> = {
+    "2/2-day": ["DAY", "DAY", null, null],
+    "2/2-night": ["NIGHT", "NIGHT", null, null],
+    "day-night-2off": ["DAY", "NIGHT", null, null],
+    "full-2off": ["FULL", null, null],
+    "5/2-day": ["DAY", "DAY", "DAY", "DAY", "DAY", null, null],
+  };
+
+  const detectedCycleContinuation = useMemo(() => {
+    if (!autoUserId || autoUserId === "all") return null;
+    const pattern = AUTO_FILL_PATTERNS[autoPattern];
+    if (!pattern) return null;
+    const L = pattern.length;
+    const prevDateStrs = [2, 1, 0].map((i) =>
+      formatLocalDate(new Date(year, month - 1, -i)),
+    );
+
+    const actualTail = prevDateStrs.map((dateStr) => localSchedule[autoUserId]?.[dateStr] || null);
+    if (actualTail.every((v) => v === null)) return null;
+
+    let bestOffset = 0;
+    let bestScore = -1;
+    for (let offset = 0; offset < L; offset++) {
+      let score = 0;
+      for (let i = 0; i < actualTail.length; i++) {
+        const daysBack = actualTail.length - i;
+        const expected = pattern[((offset - daysBack) % L + L) % L];
+        if (actualTail[i] === expected) {
+          score += (i + 1) * 2;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestOffset = offset;
+      }
+    }
+
+    const firstShift = pattern[bestOffset];
+    const firstLabel =
+      firstShift === "DAY" ? "дневной смены" :
+      firstShift === "NIGHT" ? "ночной смены" :
+      firstShift === "FULL" ? "суток" :
+      "выходного";
+    return { offset: bestOffset, firstLabel };
+  }, [autoUserId, autoPattern, year, month, localSchedule]);
+
+  const openAutoFillDialog = () => {
+    const firstActive = (localEmployees || []).find((e: any) => !e.dismissed_at);
+    setAutoUserId(firstActive ? String(firstActive.id) : "");
+    setAutoStartDay("1");
+    setAutoContinueCycle(true);
+    setIsAutoFillOpen(true);
+  };
+
+  const handleAutoFill = async () => {
+    setIsAutoFilling(true);
+    try {
+      if (autoFillTab === "copy") {
+        const res = await fetch(`/api/clubs/${clubId}/work-schedule`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "copy_prev_month",
+            year,
+            month,
+            userId: autoUserId === "all" || !autoUserId ? null : autoUserId,
+            overwriteExisting: autoOverwrite,
+          }),
+        });
+        if (res.ok) {
+          setIsAutoFillOpen(false);
+          refreshData();
+        }
+        return;
+      }
+
+      if (!autoUserId || autoUserId === "all") return;
+      const pattern = AUTO_FILL_PATTERNS[autoPattern] || AUTO_FILL_PATTERNS["2/2-day"];
+      const startDayNum = Math.max(1, parseInt(autoStartDay, 10) || 1);
+      const phaseOffset =
+        startDayNum === 1 && autoContinueCycle && detectedCycleContinuation
+          ? detectedCycleContinuation.offset
+          : 0;
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const entries: Array<{ userId: string; date: string; shiftType: string | null }> = [];
+      for (let d = startDayNum; d <= daysInMonth; d++) {
+        const idx = (phaseOffset + (d - startDayNum)) % pattern.length;
+        const shiftType = pattern[idx];
+        const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        entries.push({ userId: autoUserId, date: dateStr, shiftType });
+      }
+      const res = await fetch(`/api/clubs/${clubId}/work-schedule`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "bulk_fill",
+          entries,
+          overwriteExisting: autoOverwrite,
+        }),
+      });
+      if (res.ok) {
+        setIsAutoFillOpen(false);
+        refreshData();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsAutoFilling(false);
+    }
+  };
 
   useEffect(() => {
     try {
-      const key = `work-schedule:count-full-as-two:${clubId}`;
-      const raw = window.localStorage.getItem(key);
-      if (raw === "1") setCountFullAsTwo(false);
-      if (raw === "2") setCountFullAsTwo(true);
+      const fullVal = window.localStorage.getItem(`work-schedule:count-full-as-two:${clubId}`);
+      if (fullVal === "1") setCountFullAsTwo(false);
+      if (fullVal === "2") setCountFullAsTwo(true);
+
+      const factVal = window.localStorage.getItem(`work-schedule:show-fact-dots:${clubId}`);
+      if (factVal === "0") setShowFactDots(false);
+      if (factVal === "1") setShowFactDots(true);
     } catch {}
   }, [clubId]);
 
   const updateCountFullAsTwo = (next: boolean) => {
     setCountFullAsTwo(next);
     try {
-      const key = `work-schedule:count-full-as-two:${clubId}`;
-      window.localStorage.setItem(key, next ? "2" : "1");
+      window.localStorage.setItem(`work-schedule:count-full-as-two:${clubId}`, next ? "2" : "1");
+    } catch {}
+  };
+
+  const updateShowFactDots = (next: boolean) => {
+    setShowFactDots(next);
+    try {
+      window.localStorage.setItem(`work-schedule:show-fact-dots:${clubId}`, next ? "1" : "0");
     } catch {}
   };
 
@@ -240,7 +492,14 @@ export function WorkScheduleGrid({
     return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, "0")}-${d.getDate().toString().padStart(2, "0")}`;
   }, []);
 
-  // Enable drag-to-scroll
+  const employeeNameMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const emp of localEmployees || []) {
+      m.set(String(emp.id), String(emp.full_name || ""));
+    }
+    return m;
+  }, [localEmployees]);
+
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -250,6 +509,7 @@ export function WorkScheduleGrid({
     let scrollLeft: number;
 
     const onMouseDown = (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest("button, td, th")) return;
       isDown = true;
       container.style.cursor = "grabbing";
       startX = e.pageX - container.offsetLeft;
@@ -258,19 +518,19 @@ export function WorkScheduleGrid({
 
     const onMouseLeave = () => {
       isDown = false;
-      container.style.cursor = "grab";
+      container.style.cursor = "";
     };
 
     const onMouseUp = () => {
       isDown = false;
-      container.style.cursor = "grab";
+      container.style.cursor = "";
     };
 
     const onMouseMove = (e: MouseEvent) => {
       if (!isDown) return;
       e.preventDefault();
       const x = e.pageX - container.offsetLeft;
-      const walk = (x - startX) * 2; // Scroll-fast
+      const walk = (x - startX) * 2;
       container.scrollLeft = scrollLeft - walk;
     };
 
@@ -279,10 +539,8 @@ export function WorkScheduleGrid({
     container.addEventListener("mouseup", onMouseUp);
     container.addEventListener("mousemove", onMouseMove);
 
-    // Keep wheel scroll too
     const handleWheel = (e: WheelEvent) => {
       if (e.deltaY !== 0 && !e.shiftKey) {
-        // If horizontal scroll is possible, prevent default vertical scroll
         if (container.scrollWidth > container.clientWidth) {
           e.preventDefault();
           container.scrollLeft += e.deltaY;
@@ -300,12 +558,15 @@ export function WorkScheduleGrid({
     };
   }, []);
 
-  // Sync state when props change
   useEffect(() => {
     const next = schedule || {};
     localScheduleRef.current = next;
     setLocalSchedule(next);
   }, [schedule]);
+
+  useEffect(() => {
+    setLocalMeta(scheduleMeta || {});
+  }, [scheduleMeta]);
 
   useEffect(() => {
     setLocalEmployees(initialEmployees || []);
@@ -331,7 +592,6 @@ export function WorkScheduleGrid({
         const newIndex = items.findIndex((i) => i.id === over?.id);
         const newItems = arrayMove(items, oldIndex, newIndex);
 
-        // Persist order
         const orderData = newItems.map((item, index) => ({
           id: item.id,
           order: index,
@@ -349,7 +609,6 @@ export function WorkScheduleGrid({
 
   const days = useMemo(() => {
     const result = [];
-    // Last 3 days of prev month
     for (let i = 2; i >= 0; i--) {
       const date = new Date(year, month - 1, -i);
       result.push({
@@ -360,14 +619,13 @@ export function WorkScheduleGrid({
         isOutside: true,
       });
     }
-    // Current month days
     const daysInMonth = new Date(year, month, 0).getDate();
     for (let d = 1; d <= daysInMonth; d++) {
       const date = new Date(year, month - 1, d);
       result.push({
         day: d,
-        month: month,
-        year: year,
+        month,
+        year,
         dateStr: formatLocalDate(date),
         isOutside: false,
       });
@@ -418,389 +676,741 @@ export function WorkScheduleGrid({
     else if (currentType === "NIGHT") nextType = "FULL";
     else nextType = null;
 
-    const newSchedule: ScheduleMap = { ...prev };
-    const prevUserSchedule = newSchedule[userId] || {};
-    if (nextType) {
-      newSchedule[userId] = { ...prevUserSchedule, [dateStr]: nextType };
+    const nextSchedule: ScheduleMap = { ...prev };
+    const userSchedule = { ...(nextSchedule[userId] || {}) };
+    if (nextType === null) {
+      delete userSchedule[dateStr];
     } else {
-      const updatedUserSchedule = { ...prevUserSchedule };
-      delete updatedUserSchedule[dateStr];
-      newSchedule[userId] = updatedUserSchedule;
+      userSchedule[dateStr] = nextType;
     }
+    nextSchedule[userId] = userSchedule;
 
-    localScheduleRef.current = newSchedule;
-    setLocalSchedule(newSchedule);
+    localScheduleRef.current = nextSchedule;
+    setLocalSchedule(nextSchedule);
 
     const cellId = `${userId}-${dateStr}`;
     enqueueShiftUpdate(cellId, { userId, date: dateStr, shiftType: nextType });
   };
 
-  // Calculate coverage
-  const coverage = useMemo(() => {
-    const counts: Record<string, { DAY: number; NIGHT: number }> = {};
-    days.forEach((d) => (counts[d.dateStr] = { DAY: 0, NIGHT: 0 }));
+  const openReplacementDialog = (userId: string, dateStr: string) => {
+    const isSelfReplace = Boolean(
+      readOnly &&
+      allowSelfReplacementUserId &&
+      String(userId) === String(allowSelfReplacementUserId) &&
+      localScheduleRef.current[userId]?.[dateStr],
+    );
+    if (readOnly && !isSelfReplace) return;
+    const existingType = localScheduleRef.current[userId]?.[dateStr] || "DAY";
+    const meta = localMeta?.[userId]?.[dateStr];
+    setReplaceToUserId(meta?.replaced_by_user_id || "");
+    setReplaceReason(meta?.note || "");
+    setReplaceDialog({
+      open: true,
+      fromUserId: userId,
+      dateStr,
+      shiftType: existingType,
+    });
+  };
 
-    Object.entries(localSchedule).forEach(([, shifts]: [any, any]) => {
-      Object.entries(shifts).forEach(([dateStr, type]: [any, any]) => {
-        if (counts[dateStr]) {
-          if (type === "FULL") {
-            counts[dateStr].DAY++;
-            counts[dateStr].NIGHT++;
-          } else if (type === "DAY" || type === "NIGHT") {
-            counts[dateStr][type as "DAY" | "NIGHT"]++;
-          }
+  const handleCellClick = (userId: string, dateStr: string) => {
+    if (readOnly) {
+      if (allowSelfReplacementUserId && String(userId) === String(allowSelfReplacementUserId)) {
+        openReplacementDialog(userId, dateStr);
+      }
+      return;
+    }
+    if (interactionMode === "replace") {
+      openReplacementDialog(userId, dateStr);
+    } else {
+      toggleShift(userId, dateStr);
+    }
+  };
+
+  const replacementApiUrl = readOnly && allowSelfReplacementUserId
+    ? `/api/employee/clubs/${clubId}/schedule`
+    : `/api/clubs/${clubId}/work-schedule`;
+
+  const handleSaveReplacement = async () => {
+    if (!replaceDialog || !replaceToUserId) return;
+    setIsSavingReplace(true);
+    try {
+      const res = await fetch(replacementApiUrl, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "replace",
+          fromUserId: replaceDialog.fromUserId,
+          toUserId: replaceToUserId,
+          date: replaceDialog.dateStr,
+          shiftType: replaceDialog.shiftType,
+          reason: replaceReason,
+          status: "REPLACED",
+        }),
+      });
+      if (res.ok) {
+        setReplaceDialog(null);
+        refreshData();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsSavingReplace(false);
+    }
+  };
+
+  const handleClearReplacement = async () => {
+    if (!replaceDialog) return;
+    setIsSavingReplace(true);
+    try {
+      const res = await fetch(replacementApiUrl, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "clear_replacement",
+          userId: replaceDialog.fromUserId,
+          date: replaceDialog.dateStr,
+        }),
+      });
+      if (res.ok) {
+        setReplaceDialog(null);
+        refreshData();
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsSavingReplace(false);
+    }
+  };
+
+  const coverage = useMemo(() => {
+    const map: Record<string, { DAY: number; NIGHT: number }> = {};
+    days.forEach((d) => {
+      map[d.dateStr] = { DAY: 0, NIGHT: 0 };
+      localEmployees.forEach((emp: any) => {
+        const type = localSchedule[emp.id]?.[d.dateStr];
+        const meta = localMeta?.[emp.id]?.[d.dateStr];
+        if (meta?.status === "REPLACED" || meta?.status === "NO_SHOW") return;
+        if (type === "DAY") map[d.dateStr].DAY++;
+        if (type === "NIGHT") map[d.dateStr].NIGHT++;
+        if (type === "FULL") {
+          map[d.dateStr].DAY++;
+          map[d.dateStr].NIGHT++;
         }
       });
     });
-    return counts;
-  }, [localSchedule, days]);
+    return map;
+  }, [days, localEmployees, localSchedule, localMeta]);
 
-  // Mobile View Component
-  const MobileScheduleList = () => (
-    <div className="md:hidden space-y-3">
-      {days.map((d) => {
-        const date = new Date(d.year, d.month - 1, d.day);
-        const isWeekend = date.getDay() === 0 || date.getDay() === 6;
-        const dateStr = d.dateStr;
-        const isToday = dateStr === todayStr;
-
-        // Find workers for this day
-        const dayWorkers = localEmployees.filter(
-          (e: any) => localSchedule[e.id]?.[dateStr] === "DAY",
-        );
-        const nightWorkers = localEmployees.filter(
-          (e: any) => localSchedule[e.id]?.[dateStr] === "NIGHT",
-        );
-        const fullWorkers = localEmployees.filter(
-          (e: any) => localSchedule[e.id]?.[dateStr] === "FULL",
-        );
-
-        return (
-          <div
-            key={dateStr}
-            className={cn(
-              "relative overflow-hidden rounded-xl border p-4 shadow-sm transition-all bg-card",
-              isWeekend ? "bg-rose-500/5 border-rose-500/20" : "border-border",
-              d.isOutside && "opacity-60",
-              isToday && "border-primary/50 bg-primary/5",
-            )}
-          >
-            {isToday && (
-              <div className="absolute -right-4 -top-4 opacity-[0.03]">
-                <CalendarIcon className="h-24 w-24 text-primary rotate-12" />
-              </div>
-            )}
-            <div className="relative z-10 flex items-start justify-between gap-3 mb-4">
-              <div className="min-w-0">
-                <div className="flex items-center gap-3">
-                  <div
-                    className={cn(
-                      "text-3xl font-bold tracking-tight",
-                      isWeekend ? "text-rose-500" : "text-foreground",
-                      isToday && "text-primary",
-                    )}
-                  >
-                    {d.day}
-                  </div>
-                  <div className="min-w-0">
-                    <div
-                      className={cn(
-                        "truncate text-sm font-bold capitalize",
-                        isWeekend ? "text-rose-500/80" : "text-foreground",
-                        isToday && "text-primary/80",
-                      )}
-                    >
-                      {new Intl.DateTimeFormat("ru-RU", {
-                        weekday: "long",
-                      }).format(date)}
-                    </div>
-                    <div className="text-xs font-medium text-muted-foreground capitalize">
-                      {new Intl.DateTimeFormat("ru-RU", {
-                        month: "long",
-                      }).format(date)}
-                      {d.isOutside ? " · другой месяц" : ""}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              {isToday ? (
-                <span className="shrink-0 rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-primary">
-                  Сегодня
-                </span>
-              ) : null}
-            </div>
-
-            <div className="relative z-10 space-y-2">
-              {/* Day Shift */}
-              <div className="rounded-lg bg-amber-500/10 p-3 border border-amber-500/20">
-                <div className="flex items-center gap-2 mb-2">
-                  <Sun className="h-3.5 w-3.5 text-amber-500" />
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-amber-500">
-                    Дневная смена
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {dayWorkers.length > 0 ? (
-                    dayWorkers.map((w: any) => (
-                      <div
-                        key={w.id}
-                        className="inline-flex items-center rounded bg-amber-500/10 px-2 py-1 border border-amber-500/20"
-                      >
-                        <div className="h-1.5 w-1.5 rounded-full bg-amber-500 mr-1.5"></div>
-                        <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                          {w.full_name?.split(" ")[0] || "Без имени"}
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <span className="text-xs font-medium text-amber-500/50 italic">
-                      Нет смен
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Night Shift */}
-              <div className="rounded-lg bg-indigo-500/10 p-3 border border-indigo-500/20">
-                <div className="flex items-center gap-2 mb-2">
-                  <Moon className="h-3.5 w-3.5 text-indigo-400" />
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-indigo-400">
-                    Ночная смена
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {nightWorkers.length > 0 ? (
-                    nightWorkers.map((w: any) => (
-                      <div
-                        key={w.id}
-                        className="inline-flex items-center rounded bg-indigo-500/10 px-2 py-1 border border-indigo-500/20"
-                      >
-                        <div className="h-1.5 w-1.5 rounded-full bg-indigo-400 mr-1.5"></div>
-                        <span className="text-xs font-medium text-indigo-400">
-                          {w.full_name?.split(" ")[0] || "Без имени"}
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <span className="text-xs font-medium text-indigo-400/50 italic">
-                      Нет смен
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-slate-900/5 p-3 border border-slate-200">
-                <div className="flex items-center gap-2 mb-2">
-                  <Sun className="h-3.5 w-3.5 text-amber-500" />
-                  <Moon className="h-3.5 w-3.5 text-indigo-400 -ml-1" />
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-slate-600">
-                    Сутки
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {fullWorkers.length > 0 ? (
-                    fullWorkers.map((w: any) => (
-                      <div
-                        key={w.id}
-                        className="inline-flex items-center rounded bg-slate-900/5 px-2 py-1 border border-slate-200"
-                      >
-                        <div className="h-1.5 w-1.5 rounded-full bg-slate-400 mr-1.5"></div>
-                        <span className="text-xs font-medium text-slate-700">
-                          {w.full_name?.split(" ")[0] || "Без имени"}
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <span className="text-xs font-medium text-slate-500/60 italic">
-                      Нет смен
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-
-  const content = (
-    <div className="hidden md:block">
-      <table className="w-full border-collapse min-w-[1200px]">
-        <thead>
-          <tr className="bg-accent/30 border-b border-border">
-            <th className="sticky left-0 z-20 bg-card p-0 text-left text-xs font-bold uppercase tracking-widest text-muted-foreground w-72 border-r border-border pl-4 py-4 shadow-[1px_0_0_0_hsl(var(--border))]">
-              Сотрудник
-            </th>
-            {days.map((d) => {
-              const date = new Date(d.year, d.month - 1, d.day);
-              const isWeekend = date.getDay() === 0 || date.getDay() === 6;
-              const isToday = d.dateStr === todayStr;
-              return (
-                <th
-                  key={d.dateStr}
+  const tableContent = (
+    <table className="w-full border-collapse min-w-max">
+      <thead>
+        <tr className="bg-slate-50/80 border-b border-slate-200">
+          <th className="sticky left-0 z-20 bg-slate-50 p-0 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 w-[112px] min-w-[112px] max-w-[112px] md:w-64 md:min-w-[256px] md:max-w-[256px] border-r border-slate-200 pl-2.5 md:pl-4 py-3">
+            Сотрудник
+          </th>
+          {days.map((d) => {
+            const date = new Date(d.year, d.month - 1, d.day);
+            const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+            const isToday = d.dateStr === todayStr;
+            return (
+              <th
+                key={d.dateStr}
+                className={cn(
+                  "py-2 px-1 text-center border-r border-slate-100 min-w-[38px] md:min-w-[42px] transition-colors relative",
+                  isWeekend && "bg-rose-50/60",
+                  d.isOutside && "opacity-40",
+                  isToday && "bg-slate-900/[0.04]",
+                )}
+              >
+                {isToday && (
+                  <div className="absolute top-0 inset-x-0 h-0.5 bg-slate-900 mx-1 rounded-b-full" />
+                )}
+                <div
                   className={cn(
-                    "p-2 text-center border-r border-border min-w-10 transition-colors relative",
-                    isWeekend && "bg-rose-500/5",
-                    d.isOutside && "opacity-40",
-                    isToday && "bg-primary/10",
+                    "text-[9px] md:text-[10px] font-semibold uppercase tracking-wider leading-none mb-1",
+                    isToday ? "text-slate-900" : "text-slate-400",
                   )}
                 >
-                  {isToday && (
-                    <div className="absolute top-0 inset-x-0 h-1 bg-primary mx-1 rounded-b-full" />
-                  )}
-                  <div
-                    className={cn(
-                      "text-[10px] font-bold uppercase tracking-widest leading-none mb-1.5",
-                      isToday ? "text-primary" : "text-muted-foreground",
-                    )}
-                  >
-                    {new Intl.DateTimeFormat("ru-RU", {
-                      weekday: "short",
-                    }).format(date)}
-                  </div>
-                  <div
-                    className={cn(
-                      "text-sm font-bold",
-                      isWeekend ? "text-rose-500" : "text-foreground",
-                      isToday && "text-primary",
-                    )}
-                  >
-                    {d.day}
-                  </div>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          <SortableContext
-            items={localEmployees.map((e: any) => e.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            {localEmployees.map((emp: any) => (
-              <SortableRow
-                key={emp.id}
-                emp={emp}
-                days={days}
-                month={month}
-                year={year}
-                localSchedule={localSchedule}
-                isUpdating={isUpdating}
-                toggleShift={toggleShift}
-                readOnly={readOnly}
-                todayStr={todayStr}
-                countFullAsTwo={countFullAsTwo}
-              />
-            ))}
-          </SortableContext>
-
-          {/* Coverage Row */}
-          <tr className="bg-accent/30 font-bold border-t-2 border-border">
-            <td className="sticky left-0 z-20 bg-card p-4 text-xs font-bold uppercase tracking-widest text-muted-foreground border-r border-border shadow-[1px_0_0_0_hsl(var(--border))]">
-              Покрытие (Д / Н)
-            </td>
-            {days.map((d) => {
-              const isToday = d.dateStr === todayStr;
-              return (
-                <td
-                  key={d.dateStr}
+                  {new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(date)}
+                </div>
+                <div
                   className={cn(
-                    "p-2 border-r border-border text-center",
-                    d.isOutside && "opacity-40",
-                    isToday && "bg-primary/10",
+                    "text-xs md:text-sm font-semibold tabular-nums",
+                    isWeekend ? "text-rose-600" : "text-slate-900",
                   )}
                 >
-                  <div className="flex flex-col gap-1">
-                    <span
-                      className={cn(
-                        "text-xs font-bold",
-                        coverage[d.dateStr].DAY > 0
-                          ? "text-emerald-500"
-                          : "text-muted-foreground/30",
-                      )}
-                    >
-                      {coverage[d.dateStr].DAY}{" "}
-                      <Sun className="inline h-3 w-3 -mt-0.5" />
-                    </span>
-                    <span
-                      className={cn(
-                        "text-xs font-bold",
-                        coverage[d.dateStr].NIGHT > 0
-                          ? "text-indigo-400"
-                          : "text-muted-foreground/30",
-                      )}
-                    >
-                      {coverage[d.dateStr].NIGHT}{" "}
-                      <Moon className="inline h-3 w-3 -mt-0.5" />
-                    </span>
-                  </div>
-                </td>
-              );
-            })}
-          </tr>
-        </tbody>
-      </table>
-    </div>
+                  {d.day}
+                </div>
+              </th>
+            );
+          })}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100">
+        <SortableContext
+          items={localEmployees.map((e: any) => e.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          {localEmployees.map((emp: any) => (
+            <SortableRow
+              key={emp.id}
+              emp={emp}
+              days={days}
+              month={month}
+              year={year}
+              localSchedule={localSchedule}
+              scheduleMeta={localMeta}
+              actualShifts={actualShifts}
+              employeeNameMap={employeeNameMap}
+              showFactDots={showFactDots}
+              isUpdating={isUpdating}
+              onCellClick={handleCellClick}
+              onCellContextMenu={openReplacementDialog}
+              readOnly={readOnly}
+              allowSelfReplacementUserId={allowSelfReplacementUserId}
+              todayStr={todayStr}
+              countFullAsTwo={countFullAsTwo}
+            />
+          ))}
+        </SortableContext>
+
+        <tr className="bg-slate-50/80 border-t border-slate-200">
+          <td className="sticky left-0 z-20 bg-slate-50 px-2.5 md:px-4 py-2.5 text-[10px] md:text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-r border-slate-200">
+            Покрытие (Д / Н)
+          </td>
+          {days.map((d) => {
+            const isToday = d.dateStr === todayStr;
+            const dayCount = coverage[d.dateStr]?.DAY ?? 0;
+            const nightCount = coverage[d.dateStr]?.NIGHT ?? 0;
+            const hasGap = !d.isOutside && (dayCount === 0 || nightCount === 0);
+            return (
+              <td
+                key={d.dateStr}
+                className={cn(
+                  "py-1.5 px-0.5 border-r border-slate-100 text-center tabular-nums",
+                  d.isOutside && "opacity-40",
+                  hasGap && "bg-rose-50/70",
+                  isToday && !hasGap && "bg-slate-900/[0.04]",
+                )}
+              >
+                <div className="flex flex-col gap-0.5 text-[10px] md:text-xs font-semibold leading-tight">
+                  <span className={dayCount > 0 ? "text-amber-600" : "text-rose-500"}>
+                    {dayCount}
+                  </span>
+                  <span className={nightCount > 0 ? "text-indigo-500" : "text-rose-500"}>
+                    {nightCount}
+                  </span>
+                </div>
+              </td>
+            );
+          })}
+        </tr>
+      </tbody>
+    </table>
   );
+
+  const selectedReplaceMeta = replaceDialog
+    ? localMeta?.[replaceDialog.fromUserId]?.[replaceDialog.dateStr]
+    : null;
+
+  const [scrollMetrics, setScrollMetrics] = useState({ left: 0, max: 0, ratio: 1 });
+  const trackRef = useRef<HTMLDivElement>(null);
+  const thumbDragRef = useRef<{ startX: number; startLeft: number } | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+
+  const syncScrollMetrics = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const max = Math.max(0, el.scrollWidth - el.clientWidth);
+    const ratio = el.scrollWidth > 0 ? Math.min(1, el.clientWidth / el.scrollWidth) : 1;
+    setScrollMetrics({ left: el.scrollLeft, max, ratio });
+  };
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    syncScrollMetrics();
+    const ro = new ResizeObserver(syncScrollMetrics);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [days.length, localEmployees.length]);
+
+  const smoothScrollTo = (nextLeft: number) => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ left: nextLeft, behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const drag = thumbDragRef.current;
+      const el = scrollContainerRef.current;
+      const track = trackRef.current;
+      if (!drag || !el || !track) return;
+
+      const max = Math.max(1, el.scrollWidth - el.clientWidth);
+      const thumbWidth = Math.max(36, track.clientWidth * Math.min(1, el.clientWidth / el.scrollWidth));
+      const availableTrack = Math.max(1, track.clientWidth - thumbWidth);
+      const deltaX = e.clientX - drag.startX;
+      const targetLeft = Math.min(max, Math.max(0, drag.startLeft + (deltaX / availableTrack) * max));
+
+      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = requestAnimationFrame(() => {
+        el.scrollLeft = targetLeft;
+      });
+    };
+
+    const onPointerUp = () => {
+      thumbDragRef.current = null;
+      document.body.style.userSelect = "";
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
+
+  const thumbWidthPercent = Math.max(12, Math.round(scrollMetrics.ratio * 100));
+  const thumbOffsetPercent =
+    scrollMetrics.max > 0
+      ? (scrollMetrics.left / scrollMetrics.max) * (100 - thumbWidthPercent)
+      : 0;
 
   return (
-    <div className="overflow-hidden bg-card">
-      <div ref={scrollContainerRef} className="overflow-x-auto">
-        <MobileScheduleList />
-        {readOnly ? (
-          content
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
-          >
-            {content}
-          </DndContext>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-3 border-t border-border bg-accent/30 p-4 text-sm sm:flex-row sm:flex-wrap sm:gap-8 sm:items-center sm:p-6">
-        <div className="flex items-center gap-2.5">
-          <div className="w-4 h-4 rounded bg-amber-500/20 border border-amber-500/50" />
-          <span className="font-bold text-foreground">Дневная смена</span>
-          <span className="text-muted-foreground font-medium">
-            ({clubSettings?.day_start_hour || "09"}:00 -{" "}
-            {clubSettings?.night_start_hour || "21"}:00)
-          </span>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <div className="w-4 h-4 rounded bg-indigo-500/20 border border-indigo-500/50" />
-          <span className="font-bold text-foreground">Ночная смена</span>
-          <span className="text-muted-foreground font-medium">
-            ({clubSettings?.night_start_hour || "21"}:00 -{" "}
-            {clubSettings?.day_start_hour || "09"}:00)
-          </span>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <div className="w-4 h-4 rounded bg-slate-900/10 border border-slate-200" />
-          <span className="font-bold text-foreground">Сутки</span>
-          <span className="text-muted-foreground font-medium">
-            (день + ночь)
-          </span>
-          <span className="ml-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-            = 2 смены
-          </span>
-          <Switch
-            checked={countFullAsTwo}
-            onCheckedChange={updateCountFullAsTwo}
-          />
-        </div>
-        {!readOnly && (
-          <div className="flex items-center gap-2.5">
-            <div className="w-4 h-4 rounded border-2 border-border border-dashed" />
-            <span className="font-medium text-muted-foreground">
-              Выходной (Кликните для выбора)
+    <div className="space-y-4">
+      {/* Main Grid Card — full-bleed on mobile for max calendar space */}
+      <div className="-mx-4 border-y border-slate-200 bg-white overflow-hidden md:mx-0 md:rounded-2xl md:border">
+        {!readOnly ? (
+          <div className="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <PillTabs
+                items={[
+                  { value: "shifts", label: "Смены" },
+                  { value: "replace", label: "Замена" },
+                ]}
+                value={interactionMode}
+                onChange={(val) => setInteractionMode(val as "shifts" | "replace")}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 px-3 text-xs bg-white"
+                onClick={openAutoFillDialog}
+              >
+                <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />
+                Автозаполнение
+              </Button>
+            </div>
+            <span className="text-xs text-slate-500">
+              {interactionMode === "replace"
+                ? "Нажмите на ячейку сотрудника, чтобы оформить замену"
+                : "Нажмите на ячейку для смены (ПКМ — замена)"}
             </span>
+          </div>
+        ) : allowSelfReplacementUserId ? (
+          <div className="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-600">
+              Нажмите на свою смену, чтобы указать замену и причину
+            </span>
+          </div>
+        ) : null}
+
+        <div
+          ref={scrollContainerRef}
+          onScroll={syncScrollMetrics}
+          className="overflow-x-auto md:no-scrollbar"
+        >
+          {readOnly ? (
+            tableContent
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              {tableContent}
+            </DndContext>
+          )}
+        </div>
+
+        {/* Desktop UI Horizontal Scrollbar */}
+        {scrollMetrics.max > 4 && (
+          <div className="hidden md:flex items-center gap-2 px-4 py-2 border-t border-slate-100 bg-slate-50/70">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 rounded-lg text-slate-500 hover:text-slate-900 shrink-0"
+              disabled={scrollMetrics.left <= 0}
+              onClick={() => smoothScrollTo(Math.max(0, scrollMetrics.left - 280))}
+              title="Прокрутить влево"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+
+            <div
+              ref={trackRef}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).dataset.thumb === "true") return;
+                const track = trackRef.current;
+                const el = scrollContainerRef.current;
+                if (!track || !el) return;
+                const rect = track.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                smoothScrollTo(ratio * scrollMetrics.max);
+              }}
+              className="relative flex-1 h-2.5 rounded-full bg-slate-200/80 cursor-pointer overflow-hidden"
+            >
+              <div
+                data-thumb="true"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  const el = scrollContainerRef.current;
+                  if (!el) return;
+                  thumbDragRef.current = { startX: e.clientX, startLeft: el.scrollLeft };
+                  document.body.style.userSelect = "none";
+                }}
+                style={{
+                  width: `${thumbWidthPercent}%`,
+                  left: `${thumbOffsetPercent}%`,
+                }}
+                className="absolute top-0 bottom-0 rounded-full bg-slate-400 hover:bg-slate-600 active:bg-slate-900 transition-colors cursor-grab active:cursor-grabbing"
+              />
+            </div>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 rounded-lg text-slate-500 hover:text-slate-900 shrink-0"
+              disabled={scrollMetrics.left >= scrollMetrics.max - 2}
+              onClick={() => smoothScrollTo(Math.min(scrollMetrics.max, scrollMetrics.left + 280))}
+              title="Прокрутить вправо"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
           </div>
         )}
       </div>
+
+      {/* Settings & Legend Card */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Настройки и обозначения</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              День: {clubSettings?.day_start_hour || "09"}:00–{clubSettings?.night_start_hour || "21"}:00 · Ночь: {clubSettings?.night_start_hour || "21"}:00–{clubSettings?.day_start_hour || "09"}:00
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+              <span>Сутки = 2 смены</span>
+              <Switch
+                checked={countFullAsTwo}
+                onCheckedChange={updateCountFullAsTwo}
+              />
+            </label>
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+              <span>Сверка План / Факт</span>
+              <Switch
+                checked={showFactDots}
+                onCheckedChange={updateShowFactDots}
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600">
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-amber-500/15 text-amber-600">
+              <Sun className="h-3 w-3" />
+            </span>
+            <span>День</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-indigo-500/15 text-indigo-500">
+              <Moon className="h-3 w-3" />
+            </span>
+            <span>Ночь</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex h-4 w-5 items-center justify-center rounded bg-slate-900/10 text-slate-700">
+              <Sun className="h-2.5 w-2.5 text-amber-500" />
+              <Moon className="h-2.5 w-2.5 text-indigo-500" />
+            </span>
+            <span>Сутки</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="rounded bg-sky-100 px-1 py-0.5 text-[9px] font-bold uppercase text-sky-700">зам</span>
+            <span>Замена</span>
+          </div>
+          {showFactDots && (
+            <>
+              <div className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span>Смена открыта</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-rose-400" />
+                <span>Не вышел (прошедшие дни)</span>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Replacement Dialog */}
+      <Dialog
+        open={Boolean(replaceDialog?.open)}
+        onOpenChange={(open) => !open && setReplaceDialog(null)}
+      >
+        <DialogContent className="sm:max-w-[420px] rounded-2xl border border-slate-200 bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
+              <ArrowLeftRight className="h-4 w-4 text-slate-500" />
+              Замена в смене
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              {replaceDialog
+                ? `${employeeNameMap.get(replaceDialog.fromUserId) || "Сотрудник"} · ${replaceDialog.dateStr}`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          {replaceDialog && (
+            <div className="space-y-4 pt-2">
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Тип смены
+                </Label>
+                <Select
+                  value={replaceDialog.shiftType}
+                  onValueChange={(v) =>
+                    setReplaceDialog((prev) => (prev ? { ...prev, shiftType: v } : null))
+                  }
+                >
+                  <SelectTrigger className="h-10 rounded-xl border-slate-200 bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="DAY">Дневная</SelectItem>
+                    <SelectItem value="NIGHT">Ночная</SelectItem>
+                    <SelectItem value="FULL">Сутки</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Кто выходит на замену
+                </Label>
+                <Select value={replaceToUserId} onValueChange={setReplaceToUserId}>
+                  <SelectTrigger className="h-10 rounded-xl border-slate-200 bg-white">
+                    <SelectValue placeholder="Выберите сотрудника" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {localEmployees
+                      .filter((e: any) => String(e.id) !== String(replaceDialog.fromUserId) && !e.dismissed_at)
+                      .map((e: any) => (
+                        <SelectItem key={e.id} value={String(e.id)}>
+                          {e.full_name}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Причина (необязательно)
+                </Label>
+                <div className="flex flex-wrap gap-1.5 mb-1.5">
+                  {["Подмена", "Болезнь", "Прогул"].map((preset) => (
+                    <Button
+                      key={preset}
+                      type="button"
+                      variant={replaceReason === preset ? "default" : "outline"}
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() => setReplaceReason(preset)}
+                    >
+                      {preset}
+                    </Button>
+                  ))}
+                </div>
+                <Input
+                  value={replaceReason}
+                  onChange={(e) => setReplaceReason(e.target.value)}
+                  placeholder="Комментарий..."
+                  className="h-10 rounded-xl border-slate-200 bg-white"
+                />
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 pt-2">
+            {(selectedReplaceMeta?.replaced_by_user_id || selectedReplaceMeta?.replaces_user_id) && (
+              <Button
+                type="button"
+                variant="outline"
+                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                disabled={isSavingReplace}
+                onClick={handleClearReplacement}
+              >
+                Снять замену
+              </Button>
+            )}
+            <Button
+              type="button"
+              onClick={handleSaveReplacement}
+              disabled={!replaceToUserId || isSavingReplace}
+            >
+              {isSavingReplace ? "Сохранение..." : "Сохранить замену"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Auto-Fill Dialog */}
+      <Dialog open={isAutoFillOpen} onOpenChange={setIsAutoFillOpen}>
+        <DialogContent className="sm:max-w-[440px] rounded-2xl border border-slate-200 bg-white p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
+              <CalendarPlus className="h-4 w-4 text-slate-500" />
+              Автозаполнение графика
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Быстрая расстановка смен по циклу или копирование с прошлого месяца
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-2">
+            <PillTabs
+              items={[
+                { value: "cycle", label: "По циклу" },
+                { value: "copy", label: "Из прошлого месяца" },
+              ]}
+              value={autoFillTab}
+              onChange={(val) => {
+                const next = val as "cycle" | "copy";
+                setAutoFillTab(next);
+                if (next === "copy") setAutoUserId("all");
+                else if (autoUserId === "all") {
+                  const first = (localEmployees || []).find((e: any) => !e.dismissed_at);
+                  setAutoUserId(first ? String(first.id) : "");
+                }
+              }}
+              fullWidthOnMobile
+            />
+
+            <div className="space-y-1.5">
+              <Label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Сотрудник
+              </Label>
+              <Select value={autoUserId} onValueChange={setAutoUserId}>
+                <SelectTrigger className="h-10 rounded-xl border-slate-200 bg-white">
+                  <SelectValue placeholder="Выберите сотрудника" />
+                </SelectTrigger>
+                <SelectContent>
+                  {autoFillTab === "copy" && (
+                    <SelectItem value="all">Вся команда</SelectItem>
+                  )}
+                  {(localEmployees || [])
+                    .filter((e: any) => !e.dismissed_at)
+                    .map((e: any) => (
+                      <SelectItem key={e.id} value={String(e.id)}>
+                        {e.full_name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {autoFillTab === "cycle" && (
+              <>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Шаблон
+                  </Label>
+                  <Select value={autoPattern} onValueChange={(v) => setAutoPattern(v as any)}>
+                    <SelectTrigger className="h-10 rounded-xl border-slate-200 bg-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="2/2-day">2/2 · Дневные</SelectItem>
+                      <SelectItem value="2/2-night">2/2 · Ночные</SelectItem>
+                      <SelectItem value="day-night-2off">День / Ночь / 2 вых.</SelectItem>
+                      <SelectItem value="full-2off">Сутки / 2 вых.</SelectItem>
+                      <SelectItem value="5/2-day">5/2 · Дневные</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Начать с числа месяца
+                  </Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={new Date(year, month, 0).getDate()}
+                    value={autoStartDay}
+                    onChange={(e) => setAutoStartDay(e.target.value)}
+                    className="h-10 rounded-xl border-slate-200 bg-white"
+                  />
+                </div>
+                {Number(autoStartDay) === 1 && detectedCycleContinuation && (
+                  <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 cursor-pointer">
+                    <div>
+                      <div className="text-xs font-medium text-slate-900">
+                        Продолжить цикл с прошлого месяца
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        1-е число начнётся с {detectedCycleContinuation.firstLabel}
+                      </div>
+                    </div>
+                    <Switch
+                      checked={autoContinueCycle}
+                      onCheckedChange={setAutoContinueCycle}
+                    />
+                  </label>
+                )}
+              </>
+            )}
+
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs font-medium text-slate-700 cursor-pointer">
+              <span>Перезаписать уже заполненные дни</span>
+              <Switch
+                checked={autoOverwrite}
+                onCheckedChange={setAutoOverwrite}
+              />
+            </label>
+          </div>
+
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsAutoFillOpen(false)}
+              disabled={isAutoFilling}
+            >
+              Отмена
+            </Button>
+            <Button
+              type="button"
+              onClick={handleAutoFill}
+              disabled={isAutoFilling || (autoFillTab === "cycle" && (!autoUserId || autoUserId === "all"))}
+            >
+              {isAutoFilling ? "Заполнение..." : "Применить"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

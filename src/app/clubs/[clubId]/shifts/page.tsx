@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell";
+import { cn } from "@/lib/utils";
 
 // Sub-components
 import { SummaryGrid } from "./_components/SummaryGrid";
@@ -538,9 +541,9 @@ export default function ShiftsPage({
 
   if (isLoading && shifts.length === 0) {
     return (
-      <div className="flex h-96 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
+      <PageShell maxWidth="6xl">
+        <PageSkeleton />
+      </PageShell>
     );
   }
 
@@ -557,9 +560,32 @@ export default function ShiftsPage({
   };
 
   return (
-    <div className="flex min-h-screen bg-[#FAFAFA] flex-col font-sans text-slate-900 selection:bg-black/10">
-      <main className="mx-auto max-w-6xl w-full flex-1 px-6 sm:px-8 py-12 md:py-20">
-        <SummaryGrid
+    <PageShell maxWidth="6xl">
+      <PageHeader
+        title="Смены"
+        description="Журнал смен, выручка и отчёты"
+        hideMobileBar
+      >
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={handleRefresh}
+            disabled={isLoading}
+            title="Обновить данные"
+            className="h-10 rounded-xl px-3 border-slate-200 text-slate-600 hover:bg-slate-50"
+          >
+            <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
+          </Button>
+          <Button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="h-10 rounded-xl px-4 bg-slate-900 text-white hover:bg-slate-800 font-medium"
+          >
+            <Plus className="h-4 w-4 mr-1.5" />
+            <span>Добавить смену</span>
+          </Button>
+        </div>
+      </PageHeader>
+      <SummaryGrid
           totalRevenue={totalRevenue}
           totals={totals}
           customFieldTotals={customFieldTotals}
@@ -642,8 +668,7 @@ export default function ShiftsPage({
           reportFields={reportFields}
           clubTimezone={clubTimezone}
           onSuccess={handleRefresh}
-        />
-      </main>
-    </div>
+      />
+    </PageShell>
   );
 }

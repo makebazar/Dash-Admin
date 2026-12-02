@@ -5,7 +5,7 @@ import { ArrowLeft, Trash2, Package } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { PageShell } from "@/components/layout/PageShell"
+import { PageHeader, PageShell } from "@/components/layout/PageShell"
 import { useRouter } from "next/navigation"
 import { deleteSupply } from "../../actions"
 import type { Supply, SupplyItem } from "../../types"
@@ -42,57 +42,31 @@ export function SupplyDetailsClient({ clubId, supply, items }: SupplyDetailsProp
     }
 
     return (
-        <PageShell maxWidth="5xl" className="pb-24 md:pb-8">
-            {/* Desktop Header */}
-            <div className="mb-6 hidden md:block">
-                <Link href={`/clubs/${clubId}/inventory?tab=supplies`} className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors mb-4">
-                    <ArrowLeft className="mr-2 h-4 w-4" /> Назад к поставкам
-                </Link>
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-                                Поставка #{supply.id}
-                            </h1>
-                            {supply.status === 'DRAFT' ? (
-                                <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-xs px-2 py-0.5 uppercase font-black">Черновик</Badge>
-                            ) : (
-                                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs px-2 py-0.5 uppercase font-black">Проведено</Badge>
-                            )}
-                        </div>
-                        <p className="text-sm text-slate-500">
-                            {new Date(supply.created_at).toLocaleString('ru-RU')}
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Button variant="outline" className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200" onClick={handleDelete} disabled={isPending}>
-                            <Trash2 className="h-4 w-4 mr-2" /> Удалить
+        <PageShell maxWidth="6xl">
+            <div className="space-y-6">
+                <PageHeader
+                    title={`Поставка #${supply.id}`}
+                    description={`${new Date(supply.created_at).toLocaleString('ru-RU')} · ${supply.status === 'DRAFT' ? 'Черновик' : 'Проведено'}`}
+                    backHref={`/clubs/${clubId}/inventory?tab=supplies`}
+                    backLabel="Поставки"
+                    mobileActions={
+                        <Button
+                            variant="outline"
+                            className="flex-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
+                            onClick={handleDelete}
+                            disabled={isPending}
+                        >
+                            <Trash2 className="h-4 w-4 mr-1.5" /> Удалить
                         </Button>
-                    </div>
-                </div>
-            </div>
+                    }
+                >
+                    <Button variant="outline" className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200" onClick={handleDelete} disabled={isPending}>
+                        <Trash2 className="h-4 w-4 mr-2" /> Удалить
+                    </Button>
+                </PageHeader>
 
-            {/* Mobile Header */}
-            <div className="mb-6 md:hidden">
-                <div className="space-y-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                            Поставка #{supply.id}
-                        </h1>
-                        {supply.status === 'DRAFT' ? (
-                            <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] px-2 py-0.5 uppercase font-black">Черновик</Badge>
-                        ) : (
-                            <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] px-2 py-0.5 uppercase font-black">Проведено</Badge>
-                        )}
-                    </div>
-                    <p className="text-sm text-slate-500">
-                        {new Date(supply.created_at).toLocaleString('ru-RU')}
-                    </p>
-                </div>
-            </div>
-
-            {/* Summary Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8 bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm">
+                {/* Summary Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-white border border-slate-200 rounded-2xl p-4 sm:p-6">
                 <div className="space-y-1">
                     <p className="text-[10px] uppercase font-black text-slate-400 tracking-wider">Поставщик</p>
                     <p className="text-base sm:text-sm font-bold text-slate-900">{supply.supplier_name || "—"}</p>
@@ -120,7 +94,7 @@ export function SupplyDetailsClient({ clubId, supply, items }: SupplyDetailsProp
                 <h4 className="font-bold text-base sm:text-sm mb-4 flex items-center gap-2 text-slate-900">
                     <Package className="h-5 w-5 sm:h-4 sm:w-4 text-slate-400" /> Состав поставки
                 </h4>
-                <div className="rounded-2xl border border-slate-200 overflow-hidden shadow-sm bg-white">
+                    <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white">
                     {/* Desktop View */}
                     <div className="hidden sm:block">
                         <Table>
@@ -174,15 +148,6 @@ export function SupplyDetailsClient({ clubId, supply, items }: SupplyDetailsProp
                     </div>
                 </div>
             </div>
-
-            {/* Mobile Bottom Actions (Sticky) */}
-            <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-slate-200 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] md:hidden z-50 flex items-center justify-between gap-3">
-                <Button variant="outline" className="flex-1 bg-slate-50 border-slate-200" onClick={() => router.push(`/clubs/${clubId}/inventory?tab=supplies`)}>
-                    <ArrowLeft className="h-4 w-4 mr-2" /> Назад
-                </Button>
-                <Button variant="outline" className="flex-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 bg-white" onClick={handleDelete} disabled={isPending}>
-                    <Trash2 className="h-4 w-4 mr-2" /> Удалить
-                </Button>
             </div>
             {Dialogs}
         </PageShell>

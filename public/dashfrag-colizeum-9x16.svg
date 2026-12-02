@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920" fill="none">
+  <defs>
+    <radialGradient id="glowTop" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(880 200) rotate(90) scale(520 520)">
+      <stop stop-color="#FFE600" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFE600" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowBottom" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(180 1580) rotate(90) scale(480 480)">
+      <stop stop-color="#FFE600" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#FFE600" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- BACKGROUND -->
+  <g id="Background">
+    <rect width="1080" height="1920" fill="#070709"/>
+    <rect width="1080" height="1920" fill="url(#grid)"/>
+    <rect width="1080" height="1920" fill="url(#glowTop)"/>
+    <rect width="1080" height="1920" fill="url(#glowBottom)"/>
+  </g>
+
+  <!-- 1. TOP BAR -->
+  <g id="TopBar" transform="translate(48, 52)">
+    <!-- COLIZEUM -->
+    <polygon points="10,0 232,0 232,46 222,56 0,56 0,10" fill="#FFE600"/>
+    <text x="116" y="37" text-anchor="middle" fill="#000000" font-family="Russo One, Arial Black, sans-serif" font-size="28" font-weight="900" letter-spacing="2">COLIZEUM</text>
+
+    <!-- X -->
+    <text x="256" y="38" text-anchor="middle" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="30" font-weight="900">×</text>
+
+    <!-- DASH FRAG -->
+    <polygon points="290,0 532,0 532,46 522,56 280,56 280,10" fill="#18181E" stroke="#FFE600" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="406" y="37" text-anchor="middle" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="28" font-weight="900" letter-spacing="1.5">DASH <tspan fill="#FFE600">FRAG</tspan></text>
+
+    <!-- LIVE BADGE -->
+    <polygon points="694,4 984,4 984,42 974,52 684,52 684,14" fill="#111115" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5"/>
+    <circle cx="712" cy="28" r="7" fill="#FFE600"/>
+    <text x="732" y="35" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="20" font-weight="800" letter-spacing="1">СПРОСИ У АДМИНА</text>
+  </g>
+
+  <!-- 2. HERO -->
+  <g id="Hero" transform="translate(48, 162)">
+    <text x="0" y="24" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="800" letter-spacing="3">БЕСПЛАТНЫЙ КЕШБЭК ЗА СКИЛЛ</text>
+
+    <text x="0" y="106" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="72" font-weight="900">ИГРАЙ НА СКИЛЛ —</text>
+    <text x="0" y="184" fill="#FFE600" font-family="Russo One, Arial Black, sans-serif" font-size="72" font-weight="900">ПОЛУЧАЙ РУБЛИ</text>
+    <text x="0" y="262" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="72" font-weight="900">НА БАЛАНС</text>
+
+    <text x="0" y="318" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="28" font-weight="600">Делай киллы, хедшоты и победы в рейтинговых матчах —</text>
+    <text x="0" y="356" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="28" font-weight="600">награда сама падает на твой клубный счёт.</text>
+  </g>
+
+  <!-- 3. STEPS -->
+  <g id="Steps" transform="translate(48, 560)">
+    <!-- Step 1 -->
+    <g id="Step_01">
+      <polygon points="10,0 984,0 984,104 974,114 0,114 0,10" fill="#141419" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="5" height="104" fill="#FFE600"/>
+      <text x="34" y="74" fill="#FFE600" font-family="Russo One, Arial Black, sans-serif" font-size="48" font-weight="900">01</text>
+      <text x="132" y="50" fill="#FFFFFF" font-family="Montserrat, Arial, sans-serif" font-size="28" font-weight="900">САДИСЬ ЗА ПК КЛУБА</text>
+      <text x="132" y="84" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="600">Авторизуйся в профиле — агент уже запущен на компьютере.</text>
+    </g>
+
+    <!-- Step 2 -->
+    <g id="Step_02" transform="translate(0, 134)">
+      <polygon points="10,0 984,0 984,104 974,114 0,114 0,10" fill="#141419" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="5" height="104" fill="#FFE600"/>
+      <text x="34" y="74" fill="#FFE600" font-family="Russo One, Arial Black, sans-serif" font-size="48" font-weight="900">02</text>
+      <text x="132" y="50" fill="#FFFFFF" font-family="Montserrat, Arial, sans-serif" font-size="28" font-weight="900">ИГРАЙ РЕЙТИНГОВЫЙ МАТЧ</text>
+      <text x="132" y="84" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="600">CS2, Dota 2 или PUBG — статистика считается автоматически.</text>
+    </g>
+
+    <!-- Step 3 -->
+    <g id="Step_03" transform="translate(0, 268)">
+      <polygon points="10,0 984,0 984,104 974,114 0,114 0,10" fill="#141419" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="0" y="10" width="5" height="104" fill="#FFE600"/>
+      <text x="34" y="74" fill="#FFE600" font-family="Russo One, Arial Black, sans-serif" font-size="48" font-weight="900">03</text>
+      <text x="132" y="50" fill="#FFFFFF" font-family="Montserrat, Arial, sans-serif" font-size="28" font-weight="900">ЗАБИРАЙ РУБЛИ НА СЧЁТ</text>
+      <text x="132" y="84" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="600">Сразу после окончания игры баланс пополняется сам.</text>
+    </g>
+  </g>
+
+  <!-- 4. GAMES -->
+  <g id="Games" transform="translate(48, 990)">
+    <text x="0" y="20" fill="#9CA3AF" font-family="Montserrat, Arial, sans-serif" font-size="21" font-weight="800" letter-spacing="2.5">ЗА ЧТО НАЧИСЛЯЮТСЯ РУБЛИ</text>
+
+    <!-- CS2 -->
+    <g id="Game_CS2" transform="translate(0, 42)">
+      <polygon points="14,0 314,0 314,386 300,400 0,400 0,14" fill="#111115" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="14" y="0" width="300" height="4" fill="#FFE600"/>
+      <text x="26" y="64" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="44" font-weight="900">CS2</text>
+      <polygon points="32,84 268,84 268,112 260,120 26,120 26,90" fill="#FFE600" fill-opacity="0.14"/>
+      <text x="38" y="109" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="17" font-weight="800">PREMIER · MM · FACEIT</text>
+
+      <text x="26" y="166" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="166" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Киллы и хедшоты</text>
+
+      <text x="26" y="210" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="210" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Ассисты и MVP</text>
+
+      <text x="26" y="254" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="254" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Серии (до Ace)</text>
+
+      <text x="26" y="298" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="298" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Нож, Zeus, победа</text>
+
+      <line x1="26" y1="340" x2="288" y2="340" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+      <text x="26" y="372" fill="#9CA3AF" font-family="Montserrat, Arial, sans-serif" font-size="18" font-weight="600">Без ботов и DM</text>
+    </g>
+
+    <!-- DOTA 2 -->
+    <g id="Game_Dota2" transform="translate(335, 42)">
+      <polygon points="14,0 314,0 314,386 300,400 0,400 0,14" fill="#111115" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="14" y="0" width="300" height="4" fill="#FFE600"/>
+      <text x="26" y="64" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="44" font-weight="900">DOTA 2</text>
+      <polygon points="32,84 218,84 218,112 210,120 26,120 26,90" fill="#FFE600" fill-opacity="0.14"/>
+      <text x="38" y="109" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="17" font-weight="800">RANKED · TURBO</text>
+
+      <text x="26" y="166" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="166" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Киллы и ассисты</text>
+
+      <text x="26" y="210" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="210" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Ластхиты и денаи</text>
+
+      <text x="26" y="254" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="254" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Варды и стрики</text>
+
+      <text x="26" y="298" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="298" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Победа в матче</text>
+
+      <line x1="26" y1="340" x2="288" y2="340" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+      <text x="26" y="372" fill="#9CA3AF" font-family="Montserrat, Arial, sans-serif" font-size="18" font-weight="600">Без кастомок и ботов</text>
+    </g>
+
+    <!-- PUBG -->
+    <g id="Game_PUBG" transform="translate(670, 42)">
+      <polygon points="14,0 314,0 314,386 300,400 0,400 0,14" fill="#111115" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>
+      <rect x="14" y="0" width="300" height="4" fill="#FFE600"/>
+      <text x="26" y="64" fill="#FFFFFF" font-family="Russo One, Arial Black, sans-serif" font-size="44" font-weight="900">PUBG</text>
+      <polygon points="32,84 218,84 218,112 210,120 26,120 26,90" fill="#FFE600" fill-opacity="0.14"/>
+      <text x="38" y="109" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="17" font-weight="800">ОНЛАЙН-МАТЧИ</text>
+
+      <text x="26" y="166" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="166" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Фраги и хедшоты</text>
+
+      <text x="26" y="210" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="210" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Нанесённый урон</text>
+
+      <text x="26" y="254" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="254" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Топ-10 и Топ-3</text>
+
+      <text x="26" y="298" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="900">▸</text>
+      <text x="48" y="298" fill="#E5E7EB" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="700">Победа (Топ-1)</text>
+
+      <line x1="26" y1="340" x2="288" y2="340" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+      <text x="26" y="372" fill="#9CA3AF" font-family="Montserrat, Arial, sans-serif" font-size="18" font-weight="600">Без полигона</text>
+    </g>
+  </g>
+
+  <!-- 5. QR BLOCK -->
+  <g id="QR_Block" transform="translate(48, 1472)">
+    <polygon points="16,0 984,0 984,234 968,250 0,250 0,16" fill="#14141A" stroke="#FFE600" stroke-width="2.5"/>
+    <!-- QR Placeholder (в Figma вставьте сюда свой QR) -->
+    <rect x="34" y="30" width="190" height="190" rx="10" fill="#FFFFFF"/>
+    <text x="129" y="132" text-anchor="middle" fill="#111115" font-family="Montserrat, Arial, sans-serif" font-size="20" font-weight="900">QR-КОД</text>
+
+    <!-- Text -->
+    <polygon points="270,38 468,38 468,68 460,76 262,76 262,46" fill="#FFE600"/>
+    <text x="365" y="64" text-anchor="middle" fill="#000000" font-family="Montserrat, Arial, sans-serif" font-size="19" font-weight="900" letter-spacing="1">НАВЕДИ КАМЕРУ</text>
+
+    <text x="262" y="124" fill="#FFFFFF" font-family="Montserrat, Arial, sans-serif" font-size="36" font-weight="900">ТАРИФЫ И ТВОЙ БАЛАНС</text>
+    <text x="262" y="168" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="24" font-weight="600">Открой профиль, посмотри расценки за фраги</text>
+    <text x="262" y="200" fill="#D1D5DB" font-family="Montserrat, Arial, sans-serif" font-size="24" font-weight="600">и историю начислений по матчам</text>
+  </g>
+
+  <!-- 6. BOTTOM BAR -->
+  <g id="BottomBar" transform="translate(48, 1762)">
+    <polygon points="10,0 984,0 984,68 974,78 0,78 0,10" fill="#FFE600"/>
+    <polygon points="26,16 176,16 176,54 168,62 18,62 18,24" fill="#000000"/>
+    <text x="97" y="46" text-anchor="middle" fill="#FFE600" font-family="Montserrat, Arial, sans-serif" font-size="20" font-weight="900" letter-spacing="1">ТРАТЬ НА:</text>
+
+    <text x="218" y="48" fill="#000000" font-family="Montserrat, Arial, sans-serif" font-size="24" font-weight="900">⏱ ИГРОВОЕ ВРЕМЯ</text>
+    <text x="530" y="48" fill="#000000" font-family="Montserrat, Arial, sans-serif" font-size="24" font-weight="900">🎮 ПРОДЛЕНИЕ</text>
+    <text x="794" y="48" fill="#000000" font-family="Montserrat, Arial, sans-serif" font-size="24" font-weight="900">🥤 БАР</text>
+
+    <text x="492" y="114" text-anchor="middle" fill="#9CA3AF" font-family="Montserrat, Arial, sans-serif" font-size="19" font-weight="600">Бонусные рубли действуют в клубе и не выводятся на карту</text>
+  </g>
+</svg>

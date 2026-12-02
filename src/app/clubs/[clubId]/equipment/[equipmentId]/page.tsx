@@ -9,29 +9,16 @@ import {
   useSearchParams,
 } from "next/navigation";
 import {
-  AlertCircle,
   ArrowLeft,
-  ArrowRightLeft,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  CircuitBoard,
-  Cpu,
-  Fan,
-  HardDrive,
   Info,
   Layers,
   Loader2,
   Plus,
   RefreshCw,
   Save,
-  Settings,
   Trash2,
-  Wrench,
-  X,
-  Zap,
 } from "lucide-react";
-import { PageHeader, PageShell } from "@/components/layout/PageShell";
+import { PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -237,19 +224,6 @@ export default function EquipmentDetailsPage() {
   useEffect(() => {
     setActiveTab(getInitialTab());
   }, [searchParams]);
-
-  const maintenanceResponsibleEmployees = useMemo(
-    () =>
-      employees.filter(
-        (emp) =>
-          (emp.role === "Админ" ||
-            emp.role === "Управляющий" ||
-            emp.role === "Manager") &&
-          emp.is_active !== false &&
-          !emp.dismissed_at,
-      ),
-    [employees],
-  );
 
   const fetchAvailableComponents = async () => {
     try {
@@ -528,129 +502,134 @@ export default function EquipmentDetailsPage() {
   };
 
   if (isLoading) {
+    return <PageSkeleton variant="detail" />;
+  }
+
+  if (!equipment) {
     return (
-      <PageShell maxWidth="7xl">
-        <div className="flex min-h-[50vh] items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground/70" />
+      <PageShell maxWidth="6xl">
+        <div className="space-y-4">
+          <Link
+            href={`/clubs/${clubId}/equipment/inventory`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Инвентаризация</span>
+          </Link>
+          <PageHeader
+            title="Карточка оборудования"
+            description="Оборудование не найдено или недоступно."
+          />
         </div>
       </PageShell>
     );
   }
 
-  if (!equipment) {
-    return (
-      <PageShell maxWidth="4xl">
-        <PageHeader
-          title="Карточка оборудования"
-          description="Оборудование не найдено или недоступно."
-        />
-        <Card>
-          <CardContent className="p-6">
-            <Button asChild variant="outline">
-              <Link href={`/clubs/${clubId}/equipment/inventory`}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Вернуться в инвентарь
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </PageShell>
-    );
-  }
-
   return (
-    <PageShell maxWidth="7xl">
+    <PageShell maxWidth="6xl">
       <div className="space-y-6">
         <PageHeader
           title={equipment.name || "Карточка оборудования"}
           description={equipment.type_name || equipment.type}
+          backHref={`/clubs/${clubId}/equipment/inventory`}
+          backLabel="Инвентаризация"
+          mobileActions={
+            <>
+              <Button
+                form="equipment-page-form"
+                type="submit"
+                disabled={isSaving || isDeleting || activeTab === "history"}
+                className="flex-1"
+              >
+                {isSaving ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="mr-2 h-4 w-4" />
+                )}
+                Сохранить
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isDeleting}
+                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                onClick={handleDelete}
+              >
+                {isDeleting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+              </Button>
+            </>
+          }
         >
-          <div className="hidden md:flex items-center gap-2">
-            <Button asChild variant="outline" className="h-10">
-              <Link href={`/clubs/${clubId}/equipment/inventory`}>
-                <ArrowLeft className="mr-2 h-4 w-4" />В инвентарь
-              </Link>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10"
-              onClick={() => {
-                router.push(
-                  `/clubs/${clubId}/equipment/inventory?action=new&clone_from=${equipment.id}`,
-                );
-              }}
-            >
-              <RefreshCw className="mr-2 h-4 w-4" />
-              Дублировать
-            </Button>
-            <Button
-              form="equipment-page-form"
-              type="submit"
-              disabled={isSaving || isDeleting || activeTab === "history"}
-              className="h-10"
-            >
-              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              router.push(
+                `/clubs/${clubId}/equipment/inventory?action=new&clone_from=${equipment.id}`,
+              );
+            }}
+          >
+            <RefreshCw className="mr-2 h-4 w-4" />
+            Дублировать
+          </Button>
+          <Button
+            form="equipment-page-form"
+            type="submit"
+            disabled={isSaving || isDeleting || activeTab === "history"}
+          >
+            {isSaving ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
               <Save className="mr-2 h-4 w-4" />
-              Сохранить
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={isDeleting}
-              className="h-10"
-              onClick={handleDelete}
-            >
-              {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            )}
+            Сохранить
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isDeleting}
+            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            onClick={handleDelete}
+          >
+            {isDeleting ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
               <Trash2 className="mr-2 h-4 w-4" />
-              Удалить
-            </Button>
-          </div>
+            )}
+            Удалить
+          </Button>
         </PageHeader>
 
-        <Card className="overflow-hidden border-none shadow-sm">
+        <Card className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-none">
           <Tabs
             value={activeTab}
             onValueChange={(value) => setActiveTab(value as EquipmentTab)}
             className="flex flex-col"
           >
-            <div className="border-b bg-muted px-4 sm:px-6">
-              <TabsList className="h-auto w-full justify-start gap-4 overflow-x-auto bg-transparent p-0">
-                <TabsTrigger
-                  value="details"
-                  className="shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 py-3 data-[state=active]:border-primary data-[state=active]:shadow-none"
-                >
+            <div className="border-b border-slate-200 bg-[#FAFAFA] px-4 py-3 sm:px-6">
+              <TabsList className="flex w-full overflow-x-auto no-scrollbar border border-slate-200 bg-white sm:w-auto">
+                <TabsTrigger value="details">
                   <span className="sm:hidden">Основное</span>
                   <span className="hidden sm:inline">Основные данные</span>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="maintenance"
-                  className="shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 py-3 data-[state=active]:border-primary data-[state=active]:shadow-none"
-                >
+                <TabsTrigger value="maintenance">
                   <span className="sm:hidden">Сервис</span>
                   <span className="hidden sm:inline">Обслуживание</span>
                 </TabsTrigger>
                 {equipment.type === "PC" && (
-                  <TabsTrigger
-                    value="performance"
-                    className="shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 py-3 data-[state=active]:border-primary data-[state=active]:shadow-none"
-                  >
+                  <TabsTrigger value="performance">
                     Производительность
                   </TabsTrigger>
                 )}
-                <TabsTrigger
-                  value="history"
-                  className="shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 py-3 data-[state=active]:border-primary data-[state=active]:shadow-none"
-                >
-                  История
-                </TabsTrigger>
+                <TabsTrigger value="history">История</TabsTrigger>
                 {(equipment.type === "PC" ||
                   (equipment.components &&
                     equipment.components.length > 0)) && (
-                  <TabsTrigger
-                    value="components"
-                    className="shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 py-3 data-[state=active]:border-primary data-[state=active]:shadow-none"
-                  >
+                  <TabsTrigger value="components">
                     Комплектующие
                     {equipment.components &&
                       equipment.components.length > 0 && (
@@ -663,10 +642,7 @@ export default function EquipmentDetailsPage() {
                       )}
                   </TabsTrigger>
                 )}
-                <TabsTrigger
-                  value="files"
-                  className="shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 py-3 data-[state=active]:border-primary data-[state=active]:shadow-none"
-                >
+                <TabsTrigger value="files">
                   Файлы
                   {equipment.photos && equipment.photos.length > 0 && (
                     <Badge
@@ -948,7 +924,6 @@ export default function EquipmentDetailsPage() {
                         fetchAvailableComponents();
                       }}
                     >
-                      <Plus className="mr-2 h-4 w-4" />
                       Добавить деталь
                     </Button>
                   </div>
@@ -956,9 +931,6 @@ export default function EquipmentDetailsPage() {
                   {!equipment.components ||
                   equipment.components.length === 0 ? (
                     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted py-12 text-center">
-                      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-background shadow-sm">
-                        <Layers className="h-6 w-6 text-muted-foreground" />
-                      </div>
                       <h4 className="font-medium text-foreground">
                         Нет комплектующих
                       </h4>
@@ -972,44 +944,22 @@ export default function EquipmentDetailsPage() {
                       {equipment.components.map((component) => (
                         <Card
                           key={component.id}
-                          className="group overflow-hidden transition-all hover:border-primary/50 hover:shadow-md"
+                          className="group overflow-hidden transition-all hover:border-slate-300"
                         >
                           <CardContent className="p-4">
-                            <div className="flex items-start justify-between">
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted transition-colors group-hover:bg-primary/5">
-                                {component.type === "CPU" && (
-                                  <Cpu className="h-5 w-5 text-primary" />
-                                )}
-                                {component.type === "GPU" && (
-                                  <CircuitBoard className="h-5 w-5 text-primary" />
-                                )}
-                                {component.type === "RAM" && (
-                                  <Layers className="h-5 w-5 text-primary" />
-                                )}
-                                {component.type === "PSU" && (
-                                  <Zap className="h-5 w-5 text-primary" />
-                                )}
-                                {component.type === "STORAGE" && (
-                                  <HardDrive className="h-5 w-5 text-primary" />
-                                )}
-                                {component.type === "COOLING" && (
-                                  <Fan className="h-5 w-5 text-primary" />
-                                )}
-                                {![
-                                  "CPU",
-                                  "GPU",
-                                  "RAM",
-                                  "PSU",
-                                  "STORAGE",
-                                  "COOLING",
-                                ].includes(component.type) && (
-                                  <Settings className="h-5 w-5 text-primary" />
-                                )}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <h5 className="line-clamp-1 font-semibold text-foreground group-hover:text-primary">
+                                  {component.name}
+                                </h5>
+                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                  {component.type_name}
+                                </p>
                               </div>
                               <Badge
                                 variant="outline"
                                 className={cn(
-                                  "text-[10px] font-semibold",
+                                  "shrink-0 text-[10px] font-semibold",
                                   component.status === "ACTIVE" &&
                                     "border-emerald-200 bg-emerald-50 text-emerald-700",
                                   component.status === "REPAIR" &&
@@ -1022,15 +972,6 @@ export default function EquipmentDetailsPage() {
                               >
                                 {EQUIPMENT_STATUS_LABELS[component.status]}
                               </Badge>
-                            </div>
-
-                            <div className="mt-3">
-                              <h5 className="line-clamp-1 font-semibold text-foreground group-hover:text-primary">
-                                {component.name}
-                              </h5>
-                              <p className="mt-0.5 text-xs text-muted-foreground">
-                                {component.type_name}
-                              </p>
                             </div>
 
                             <div className="mt-4 flex flex-wrap gap-2">
@@ -1047,7 +988,6 @@ export default function EquipmentDetailsPage() {
                                   variant="destructive"
                                   className="h-5 px-1.5 text-[10px]"
                                 >
-                                  <AlertCircle className="mr-1 h-3 w-3" />
                                   Инциденты: {component.open_issues_count}
                                 </Badge>
                               )}
@@ -1058,7 +998,6 @@ export default function EquipmentDetailsPage() {
                                 if (!component.last_cleaned_at) {
                                   return (
                                     <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-amber-200 bg-amber-50 text-amber-700">
-                                      <Wrench className="mr-1 h-3 w-3 text-amber-600" />
                                       Не обслуживалось
                                     </Badge>
                                   );
@@ -1069,14 +1008,12 @@ export default function EquipmentDetailsPage() {
                                 if (diffDays < 0) {
                                   return (
                                     <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-red-200 bg-red-50 text-red-700">
-                                      <Wrench className="mr-1 h-3 w-3 text-red-600" />
                                       Просрочено: {Math.abs(diffDays)} дн.
                                     </Badge>
                                   );
                                 }
                                 return (
                                   <Badge variant="outline" className="h-5 px-1.5 text-[10px] border-emerald-200 bg-emerald-50 text-emerald-700">
-                                    <Wrench className="mr-1 h-3 w-3 text-emerald-600" />
                                     Обслуживание: через {diffDays} дн.
                                   </Badge>
                                 );
@@ -1105,23 +1042,6 @@ export default function EquipmentDetailsPage() {
                 </TabsContent>
 
                 <TabsContent value="maintenance" className="mt-0 space-y-6">
-                  <div className="flex gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
-                    <Info className="h-5 w-5 shrink-0 text-blue-500" />
-                    <div className="text-sm text-blue-700">
-                      <p className="font-semibold">Настройка обслуживания</p>
-                      <ul className="mt-1 ml-4 list-disc space-y-1 opacity-80">
-                        <li>
-                          Если ответственный не назначен, задачи на чистку
-                          создаваться не будут.
-                        </li>
-                        <li>
-                          Назначьте конкретного сотрудника или выберите
-                          свободный пул.
-                        </li>
-                      </ul>
-                    </div>
-                  </div>
-
                   <div className="space-y-4">
                     <div className="flex items-center justify-between rounded-xl border p-4">
                       <div className="space-y-0.5">
@@ -1153,62 +1073,6 @@ export default function EquipmentDetailsPage() {
                     {equipment.maintenance_enabled && (
                       <div className="space-y-4 rounded-xl border border-border bg-muted p-4">
                         <div className="space-y-2">
-                          <Label>Ответственный за обслуживание</Label>
-                          <Select
-                            value={
-                              equipment.assigned_user_id
-                                ? equipment.assigned_user_id
-                                : equipment.maintenance_enabled
-                                  ? "free_pool"
-                                  : "none"
-                            }
-                            onValueChange={(val) => {
-                              if (val === "free_pool") {
-                                setEquipment((prev) =>
-                                  prev
-                                    ? {
-                                        ...prev,
-                                        assigned_user_id: null,
-                                        maintenance_enabled: true,
-                                      }
-                                    : prev,
-                                );
-                                return;
-                              }
-                              const userId = val === "none" ? null : val;
-                              setEquipment((prev) =>
-                                prev
-                                  ? {
-                                      ...prev,
-                                      assigned_user_id: userId,
-                                      maintenance_enabled: !!userId,
-                                    }
-                                  : prev,
-                              );
-                            }}
-                          >
-                            <SelectTrigger className="bg-card">
-                              <SelectValue placeholder="Не назначено" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="none">Не назначено</SelectItem>
-                              <SelectItem value="free_pool">
-                                🤝 Свободный пул
-                              </SelectItem>
-                              {maintenanceResponsibleEmployees.map((emp) => (
-                                <SelectItem key={emp.id} value={emp.id}>
-                                  {emp.full_name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <p className="text-[10px] italic text-muted-foreground">
-                            При выборе сотрудника обслуживание включается
-                            автоматически.
-                          </p>
-                        </div>
-
-                        <div className="space-y-2 border-t border-border/50 pt-2">
                           <Label>Интервал обслуживания</Label>
                           <div className="rounded-xl border bg-card px-4 py-3">
                             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -1235,12 +1099,9 @@ export default function EquipmentDetailsPage() {
 
                     {equipment.last_cleaned_at && (
                       <div className="flex items-center justify-between rounded-xl border bg-muted p-4">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 className="h-4 w-4 text-green-500" />
-                          <span className="text-sm font-medium">
-                            Последнее обслуживание
-                          </span>
-                        </div>
+                        <span className="text-sm font-medium">
+                          Последнее обслуживание
+                        </span>
                         <span className="text-sm text-muted-foreground">
                           {new Date(
                             equipment.last_cleaned_at,
@@ -1306,7 +1167,6 @@ export default function EquipmentDetailsPage() {
                             }
                           }}
                         >
-                          <Zap className="mr-2 h-4 w-4" />
                           Проверка производительности
                         </Button>
                       </div>
@@ -1331,7 +1191,6 @@ export default function EquipmentDetailsPage() {
                         type="button"
                         variant="outline"
                       >
-                        <Plus className="mr-2 h-4 w-4" />
                         Добавить замер
                       </Button>
                     )}
@@ -1339,7 +1198,6 @@ export default function EquipmentDetailsPage() {
 
                   {performanceLogs.length === 0 ? (
                     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted py-12 text-center">
-                      <Zap className="h-10 w-10 text-muted-foreground/30 mb-4" />
                       <p className="text-sm text-muted-foreground">
                         Замеров пока не проводилось
                       </p>
@@ -1462,9 +1320,7 @@ export default function EquipmentDetailsPage() {
 
                   {!equipment.photos || equipment.photos.length === 0 ? (
                     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted py-12 text-center">
-                      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-background shadow-sm">
-                        <Info className="h-6 w-6 text-muted-foreground" />
-                      </div>
+                      <Info className="mb-3 h-8 w-8 text-muted-foreground/40" />
                       <h4 className="font-medium text-foreground">
                         Нет фотографий
                       </h4>
@@ -1490,6 +1346,7 @@ export default function EquipmentDetailsPage() {
                               size="icon"
                               variant="secondary"
                               className="h-9 w-9 rounded-full"
+                              title="Открыть"
                               onClick={() =>
                                 openHistoryPhotoViewer(
                                   equipment.photos || [],
@@ -1504,6 +1361,7 @@ export default function EquipmentDetailsPage() {
                               size="icon"
                               variant="destructive"
                               className="h-9 w-9 rounded-full"
+                              title="Удалить"
                               onClick={() => handleDeletePhoto(photo)}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -1631,43 +1489,11 @@ export default function EquipmentDetailsPage() {
                       key={comp.id}
                       className="flex items-center justify-between rounded-xl border p-4 transition-colors hover:bg-slate-50"
                     >
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
-                          {comp.type === "CPU" && (
-                            <Cpu className="h-5 w-5 text-primary" />
-                          )}
-                          {comp.type === "GPU" && (
-                            <CircuitBoard className="h-5 w-5 text-primary" />
-                          )}
-                          {comp.type === "RAM" && (
-                            <Layers className="h-5 w-5 text-primary" />
-                          )}
-                          {comp.type === "PSU" && (
-                            <Zap className="h-5 w-5 text-primary" />
-                          )}
-                          {comp.type === "STORAGE" && (
-                            <HardDrive className="h-5 w-5 text-primary" />
-                          )}
-                          {comp.type === "COOLING" && (
-                            <Fan className="h-5 w-5 text-primary" />
-                          )}
-                          {![
-                            "CPU",
-                            "GPU",
-                            "RAM",
-                            "PSU",
-                            "STORAGE",
-                            "COOLING",
-                          ].includes(comp.type) && (
-                            <Settings className="h-5 w-5 text-primary" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-medium truncate">{comp.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {comp.type_name} • {comp.identifier || "Без SN"}
-                          </p>
-                        </div>
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{comp.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {comp.type_name} • {comp.identifier || "Без SN"}
+                        </p>
                       </div>
                       <Button
                         size="sm"
@@ -1705,44 +1531,6 @@ export default function EquipmentDetailsPage() {
           </div>
         </DialogContent>
       </Dialog>
-
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-background/80 md:hidden">
-        <div className="mx-auto flex max-w-7xl gap-2">
-          <Button asChild variant="outline" className="h-11 flex-1">
-            <Link href={`/clubs/${clubId}/equipment/inventory`}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Назад
-            </Link>
-          </Button>
-          <Button
-            form="equipment-page-form"
-            type="submit"
-            disabled={isSaving || isDeleting || activeTab === "history"}
-            className="h-11 flex-1"
-          >
-            {isSaving ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="mr-2 h-4 w-4" />
-            )}
-            Сохранить
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={isDeleting}
-            className="h-11 flex-1"
-            onClick={handleDelete}
-          >
-            {isDeleting ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Trash2 className="mr-2 h-4 w-4" />
-            )}
-            Удалить
-          </Button>
-        </div>
-      </div>
     </PageShell>
   );
 }

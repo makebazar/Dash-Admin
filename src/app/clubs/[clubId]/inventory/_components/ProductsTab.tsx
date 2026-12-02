@@ -1,8 +1,9 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
-import { Plus, Search, MoreVertical, Pencil, Trash2, LayoutGrid, Box, RefreshCw, Layers, Barcode, History, TrendingUp, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, ChevronDown } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
+import { Plus, Search, MoreVertical, Pencil, Trash2, LayoutGrid, Box, RefreshCw, Layers, Barcode, History, TrendingUp, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, ChevronDown, Printer, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -13,14 +14,13 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { createProduct, updateProduct, deleteProduct, bulkUpdatePrices, writeOffProduct, getProductHistory, adjustWarehouseStock, getReplenishmentRulesForProduct, createReplenishmentRule, deleteReplenishmentRule, archiveProduct, restoreProduct, syncSmartShellCatalog, pushProductsToSmartShell, pushStockToSmartShell } from "../actions"
 import type { Product, Category, ReplenishmentRule, Warehouse, PriceTagSettings } from "../types"
-import { PageToolbar, ToolbarGroup, SearchInput } from "@/components/layout/PageShell"
+import { FilterBar, SearchInput } from "@/components/layout/PageShell"
 import { useParams, useRouter } from "next/navigation"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
 import { cn } from "@/lib/utils"
 import { useUiDialogs } from "./useUiDialogs"
 import { PriceTagPrinter } from "./PriceTagPrinter"
-import { Printer } from "lucide-react"
 
 interface ProductsTabProps {
     products: Product[]
@@ -28,12 +28,108 @@ interface ProductsTabProps {
     warehouses: Warehouse[]
     currentUserId: string
     priceTagSettings?: PriceTagSettings
+    smartshellEnabled?: boolean
 }
 
-export function ProductsTab({ products, categories, warehouses, currentUserId, priceTagSettings }: ProductsTabProps) {
+const EN_TO_RU_MAP: Record<string, string> = {
+    q: "й", w: "ц", e: "у", r: "к", t: "е", y: "н", u: "г", i: "ш", o: "щ", p: "з", "[": "х", "]": "ъ",
+    a: "ф", s: "ы", d: "в", f: "а", g: "п", h: "р", j: "о", k: "л", l: "д", ";": "ж", "'": "э",
+    z: "я", x: "ч", c: "с", v: "м", b: "и", n: "т", m: "ь", ",": "б", ".": "ю",
+}
+const RU_TO_EN_MAP: Record<string, string> = Object.fromEntries(
+    Object.entries(EN_TO_RU_MAP).map(([en, ru]) => [ru, en])
+)
+const RU_TO_LAT_MAP: Record<string, string> = {
+    а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z", и: "i", й: "y",
+    к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u",
+    ф: "f", х: "h", ц: "c", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya",
+}
+
+function normalizeSearchText(str: string): string {
+    return str.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim()
+}
+
+function swapKeyboardLayout(str: string): string {
+    return Array.from(str).map((ch) => EN_TO_RU_MAP[ch] ?? RU_TO_EN_MAP[ch] ?? ch).join("")
+}
+
+function toTranslit(str: string): string {
+    return Array.from(str).map((ch) => RU_TO_LAT_MAP[ch] ?? ch).join("").replace(/ph/g, "f").replace(/oo/g, "u").replace(/ee/g, "i")
+}
+
+// ponytail: O(n*m) 1-edit check on short product words; upgrade to trigram index only if catalog exceeds ~5000 items.
+function hasOneEditMatch(token: string, words: string[]): boolean {
+    if (token.length < 4) return false
+    for (const w of words) {
+        if (Math.abs(w.length - token.length) > 1) continue
+        let i = 0, j = 0, edits = 0
+        while (i < token.length && j < w.length) {
+            if (token[i] === w[j]) {
+                i++; j++
+            } else {
+                if (++edits > 1) break
+                if (token.length > w.length) i++
+                else if (w.length > token.length) j++
+                else { i++; j++ }
+            }
+        }
+        if (i < token.length || j < w.length) edits++
+        if (edits <= 1) return true
+    }
+    return false
+}
+
+function scoreProductMatch(product: Product, rawQuery: string): number {
+    const q = normalizeSearchText(rawQuery)
+    if (!q) return 1
+
+    const nameNorm = normalizeSearchText(product.name || "")
+    const catNorm = normalizeSearchText(product.category_name || "")
+    const barcodeList = [product.barcode, ...(product.barcodes || [])].filter(Boolean).map((b) => String(b).toLowerCase())
+
+    // Exact barcode match
+    if (barcodeList.some((b) => b === q)) return 1000
+    if (barcodeList.some((b) => b.includes(q))) return 800
+
+    const haystack = `${nameNorm} ${catNorm}`.trim()
+    const haystackTranslit = toTranslit(haystack)
+    const haystackWords = haystack.split(/[\s\-_/.,()]+/).filter(Boolean)
+
+    const tokens = q.split(" ").filter(Boolean)
+    let score = 0
+
+    for (const token of tokens) {
+        const swapped = swapKeyboardLayout(token)
+        const tokenLat = toTranslit(token)
+        const swappedLat = toTranslit(swapped)
+
+        if (nameNorm.startsWith(token)) {
+            score += 120
+        } else if (nameNorm.includes(token)) {
+            score += 90
+        } else if (barcodeList.some((b) => b.includes(token))) {
+            score += 80
+        } else if (catNorm.includes(token)) {
+            score += 60
+        } else if (haystack.includes(swapped)) {
+            score += 50
+        } else if (haystackTranslit.includes(tokenLat) || haystackTranslit.includes(swappedLat)) {
+            score += 40
+        } else if (hasOneEditMatch(token, haystackWords)) {
+            score += 20
+        } else {
+            return 0
+        }
+    }
+
+    return score
+}
+
+export function ProductsTab({ products, categories, warehouses, currentUserId, priceTagSettings, smartshellEnabled = false }: ProductsTabProps) {
     const params = useParams()
     const router = useRouter()
     const clubId = params.clubId as string
+    const storageKey = `dashadmin:inventory_products_state:${clubId}`
     
     const activeTemplate = priceTagSettings?.templates.find(t => t.id === priceTagSettings.active_template_id) || priceTagSettings?.templates[0]
     
@@ -46,6 +142,82 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
     type SortKey = "name" | "category" | "cost_price" | "selling_price" | "markup" | "margin" | "stock" | "sum"
     const [sortKey, setSortKey] = useState<SortKey | null>(null)
     const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
+    const isFirstSaveRef = useRef(true)
+    const pendingScrollYRef = useRef<number | null>(null)
+
+    // Restore filters, sort and scroll position when returning to the products list
+    useEffect(() => {
+        try {
+            const raw = sessionStorage.getItem(storageKey)
+            if (raw) {
+                const parsed = JSON.parse(raw)
+                if (typeof parsed.search === "string") setSearch(parsed.search)
+                if (typeof parsed.categoryFilter === "string") setCategoryFilter(parsed.categoryFilter)
+                if (parsed.productsView === "active" || parsed.productsView === "archived") setProductsView(parsed.productsView)
+                if (parsed.sortKey) setSortKey(parsed.sortKey)
+                if (parsed.sortDir === "asc" || parsed.sortDir === "desc") setSortDir(parsed.sortDir)
+                if (typeof parsed.scrollY === "number" && parsed.scrollY > 0) {
+                    pendingScrollYRef.current = parsed.scrollY
+                }
+            }
+        } catch {
+            // Ignore storage errors
+        }
+    }, [storageKey])
+
+    useEffect(() => {
+        if (isFirstSaveRef.current) {
+            isFirstSaveRef.current = false
+            return
+        }
+        try {
+            const prev = JSON.parse(sessionStorage.getItem(storageKey) || "{}")
+            sessionStorage.setItem(storageKey, JSON.stringify({
+                ...prev,
+                search,
+                categoryFilter,
+                productsView,
+                sortKey,
+                sortDir,
+            }))
+        } catch {
+            // Ignore storage errors
+        }
+    }, [storageKey, search, categoryFilter, productsView, sortKey, sortDir])
+
+    const openProductPage = (path: string) => {
+        try {
+            const prev = JSON.parse(sessionStorage.getItem(storageKey) || "{}")
+            sessionStorage.setItem(storageKey, JSON.stringify({
+                ...prev,
+                search,
+                categoryFilter,
+                productsView,
+                sortKey,
+                sortDir,
+                scrollY: window.scrollY,
+            }))
+        } catch {
+            // Ignore storage errors
+        }
+        router.push(path)
+    }
+
+    const hasActiveFilters = Boolean(search.trim() || categoryFilter !== "all" || productsView !== "active" || sortKey !== null)
+
+    const resetFilters = () => {
+        setSearch("")
+        setCategoryFilter("all")
+        setProductsView("active")
+        setSortKey(null)
+        setSortDir("asc")
+        setSelectedIds(new Set())
+        try {
+            sessionStorage.removeItem(storageKey)
+        } catch {
+            // Ignore storage errors
+        }
+    }
     
     const [isDialogOpen, setIsDialogOpen] = useState(false)
     const [editingProduct, setEditingProduct] = useState<Partial<Product> | null>(null)
@@ -165,19 +337,39 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
         }
     }
 
-    // Filter Logic
-    const filteredProducts = products.filter(p => {
-        const matchesArchive = productsView === "archived" ? Boolean(p.deleted_at) : !p.deleted_at
-        const matchesSearch = 
-            p.name.toLowerCase().includes(search.toLowerCase()) || 
-            (p.barcode && p.barcode.includes(search)) ||
-            (p.barcodes && p.barcodes.some(b => b.includes(search)))
-        const matchesCategory = categoryFilter === "all" || (p.category_id?.toString() === categoryFilter)
-        return matchesArchive && matchesSearch && matchesCategory
-    })
+    // Filter & Relevance Logic
+    const scoredProducts = useMemo(() => {
+        const result: { product: Product; score: number }[] = []
+        const hasQuery = normalizeSearchText(search).length > 0
+
+        for (const p of products) {
+            const matchesArchive = productsView === "archived" ? Boolean(p.deleted_at) : !p.deleted_at
+            if (!matchesArchive) continue
+            const matchesCategory = categoryFilter === "all" || (p.category_id?.toString() === categoryFilter)
+            if (!matchesCategory) continue
+
+            if (!hasQuery) {
+                result.push({ product: p, score: 1 })
+                continue
+            }
+
+            const score = scoreProductMatch(p, search)
+            if (score > 0) {
+                result.push({ product: p, score })
+            }
+        }
+        return result
+    }, [products, productsView, categoryFilter, search])
+
+    const filteredProducts = useMemo(() => scoredProducts.map((item) => item.product), [scoredProducts])
 
     const displayedProducts = useMemo(() => {
-        if (!sortKey) return filteredProducts
+        if (!sortKey) {
+            if (!normalizeSearchText(search)) return filteredProducts
+            return [...scoredProducts]
+                .sort((a, b) => b.score - a.score || a.product.id - b.product.id)
+                .map((item) => item.product)
+        }
 
         const dir = sortDir === "asc" ? 1 : -1
 
@@ -231,6 +423,22 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
 
         return sorted
     }, [filteredProducts, sortDir, sortKey])
+
+    useEffect(() => {
+        const y = pendingScrollYRef.current
+        if (y === null || y <= 0) return
+        let innerRaf = 0
+        const outerRaf = requestAnimationFrame(() => {
+            innerRaf = requestAnimationFrame(() => {
+                window.scrollTo({ top: y, behavior: "instant" as ScrollBehavior })
+                pendingScrollYRef.current = null
+            })
+        })
+        return () => {
+            cancelAnimationFrame(outerRaf)
+            cancelAnimationFrame(innerRaf)
+        }
+    }, [displayedProducts.length])
 
     // Price Calculation Logic
     const calculatePrices = (type: 'markup' | 'margin' | 'selling', value: number) => {
@@ -495,140 +703,166 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
 
     return (
         <div className="space-y-6">
-            {/* Toolbar */}
-            <PageToolbar>
-                <ToolbarGroup className="w-full md:w-auto">
-                    <div className="flex-1 min-w-50">
-                        <SearchInput 
-                            placeholder="Поиск товара..." 
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                        />
-                    </div>
-                    <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                        <SelectTrigger className="w-[140px] md:w-[180px] h-9 bg-white">
-                            <SelectValue placeholder="Категория" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Все категории</SelectItem>
-                            {categories.map(c => (
-                                <SelectItem key={c.id} value={c.id.toString()}>{c.name}</SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <Select
-                        value={productsView}
-                        onValueChange={(v) => {
-                            setProductsView(v as "active" | "archived")
-                            setSelectedIds(new Set())
-                        }}
-                    >
-                        <SelectTrigger className="w-[120px] md:w-[140px] h-9 bg-white">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="active">Активные</SelectItem>
-                            <SelectItem value="archived">Архив</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </ToolbarGroup>
-                <ToolbarGroup align="end" className="w-full md:w-auto mt-3 md:mt-0">
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button 
-                                variant="outline" 
-                                disabled={isSyncingSmartShell || isPushingSmartShell || isPushingStock}
-                                className="flex-1 md:flex-none h-9 bg-white text-slate-800 border-slate-200 hover:bg-slate-50 font-medium"
+            {/* FilterBar */}
+            <FilterBar>
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                    <div className="flex flex-1 flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center">
+                        <div className="w-full md:min-w-[240px] md:flex-1 md:max-w-sm">
+                            <SearchInput
+                                placeholder="Название, категория или штрихкод..."
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 w-full md:w-auto md:flex md:items-center">
+                            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                                <SelectTrigger className="h-10 w-full md:w-[170px] rounded-xl border-slate-200 bg-white">
+                                    <SelectValue placeholder="Категория" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Все категории</SelectItem>
+                                    {categories.map(c => (
+                                        <SelectItem key={c.id} value={c.id.toString()}>{c.name}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Select
+                                value={productsView}
+                                onValueChange={(v) => {
+                                    setProductsView(v as "active" | "archived")
+                                    setSelectedIds(new Set())
+                                }}
                             >
-                                {(isSyncingSmartShell || isPushingSmartShell || isPushingStock) ? (
-                                    <RefreshCw className="mr-2 h-4 w-4 animate-spin text-slate-500" />
-                                ) : (
-                                    <Layers className="mr-2 h-4 w-4 text-slate-500" />
-                                )}
-                                Действия
-                                <ChevronDown className="ml-2 h-3.5 w-3.5 text-slate-400" />
+                                <SelectTrigger className="h-10 w-full md:w-[130px] rounded-xl border-slate-200 bg-white">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="active">Активные</SelectItem>
+                                    <SelectItem value="archived">Архив</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        {hasActiveFilters && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={resetFilters}
+                                className="h-9 self-start px-3 text-xs text-slate-500 hover:text-slate-900 md:h-10 md:self-auto"
+                            >
+                                <X className="mr-1 h-3.5 w-3.5" />
+                                Сбросить
                             </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-64 rounded-xl p-1.5 shadow-lg border-slate-200">
-                            <div className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                                Интеграция SmartShell
-                            </div>
-                            <DropdownMenuItem 
-                                onClick={handleSyncSmartShell}
-                                disabled={isSyncingSmartShell || isPushingSmartShell || isPushingStock}
-                                className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                            >
-                                <RefreshCw className="mr-2.5 h-4 w-4 text-emerald-600 shrink-0" />
-                                <div>
-                                    <div className="font-semibold text-slate-900">Импорт из SmartShell</div>
-                                    <div className="text-[10px] text-slate-500">Загрузить каталог и остатки</div>
-                                </div>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem 
-                                onClick={handlePushSmartShell}
-                                disabled={isSyncingSmartShell || isPushingSmartShell || isPushingStock}
-                                className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                            >
-                                <RefreshCw className="mr-2.5 h-4 w-4 text-blue-600 shrink-0" />
-                                <div>
-                                    <div className="font-semibold text-slate-900">Выгрузить новые товары</div>
-                                    <div className="text-[10px] text-slate-500">Создать отсутствующие в SmartShell</div>
-                                </div>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem 
-                                onClick={handlePushStockSmartShell}
-                                disabled={isSyncingSmartShell || isPushingSmartShell || isPushingStock}
-                                className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                            >
-                                <RefreshCw className="mr-2.5 h-4 w-4 text-amber-600 shrink-0" />
-                                <div>
-                                    <div className="font-semibold text-amber-900">Выровнять остатки</div>
-                                    <div className="text-[10px] text-slate-500">DashAdmin → SmartShell (SET)</div>
-                                </div>
-                            </DropdownMenuItem>
-                            
-                            {selectedIds.size > 0 && (
-                                <>
-                                    <DropdownMenuSeparator className="my-1" />
-                                    <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                                        Выбрано: {selectedIds.size} шт
-                                    </div>
-                                    <DropdownMenuItem 
-                                        onClick={() => setIsPrintDialogOpen(true)}
-                                        className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                                    >
-                                        <Printer className="mr-2.5 h-4 w-4 text-slate-600 shrink-0" />
-                                        Печать ценников
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem 
-                                        onClick={() => setIsBulkDialogOpen(true)}
-                                        className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                                    >
-                                        <Layers className="mr-2.5 h-4 w-4 text-slate-600 shrink-0" />
-                                        Массовое изменение цен
-                                    </DropdownMenuItem>
-                                </>
-                            )}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                    <Button onClick={() => router.push(`/clubs/${clubId}/inventory/products/new`)} className="flex-1 md:flex-none h-9">
-                        <Plus className="mr-2 h-4 w-4" />
-                        Добавить товар
-                    </Button>
-                </ToolbarGroup>
-            </PageToolbar>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        {(smartshellEnabled || selectedIds.size > 0) && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    disabled={isSyncingSmartShell || isPushingSmartShell || isPushingStock}
+                                    className="flex-1 md:flex-none"
+                                >
+                                    {(isSyncingSmartShell || isPushingSmartShell || isPushingStock) ? (
+                                        <RefreshCw className="mr-2 h-4 w-4 animate-spin text-slate-500" />
+                                    ) : (
+                                        <Layers className="mr-2 h-4 w-4 text-slate-500" />
+                                    )}
+                                    Действия
+                                    <ChevronDown className="ml-2 h-3.5 w-3.5 text-slate-400" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-64 rounded-xl p-1.5 shadow-lg border-slate-200">
+                                {smartshellEnabled && (
+                                    <>
+                                        <div className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                            Интеграция SmartShell
+                                        </div>
+                                        <DropdownMenuItem
+                                            onClick={handleSyncSmartShell}
+                                            disabled={isSyncingSmartShell || isPushingSmartShell || isPushingStock}
+                                            className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                        >
+                                            <RefreshCw className="mr-2.5 h-4 w-4 text-emerald-600 shrink-0" />
+                                            <div>
+                                                <div className="font-semibold text-slate-900">Импорт из SmartShell</div>
+                                                <div className="text-[10px] text-slate-500">Загрузить каталог и остатки</div>
+                                            </div>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            onClick={handlePushSmartShell}
+                                            disabled={isSyncingSmartShell || isPushingSmartShell || isPushingStock}
+                                            className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                        >
+                                            <RefreshCw className="mr-2.5 h-4 w-4 text-slate-600 shrink-0" />
+                                            <div>
+                                                <div className="font-semibold text-slate-900">Выгрузить новые товары</div>
+                                                <div className="text-[10px] text-slate-500">Создать отсутствующие в SmartShell</div>
+                                            </div>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            onClick={handlePushStockSmartShell}
+                                            disabled={isSyncingSmartShell || isPushingSmartShell || isPushingStock}
+                                            className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                        >
+                                            <RefreshCw className="mr-2.5 h-4 w-4 text-amber-600 shrink-0" />
+                                            <div>
+                                                <div className="font-semibold text-slate-900">Выровнять остатки</div>
+                                                <div className="text-[10px] text-slate-500">DashAdmin → SmartShell (SET)</div>
+                                            </div>
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+
+                                {selectedIds.size > 0 && (
+                                    <>
+                                        {smartshellEnabled && <DropdownMenuSeparator className="my-1" />}
+                                        <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                            Выбрано: {selectedIds.size} шт
+                                        </div>
+                                        <DropdownMenuItem
+                                            onClick={() => setIsPrintDialogOpen(true)}
+                                            className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                        >
+                                            <Printer className="mr-2.5 h-4 w-4 text-slate-600 shrink-0" />
+                                            Печать ценников
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            onClick={() => setIsBulkDialogOpen(true)}
+                                            className="cursor-pointer rounded-lg py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                        >
+                                            <Layers className="mr-2.5 h-4 w-4 text-slate-600 shrink-0" />
+                                            Массовое изменение цен
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                        )}
+                        <Button onClick={() => openProductPage(`/clubs/${clubId}/inventory/products/new`)} className="flex-1 md:flex-none">
+                            <Plus className="mr-2 h-4 w-4" />
+                            Добавить товар
+                        </Button>
+                    </div>
+                </div>
+            </FilterBar>
 
             {/* Desktop Table */}
-            <div className="hidden md:block rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div className="hidden md:block rounded-2xl border border-slate-200 bg-white overflow-hidden">
                 <Table>
                     <TableHeader className="bg-slate-50/50">
                         <TableRow className="hover:bg-transparent">
                             <TableHead className="w-10">
-                                <input 
-                                    type="checkbox"
-                                    className="rounded border-slate-300"
-                                    checked={selectedIds.size === displayedProducts.length && displayedProducts.length > 0}
-                                    onChange={toggleSelectAll}
+                                <Checkbox
+                                    checked={
+                                        displayedProducts.length > 0 && selectedIds.size === displayedProducts.length
+                                            ? true
+                                            : selectedIds.size > 0
+                                                ? "indeterminate"
+                                                : false
+                                    }
+                                    onCheckedChange={toggleSelectAll}
                                 />
                             </TableHead>
                             <TableHead className="w-10 text-center">
@@ -682,13 +916,11 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                     <TableBody>
                         {displayedProducts.map(product => {
                             return (
-                                <TableRow key={product.id} className="hover:bg-slate-50/50 transition-colors cursor-pointer" onClick={() => router.push(`/clubs/${clubId}/inventory/products/${product.id}`)}>
+                                <TableRow key={product.id} className="hover:bg-slate-50/50 transition-colors cursor-pointer" onClick={() => openProductPage(`/clubs/${clubId}/inventory/products/${product.id}`)}>
                                     <TableCell onClick={(e) => e.stopPropagation()}>
-                                        <input 
-                                            type="checkbox"
-                                            className="rounded border-gray-300"
+                                        <Checkbox
                                             checked={selectedIds.has(product.id)}
-                                            onChange={() => toggleSelection(product.id)}
+                                            onCheckedChange={() => toggleSelection(product.id)}
                                         />
                                     </TableCell>
                                     {/* ABC column */}
@@ -716,8 +948,8 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                                                         </span>
                                                     )}
                                                     {product.barcodes?.filter(b => b !== product.barcode).map((bc, idx) => (
-                                                        <span key={idx} className="text-[9px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-mono flex items-center gap-1">
-                                                            <Barcode className="h-2 w-2" />
+                                                        <span key={idx} className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded font-mono flex items-center gap-1">
+                                                            <Barcode className="h-2.5 w-2.5" />
                                                             {bc}
                                                         </span>
                                                     ))}
@@ -728,47 +960,44 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                                     <TableCell>
                                         <span className="text-sm text-slate-600">{product.category_name || <span className="text-slate-300">—</span>}</span>
                                     </TableCell>
-                                    <TableCell className="text-right whitespace-nowrap text-slate-600">{product.cost_price} ₽</TableCell>
-                                    <TableCell className="text-right font-bold whitespace-nowrap text-slate-900">{product.selling_price} ₽</TableCell>
-                                    <TableCell className="text-right">
-                                        {product.cost_price > 0 ? (
-                                            <span className="text-sm font-medium text-emerald-600">
-                                                {Math.round(((product.selling_price - product.cost_price) / product.cost_price) * 100)}%
-                                            </span>
-                                        ) : (
+                                    <TableCell className="text-right whitespace-nowrap text-slate-600 tabular-nums">{product.cost_price} ₽</TableCell>
+                                    <TableCell className="text-right font-semibold whitespace-nowrap text-slate-900 tabular-nums">{product.selling_price} ₽</TableCell>
+                                    <TableCell className="text-right tabular-nums">
+                                        {product.cost_price > 0 ? (() => {
+                                            const markup = Math.round(((product.selling_price - product.cost_price) / product.cost_price) * 100)
+                                            return (
+                                                <span className={cn("text-sm font-medium", markup < 0 ? "text-rose-600" : "text-slate-600")}>
+                                                    {markup}%
+                                                </span>
+                                            )
+                                        })() : (
                                             <span className="text-slate-400">—</span>
                                         )}
                                     </TableCell>
-                                    <TableCell className="text-right">
-                                        {product.selling_price > 0 ? (
-                                            <span className="text-sm font-medium text-blue-600">
-                                                {Math.round(((product.selling_price - product.cost_price) / product.selling_price) * 100)}%
-                                            </span>
-                                        ) : (
+                                    <TableCell className="text-right tabular-nums">
+                                        {product.selling_price > 0 ? (() => {
+                                            const margin = Math.round(((product.selling_price - product.cost_price) / product.selling_price) * 100)
+                                            return (
+                                                <span className={cn("text-sm font-medium", margin < 0 ? "text-rose-600" : "text-slate-600")}>
+                                                    {margin}%
+                                                </span>
+                                            )
+                                        })() : (
                                             <span className="text-slate-400">—</span>
                                         )}
                                     </TableCell>
-                                    <TableCell className="text-right whitespace-nowrap">
+                                    <TableCell className="text-right whitespace-nowrap tabular-nums">
                                         <div className="flex flex-col items-end">
-                                            <span className="text-base font-medium text-slate-900 tracking-tight">
-                                                {product.current_stock} <span className="text-sm font-normal text-slate-500">шт</span>
+                                            <span className="text-sm font-semibold text-slate-900">
+                                                {product.current_stock} <span className="text-xs font-normal text-slate-500">шт</span>
                                             </span>
-                                            {product.stocks && product.stocks.length > 0 && (
-                                                <div className="flex flex-col gap-0.5 mt-1">
-                                                    {product.stocks.map((s, i) => (
-                                                        <div key={i} className="flex items-center justify-end gap-2 text-[11px]">
-                                                            <span className="text-slate-400 truncate max-w-[100px]" title={s.warehouse_name}>
-                                                                {s.warehouse_name}
-                                                            </span>
-                                                            <span className={cn(
-                                                                "font-medium tabular-nums min-w-[20px] text-right",
-                                                                s.is_default ? "text-slate-900" : "text-slate-500"
-                                                            )}>
-                                                                {s.quantity}
-                                                            </span>
-                                                        </div>
-                                                    ))}
-                                                </div>
+                                            {product.stocks && product.stocks.some(s => s.quantity !== 0) && (
+                                                <span className="text-[11px] text-slate-400 mt-0.5 truncate max-w-[180px]">
+                                                    {product.stocks
+                                                        .filter(s => s.quantity !== 0)
+                                                        .map(s => `${s.warehouse_name}: ${s.quantity}`)
+                                                        .join(" · ")}
+                                                </span>
                                             )}
                                         </div>
                                     </TableCell>
@@ -786,7 +1015,7 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                                                     </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-                                                    <DropdownMenuItem onClick={() => router.push(`/clubs/${clubId}/inventory/products/${product.id}`)}>
+                                                    <DropdownMenuItem onClick={() => openProductPage(`/clubs/${clubId}/inventory/products/${product.id}`)}>
                                                         Открыть
                                                     </DropdownMenuItem>
                                                     {product.deleted_at ? (
@@ -821,119 +1050,119 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
             </div>
 
             {/* Mobile List View */}
-            <div className="md:hidden space-y-3">
+            <div className="md:hidden space-y-2.5">
                 {displayedProducts.map(product => {
+                    const markupPercent = product.cost_price > 0 && product.selling_price > 0
+                        ? Math.round(((product.selling_price - product.cost_price) / product.cost_price) * 100)
+                        : null
+                    const marginPercent = product.cost_price > 0 && product.selling_price > 0
+                        ? Math.round(((product.selling_price - product.cost_price) / product.selling_price) * 100)
+                        : null
+
                     return (
                         <div
                             key={product.id}
-                            className="bg-card rounded-xl border p-4 shadow-sm relative overflow-hidden active:bg-muted transition-colors"
-                            onClick={() => router.push(`/clubs/${clubId}/inventory/products/${product.id}`)}
+                            className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 active:bg-slate-50 transition-colors cursor-pointer"
+                            onClick={() => openProductPage(`/clubs/${clubId}/inventory/products/${product.id}`)}
                         >
-                            <div className="flex justify-between items-start mb-3">
-                                <div className="flex gap-3">
-                                    <div onClick={(e) => e.stopPropagation()}>
-                                        <input 
-                                            type="checkbox"
-                                            className="rounded border-gray-300 mt-1 size-4"
-                                            checked={selectedIds.has(product.id)}
-                                            onChange={() => toggleSelection(product.id)}
-                                        />
+                            {/* Row 1: Checkbox + Full Title + ABC */}
+                            <div className="flex items-start gap-3">
+                                <div className="pt-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                    <Checkbox
+                                        checked={selectedIds.has(product.id)}
+                                        onCheckedChange={() => toggleSelection(product.id)}
+                                    />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <h3 className="font-semibold text-[15px] text-slate-900 leading-snug break-words">
+                                            {product.name}
+                                        </h3>
+                                        {product.abc_category && (
+                                            <Badge
+                                                variant="outline"
+                                                className={cn(
+                                                    "h-5 px-1.5 text-[10px] font-bold uppercase shrink-0",
+                                                    product.abc_category === 'A' ? "border-emerald-200 bg-emerald-50 text-emerald-700" :
+                                                    product.abc_category === 'B' ? "border-amber-200 bg-amber-50 text-amber-700" :
+                                                    "border-slate-200 bg-slate-50 text-slate-600"
+                                                )}
+                                            >
+                                                {product.abc_category}
+                                            </Badge>
+                                        )}
                                     </div>
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                            <h3 className="font-bold text-base leading-tight truncate max-w-[180px]">{product.name}</h3>
-                                            {product.abc_category && (
-                                                <Badge 
-                                                    className={cn(
-                                                        "h-4 px-1 text-[9px] font-black uppercase",
-                                                        product.abc_category === 'A' ? "bg-green-500 hover:bg-green-600" :
-                                                        product.abc_category === 'B' ? "bg-amber-500 hover:bg-amber-600" :
-                                                        "bg-slate-400 hover:bg-slate-500"
-                                                    )}
-                                                >
-                                                    {product.abc_category}
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        <div className="flex flex-wrap gap-1 mt-1.5">
+                                    {(product.category_name || product.barcode) && (
+                                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                                             {product.category_name && (
-                                                <Badge variant="outline" className="text-[9px] h-4 px-1.5 leading-none uppercase tracking-wider font-bold border-border text-muted-foreground bg-muted/50">
+                                                <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
                                                     {product.category_name}
-                                                </Badge>
+                                                </span>
                                             )}
                                             {product.barcode && (
-                                                <div className="flex items-center gap-1 text-[10px] text-muted-foreground font-mono bg-accent px-1.5 rounded h-4">
-                                                    <Barcode className="h-2.5 w-2.5" />
+                                                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 font-mono bg-slate-50 border border-slate-200/80 px-1.5 py-0.5 rounded-md">
+                                                    <Barcode className="h-3 w-3 text-slate-400" />
                                                     {product.barcode}
-                                                </div>
+                                                </span>
                                             )}
                                         </div>
-                                    </div>
-                                </div>
-                                <div onClick={(e) => e.stopPropagation()}>
-                                    <Button variant="outline" size="sm" className="h-8 bg-slate-50 border-slate-200 text-xs font-medium" onClick={() => router.push(`/clubs/${clubId}/inventory/products/${product.id}`)}>
-                                        Открыть
-                                    </Button>
+                                    )}
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4 pt-3 border-t border-slate-100 mt-2">
-                                <div>
-                                    <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest mb-1">Цена продажи</p>
-                                    <div className="flex items-baseline gap-1.5">
-                                        <p className="font-black text-xl text-slate-900">{product.selling_price} ₽</p>
-                                    </div>
-                                    {product.cost_price > 0 && product.selling_price > 0 && (
-                                        <div className="flex flex-wrap gap-1.5 mt-1">
-                                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
-                                                Наценка +{Math.round(((product.selling_price - product.cost_price) / product.cost_price) * 100)}%
-                                            </span>
-                                            <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
-                                                Маржа {Math.round(((product.selling_price - product.cost_price) / product.selling_price) * 100)}%
-                                            </span>
-                                        </div>
+                            {/* Row 2: Price & Stock */}
+                            <div className="grid grid-cols-2 gap-4 pt-3 border-t border-slate-100">
+                                <div className="min-w-0">
+                                    <p className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider mb-1">Цена продажи</p>
+                                    <p className="font-bold text-lg text-slate-900 tabular-nums leading-tight">
+                                        {product.selling_price} ₽
+                                    </p>
+                                    <p className="text-xs text-slate-500 mt-1 tabular-nums">
+                                        Закуп: {product.cost_price} ₽
+                                    </p>
+                                    {markupPercent !== null && marginPercent !== null && (
+                                        <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                                            <span className="text-emerald-600 font-medium">+{markupPercent}%</span> · маржа {marginPercent}%
+                                        </p>
                                     )}
-                                    <p className="text-[10px] text-slate-500 mt-1 font-medium">Закупка: {product.cost_price} ₽</p>
                                 </div>
-                                <div className="text-right">
-                                    <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest mb-1">На складе</p>
-                                    <div className="flex items-center justify-end gap-1.5">
-                                        <span className="text-xl font-black text-slate-900">
+                                <div className="text-right min-w-0">
+                                    <p className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider mb-1">На складе</p>
+                                    <div className="flex items-baseline justify-end gap-1 tabular-nums leading-tight">
+                                        <span className="text-lg font-bold text-slate-900">
                                             {product.current_stock}
                                         </span>
-                                        <span className="text-sm font-medium text-slate-500">шт</span>
+                                        <span className="text-xs font-medium text-slate-500">шт</span>
                                     </div>
-                                    <div className="flex flex-col items-end mt-1">
-                                        {product.stocks && product.stocks.length > 0 && (
-                                            <div className="flex flex-col gap-0.5 w-full items-end">
-                                                {product.stocks.slice(0, 3).map((s, i) => (
-                                                    <div key={i} className="flex items-center justify-end gap-2 text-[11px] w-full max-w-[120px]">
-                                                        <span className="text-slate-400 truncate text-right flex-1" title={s.warehouse_name}>
-                                                            {s.warehouse_name}
-                                                        </span>
-                                                        <span className={cn(
-                                                            "font-medium tabular-nums text-right min-w-[16px]",
-                                                            s.is_default ? "text-slate-900" : "text-slate-500"
-                                                        )}>
-                                                            {s.quantity}
-                                                        </span>
-                                                    </div>
-                                                ))}
-                                                {product.stocks.length > 3 && (
-                                                    <span className="text-[10px] text-slate-400 font-medium">и еще {product.stocks.length - 3}...</span>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
+                                    {product.stocks && product.stocks.length > 0 && (
+                                        <div className="flex flex-col gap-0.5 mt-1.5 items-end">
+                                            {product.stocks.slice(0, 3).map((s, i) => (
+                                                <div key={i} className="flex items-center justify-end gap-1.5 text-[11px] w-full">
+                                                    <span className="text-slate-400 truncate text-right flex-1" title={s.warehouse_name}>
+                                                        {s.warehouse_name}
+                                                    </span>
+                                                    <span className={cn(
+                                                        "font-medium tabular-nums shrink-0",
+                                                        s.is_default ? "text-slate-900" : "text-slate-500"
+                                                    )}>
+                                                        {s.quantity}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                            {product.stocks.length > 3 && (
+                                                <span className="text-[10px] text-slate-400">и ещё {product.stocks.length - 3}...</span>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>
                     )
                 })}
                 {displayedProducts.length === 0 && (
-                    <div className="py-20 text-center text-muted-foreground bg-muted rounded-xl border border-dashed">
-                        <Box className="h-12 w-12 mx-auto opacity-10 mb-3" />
-                        <p className="italic">Товары не найдены</p>
+                    <div className="py-16 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
+                        <Box className="h-10 w-10 mx-auto opacity-20 mb-2" />
+                        <p className="text-sm">Товары не найдены</p>
                     </div>
                 )}
             </div>
@@ -1562,7 +1791,7 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                     </DialogHeader>
                     
                     <div className="py-4">
-                        <div className="rounded-xl border border-border/50 overflow-hidden shadow-sm bg-card">
+                        <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white">
                             <Table>
                                 <TableHeader className="bg-muted/50">
                                     <TableRow className="hover:bg-transparent">

@@ -36,6 +36,7 @@ import {
   formatMoney,
   getMetricValue,
 } from "../_utils";
+import { NON_METRIC_REPORT_KEYS } from "@/lib/shift-metrics";
 
 interface ShiftDetailDialogProps {
   isOpen: boolean;
@@ -279,20 +280,26 @@ export function ShiftDetailDialog({
                                   return getOrderIndex(a) - getOrderIndex(b);
                                 })
                                 .map((key) => {
-                                  const excludedKeys = new Set([
-                                    "cash", "card", "cash_diff", "actual_cash", "expected_cash", "total_revenue",
-                                    "shift_comment", "report_comment", "comment", "commentary", "notes"
-                                  ]);
-                                  if (!shift || key.startsWith("_") || key === "has_discrepancies" || key === "discrepancy_details" || excludedKeys.has(key)) return null;
+                                  if (!shift || key.startsWith("_") || NON_METRIC_REPORT_KEYS.has(key)) return null;
 
                                   const hasExpensesCash = shiftDetails?.metric_labels?.["expenses_cash"] !== undefined;
                                   if (key === "expenses" && hasExpensesCash) return null;
 
                                   const label = shiftDetails?.metric_labels?.[key];
-                                  let value = shift.report_data?.[key] !== undefined ? shift.report_data[key] : 0;
-                                  
-                                  if (key === "expenses_cash") {
-                                    value = shift.report_data?.expenses || shift.report_data?.expenses_cash || 0;
+                                  let value: any = shift.report_data?.[key] !== undefined ? shift.report_data[key] : 0;
+
+                                  if (key === "cash_income" || key === "card_income") {
+                                    value = getMetricValue(shift, key);
+                                  } else if (key === "expenses_cash" || key === "expenses") {
+                                    const rawExpensesCash = shift.report_data?.expenses_cash;
+                                    const rawExpenses = shift.report_data?.expenses;
+                                    if (Array.isArray(rawExpensesCash) && rawExpensesCash.length > 0) {
+                                      value = rawExpensesCash;
+                                    } else if (Array.isArray(rawExpenses) && rawExpenses.length > 0) {
+                                      value = rawExpenses;
+                                    } else {
+                                      value = getMetricValue(shift, "expenses");
+                                    }
                                   }
 
                                   // Маппинг расхождений с CRM-полей (cash, card) на поля DashAdmin (cash_income, card_income)

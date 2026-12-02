@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   memo,
@@ -11,26 +11,12 @@ import {
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
-  Activity,
-  AlertCircle,
-  AlertTriangle,
-  ArrowRightLeft,
   ArrowLeft,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Cpu,
-  Gauge,
-  Keyboard,
   Loader2,
   Pencil,
   Plus,
-  RefreshCw,
-  Shirt,
   Trash2,
-  Unlink,
-  Wifi,
-  Wrench,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -62,8 +48,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { PageShell } from "@/components/layout/PageShell";
-import { renderEquipmentIcon } from "@/lib/equipment-icons";
+import { PageShell, PageHeader, PageSkeleton } from "@/components/layout/PageShell";
 import { COMPONENT_TYPES } from "@/lib/equipment-status";
 import { ImageViewer } from "@/components/ui/image-viewer";
 import {
@@ -252,7 +237,6 @@ interface PeripheralMaintenanceItemProps {
   expanded: boolean;
   lastCleanedValue: string;
   isSaving: boolean;
-  renderEquipmentIcon: (type: string) => ReactNode;
   onToggleExpanded: (id: string) => void;
   onToggleMaintenance: (equipmentId: string, enabled: boolean) => Promise<void>;
   onLastCleanedChange: (equipmentId: string, value: string) => void;
@@ -267,7 +251,6 @@ const PeripheralMaintenanceItem = memo(function PeripheralMaintenanceItem({
   expanded,
   lastCleanedValue,
   isSaving,
-  renderEquipmentIcon,
   onToggleExpanded,
   onToggleMaintenance,
   onLastCleanedChange,
@@ -278,9 +261,6 @@ const PeripheralMaintenanceItem = memo(function PeripheralMaintenanceItem({
   return (
     <div className="rounded-lg border border-slate-100 bg-white">
       <div className="flex items-center gap-3 px-3 py-3 sm:px-4">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-slate-50 text-slate-500">
-          {renderEquipmentIcon(item.type)}
-        </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-slate-900">
             {item.name}
@@ -1204,39 +1184,23 @@ export default function WorkstationDetailsPage() {
     [clubId, equipment, router, workstations],
   );
 
-  const getEquipmentIcon = useCallback(
-    (type: string) => renderEquipmentIcon(type, null, "h-4 w-4"),
-    [],
-  );
-
   if (isLoading) {
-    return (
-      <PageShell maxWidth="5xl">
-        <div className="flex h-[40vh] items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-slate-900" />
-        </div>
-      </PageShell>
-    );
+    return <PageSkeleton variant="detail" />;
   }
 
   if (!workstation) {
     return (
-      <PageShell maxWidth="5xl">
-        <div className="space-y-6">
-          <Button
-            asChild
-            variant="outline"
-            className="rounded-xl h-11 px-6 font-medium"
+      <PageShell maxWidth="6xl">
+        <div className="space-y-4">
+          <Link
+            href={`/clubs/${clubId}/equipment/workplaces`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
           >
-            <Link href={`/clubs/${clubId}/equipment/workplaces`}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Назад к местам
-            </Link>
-          </Button>
-          <div className="border-dashed border-2 border-slate-200 rounded-3xl bg-slate-50/50">
-            <div className="py-16 text-center text-muted-foreground">
-              Рабочее место не найдено
-            </div>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Рабочие места</span>
+          </Link>
+          <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500">
+            Рабочее место не найдено
           </div>
         </div>
       </PageShell>
@@ -1244,97 +1208,103 @@ export default function WorkstationDetailsPage() {
   }
 
   return (
-    <PageShell maxWidth="5xl">
-      <div className="space-y-8 pb-28 sm:pb-12">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-8">
+    <PageShell maxWidth="6xl">
+      <div className="space-y-6">
+        <PageHeader
+          title={workstation.name}
+          description="Карточка рабочего места и привязанного оборудования"
+          backHref={`/clubs/${clubId}/equipment/workplaces`}
+          backLabel="Рабочие места"
+          mobileActions={
+            <>
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => handleEdit(workstation)}
+              >
+                <Pencil className="mr-2 h-4 w-4" />
+                Переименовать
+              </Button>
+              <Button
+                variant="outline"
+                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                disabled={deletingWorkstationId === workstation.id}
+                onClick={() => requestDeleteWorkstation(workstation.id)}
+              >
+                {deletingWorkstationId === workstation.id ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+              </Button>
+            </>
+          }
+        >
           <Button
-            asChild
             variant="outline"
-            className="hidden md:inline-flex rounded-xl h-11 px-6 font-medium"
+            onClick={() => handleEdit(workstation)}
           >
-            <Link href={`/clubs/${clubId}/equipment/workplaces`}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Назад
-            </Link>
+            <Pencil className="mr-2 h-4 w-4" />
+            Переименовать
           </Button>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              className="flex-1 md:flex-none rounded-xl h-11 px-6 font-medium"
-              onClick={() => handleEdit(workstation)}
-            >
-              <Pencil className="mr-2 h-4 w-4" />
-              Изменить название
-            </Button>
-            <Button
-              variant="outline"
-              className="flex-1 md:flex-none border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 rounded-xl h-11 px-6 font-medium"
-              disabled={deletingWorkstationId === workstation.id}
-              onClick={() => requestDeleteWorkstation(workstation.id)}
-            >
-              {deletingWorkstationId === workstation.id ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Trash2 className="mr-2 h-4 w-4" />
-              )}
-              Удалить место
-            </Button>
-          </div>
-        </div>
+          <Button
+            variant="outline"
+            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            disabled={deletingWorkstationId === workstation.id}
+            onClick={() => requestDeleteWorkstation(workstation.id)}
+          >
+            {deletingWorkstationId === workstation.id ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="mr-2 h-4 w-4" />
+            )}
+            Удалить место
+          </Button>
+        </PageHeader>
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
-            <div className="p-6 sm:p-8">
-              <div className="flex flex-col gap-4">
-                <div className="min-w-0">
-                  <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 truncate">
-                    {workstation.name}
-                  </h1>
-                  <p className="text-slate-500 text-lg mt-2">
-                    Карточка рабочего места и привязанного оборудования
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Badge
-                    variant="secondary"
-                    className="h-7 rounded-full bg-slate-100 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                  >
-                    Зона: {workstation.zone}
-                  </Badge>
-                  <Badge
-                    variant="secondary"
-                    className="h-7 rounded-full bg-slate-100 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                  >
-                    {attachedEquipment.length} устройств
-                  </Badge>
-                  <Badge
-                    variant="secondary"
-                    className={cn(
-                      "h-7 rounded-full px-3 text-xs font-medium hover:bg-transparent",
-                      workstation.assigned_user_name
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "bg-amber-50 text-amber-700",
-                    )}
-                  >
-                    {workstation.assigned_user_name
-                      ? `Ответственный: ${workstation.assigned_user_name}`
-                      : "Ответственный не назначен"}
-                  </Badge>
-                  {workstation.is_available_to_all && (
-                    <Badge className="h-7 rounded-full px-3 text-xs font-medium bg-emerald-50 text-emerald-700 border-emerald-200">
-                      Доступна всем
-                    </Badge>
-                  )}
-                </div>
-              </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 flex flex-col justify-center">
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-3">
+              Параметры места
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Badge
+                variant="secondary"
+                className="h-7 rounded-lg bg-slate-100 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Зона: {workstation.zone}
+              </Badge>
+              <Badge
+                variant="secondary"
+                className="h-7 rounded-lg bg-slate-100 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                {attachedEquipment.length} устройств
+              </Badge>
+              <Badge
+                variant="secondary"
+                className={cn(
+                  "h-7 rounded-lg px-3 text-xs font-medium hover:bg-transparent",
+                  workstation.assigned_user_name
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-amber-50 text-amber-700",
+                )}
+              >
+                {workstation.assigned_user_name
+                  ? `Ответственный: ${workstation.assigned_user_name}`
+                  : "Ответственный не назначен"}
+              </Badge>
+              {workstation.is_available_to_all && (
+                <Badge className="h-7 rounded-lg px-3 text-xs font-medium bg-emerald-50 text-emerald-700 border-emerald-200">
+                  Доступна всем
+                </Badge>
+              )}
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
-            <div className="space-y-6 p-6 sm:p-8">
+          <div className="rounded-2xl border border-slate-200 bg-white">
+            <div className="space-y-5 p-5 sm:p-6">
               <div className="space-y-2">
-                <Label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                <Label className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
                   Ответственный
                 </Label>
                 <Select
@@ -1390,25 +1360,10 @@ export default function WorkstationDetailsPage() {
             }
             className="pt-0"
           >
-            <TabsList className="h-auto w-full justify-start gap-8 overflow-x-auto rounded-none border-b border-slate-200 bg-transparent p-0 mb-8">
-              <TabsTrigger
-                value="equipment"
-                className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-4 pt-2 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent"
-              >
-                Оборудование
-              </TabsTrigger>
-              <TabsTrigger
-                value="maintenance"
-                className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-4 pt-2 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent"
-              >
-                Обслуживание
-              </TabsTrigger>
-              <TabsTrigger
-                value="history"
-                className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-4 pt-2 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent"
-              >
-                История
-              </TabsTrigger>
+            <TabsList className="mb-6 flex w-full overflow-x-auto no-scrollbar border border-slate-200 bg-white sm:w-auto">
+              <TabsTrigger value="equipment">Оборудование</TabsTrigger>
+              <TabsTrigger value="maintenance">Обслуживание</TabsTrigger>
+              <TabsTrigger value="history">История</TabsTrigger>
             </TabsList>
 
             <TabsContent value="equipment" className="mt-0">
@@ -1425,13 +1380,13 @@ export default function WorkstationDetailsPage() {
                   className="w-full shrink-0 sm:w-auto rounded-xl bg-slate-900 text-white hover:bg-slate-800"
                   onClick={() => setIsAssignDialogOpen(true)}
                 >
-                  <Plus className="mr-1.5 h-4 w-4" />
+                  <Plus className="mr-2 h-4 w-4" />
                   Добавить
                 </Button>
               </div>
 
               <div className="mt-4 space-y-4">
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
+                <div className="bg-white rounded-2xl border border-slate-200 ">
                   <div className="p-6 sm:p-8 pb-4">
                     <h3 className="text-lg font-bold text-slate-900">
                       {primaryLabel}
@@ -1455,28 +1410,21 @@ export default function WorkstationDetailsPage() {
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex flex-col gap-3 rounded-lg border border-slate-100 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-white text-slate-500 shadow-sm">
-                            {getEquipmentIcon(primaryEquipment.type)}
+                      <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-[#FAFAFA] p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="max-w-105 truncate text-sm font-semibold text-slate-900">
+                              {primaryEquipment.name}
+                            </p>
+                            <span className="text-xs text-slate-400">
+                              · {primaryEquipment.type_name || primaryEquipment.type}
+                            </span>
                           </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <p className="max-w-105 truncate text-sm font-semibold">
-                                {primaryEquipment.name}
-                              </p>
-                              <Badge
-                                variant="outline"
-                                className="h-5 border-slate-200 bg-white px-1 text-[10px] font-normal text-slate-500"
-                              >
-                                {primaryEquipment.type_name ||
-                                  primaryEquipment.type}
-                              </Badge>
-                            </div>
-                            <div className="truncate text-[10px] text-muted-foreground">
+                          {(primaryEquipment.brand || primaryEquipment.model) && (
+                            <div className="truncate text-xs text-slate-500 mt-0.5">
                               {primaryEquipment.brand} {primaryEquipment.model}
                             </div>
-                          </div>
+                          )}
                         </div>
                         <Button
                           variant="outline"
@@ -1486,7 +1434,7 @@ export default function WorkstationDetailsPage() {
                             handleUnassignEquipment(primaryEquipment.id)
                           }
                         >
-                          <X className="mr-1.5 h-4 w-4" />
+                          <X className="mr-1.5 h-3.5 w-3.5" />
                           Отвязать
                         </Button>
                       </div>
@@ -1494,46 +1442,40 @@ export default function WorkstationDetailsPage() {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
-                  <div className="p-6 sm:p-8 pb-4">
-                    <h3 className="text-lg font-bold text-slate-900">
+                <div className="bg-white rounded-2xl border border-slate-200">
+                  <div className="p-5 sm:p-6 pb-4">
+                    <h3 className="text-base font-bold text-slate-900">
                       Периферия
                     </h3>
-                    <p className="text-sm text-slate-500 mt-1">
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                       Устройства, привязанные к месту
                     </p>
                   </div>
-                  <div className="space-y-4 p-6 sm:p-8 pt-0">
+                  <div className="space-y-2.5 p-5 sm:p-6 pt-0">
                     {peripheralEquipment.length === 0 ? (
-                      <div className="text-sm text-muted-foreground">
+                      <div className="text-sm text-slate-500">
                         Периферия не назначена
                       </div>
                     ) : (
                       peripheralEquipment.map((item) => (
                         <div
                           key={item.id}
-                          className="flex flex-col gap-3 rounded-lg border border-slate-100 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+                          className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-[#FAFAFA] p-3.5 sm:flex-row sm:items-center sm:justify-between"
                         >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-slate-50 text-slate-500">
-                              {getEquipmentIcon(item.type)}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="max-w-105 truncate text-sm font-semibold text-slate-900">
+                                {item.name}
+                              </p>
+                              <span className="text-xs text-slate-400">
+                                · {item.type_name || item.type}
+                              </span>
                             </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p className="max-w-105 truncate text-sm font-semibold text-slate-900">
-                                  {item.name}
-                                </p>
-                                <Badge
-                                  variant="secondary"
-                                  className="h-5 bg-slate-100 px-1.5 text-[10px] font-normal text-slate-600 hover:bg-slate-200"
-                                >
-                                  {item.type_name || item.type}
-                                </Badge>
-                              </div>
-                              <div className="truncate text-[10px] text-muted-foreground">
+                            {(item.brand || item.model) && (
+                              <div className="truncate text-xs text-slate-500 mt-0.5">
                                 {item.brand} {item.model}
                               </div>
-                            </div>
+                            )}
                           </div>
                           <Button
                             variant="outline"
@@ -1541,7 +1483,7 @@ export default function WorkstationDetailsPage() {
                             className="w-full shrink-0 sm:w-auto"
                             onClick={() => handleUnassignEquipment(item.id)}
                           >
-                            <X className="mr-1.5 h-4 w-4" />
+                            <X className="mr-1.5 h-3.5 w-3.5" />
                             Отвязать
                           </Button>
                         </div>
@@ -1551,41 +1493,35 @@ export default function WorkstationDetailsPage() {
                 </div>
 
                 {componentEquipment.length > 0 && (
-                  <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
-                    <div className="p-6 sm:p-8 pb-4">
-                      <h3 className="text-lg font-bold text-slate-900">
+                  <div className="bg-white rounded-2xl border border-slate-200">
+                    <div className="p-5 sm:p-6 pb-4">
+                      <h3 className="text-base font-bold text-slate-900">
                         Комплектующие
                       </h3>
-                      <p className="text-sm text-slate-500 mt-1">
+                      <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                         Внутренние детали и компоненты
                       </p>
                     </div>
-                    <div className="space-y-4 p-6 sm:p-8 pt-0">
+                    <div className="space-y-2.5 p-5 sm:p-6 pt-0">
                       {componentEquipment.map((item) => (
                         <div
                           key={item.id}
-                          className="flex flex-col gap-3 rounded-lg border border-slate-100 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+                          className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-[#FAFAFA] p-3.5 sm:flex-row sm:items-center sm:justify-between"
                         >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-slate-50 text-slate-500">
-                              {getEquipmentIcon(item.type)}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="max-w-105 truncate text-sm font-semibold text-slate-900">
+                                {item.name}
+                              </p>
+                              <span className="text-xs text-slate-400">
+                                · {item.type_name || item.type}
+                              </span>
                             </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <p className="max-w-105 truncate text-sm font-semibold text-slate-900">
-                                  {item.name}
-                                </p>
-                                <Badge
-                                  variant="secondary"
-                                  className="h-5 bg-slate-100 px-1.5 text-[10px] font-normal text-slate-600 hover:bg-slate-200"
-                                >
-                                  {item.type_name || item.type}
-                                </Badge>
-                              </div>
-                              <div className="truncate text-[10px] text-muted-foreground">
+                            {(item.brand || item.model) && (
+                              <div className="truncate text-xs text-slate-500 mt-0.5">
                                 {item.brand} {item.model}
                               </div>
-                            </div>
+                            )}
                           </div>
                           <Button
                             variant="outline"
@@ -1593,7 +1529,7 @@ export default function WorkstationDetailsPage() {
                             className="w-full shrink-0 sm:w-auto"
                             onClick={() => handleUnassignEquipment(item.id)}
                           >
-                            <X className="mr-1.5 h-4 w-4" />
+                            <X className="mr-1.5 h-3.5 w-3.5" />
                             Отвязать
                           </Button>
                         </div>
@@ -1607,7 +1543,7 @@ export default function WorkstationDetailsPage() {
             <TabsContent value="maintenance" className="mt-0">
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(320px,0.95fr)]">
                 <div className="space-y-6">
-                  <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
+                  <div className="bg-white rounded-2xl border border-slate-200 ">
                     <div className="p-6 sm:p-8 pb-4">
                       <h3 className="text-lg font-bold text-slate-900">
                         {primaryLabel}
@@ -1639,23 +1575,18 @@ export default function WorkstationDetailsPage() {
                           return (
                             <div className="flex flex-col gap-4 rounded-lg border border-slate-100 bg-slate-50 p-4">
                               <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                                <div className="flex min-w-0 items-center gap-3">
-                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-white text-slate-500 shadow-sm">
-                                    {getEquipmentIcon(primaryEquipment.type)}
-                                  </div>
-                                  <div className="min-w-0 flex-1">
-                                    <p className="truncate text-sm font-semibold">
-                                      {primaryEquipment.name}
-                                    </p>
-                                    <div className="flex items-center gap-2">
-                                      <Badge
-                                        variant="outline"
-                                        className="h-5 border-slate-200 bg-white px-1 text-[10px] font-normal text-slate-500"
-                                      >
-                                        {primaryEquipment.type_name ||
-                                          primaryEquipment.type}
-                                      </Badge>
-                                    </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-semibold">
+                                    {primaryEquipment.name}
+                                  </p>
+                                  <div className="flex items-center gap-2">
+                                    <Badge
+                                      variant="outline"
+                                      className="h-5 border-slate-200 bg-white px-1 text-[10px] font-normal text-slate-500"
+                                    >
+                                      {primaryEquipment.type_name ||
+                                        primaryEquipment.type}
+                                    </Badge>
                                   </div>
                                 </div>
                                 <div className="rounded-lg border bg-white px-3 py-2.5">
@@ -1815,7 +1746,7 @@ export default function WorkstationDetailsPage() {
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
+                  <div className="bg-white rounded-2xl border border-slate-200 ">
                     <div className="p-6 sm:p-8 pb-4">
                       <h3 className="text-lg font-bold text-slate-900">
                         Термосервис
@@ -2019,7 +1950,7 @@ export default function WorkstationDetailsPage() {
                 </div>
 
                 <div className="space-y-6">
-                  <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
+                  <div className="bg-white rounded-2xl border border-slate-200 ">
                     <div className="p-6 sm:p-8 pb-4">
                       <h3 className="text-lg font-bold text-slate-900">
                         Периферия
@@ -2057,7 +1988,6 @@ export default function WorkstationDetailsPage() {
                                   lastCleanedDrafts[item.id] ?? ""
                                 }
                                 isSaving={savingMaintenanceId === item.id}
-                                renderEquipmentIcon={getEquipmentIcon}
                                 onToggleExpanded={(id) =>
                                   setExpandedPeripheralIds((prev) => ({
                                     ...prev,
@@ -2136,7 +2066,7 @@ export default function WorkstationDetailsPage() {
                   </div>
 
                   {componentEquipment.length > 0 && (
-                    <div className="bg-white rounded-3xl border border-slate-200 shadow-sm mt-6">
+                    <div className="bg-white rounded-2xl border border-slate-200 mt-6">
                       <div className="p-6 sm:p-8 pb-4">
                         <h3 className="text-lg font-bold text-slate-900">
                           Комплектующие
@@ -2169,7 +2099,6 @@ export default function WorkstationDetailsPage() {
                                   lastCleanedDrafts[item.id] ?? ""
                                 }
                                 isSaving={savingMaintenanceId === item.id}
-                                renderEquipmentIcon={getEquipmentIcon}
                                 onToggleExpanded={(id) =>
                                   setExpandedPeripheralIds((prev) => ({
                                     ...prev,
@@ -2251,7 +2180,7 @@ export default function WorkstationDetailsPage() {
             </TabsContent>
 
             <TabsContent value="history" className="mt-0">
-              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
                 <EquipmentHistoryTimeline
                   title="История места"
                   description="События по всему оборудованию, которое закреплено за этим местом."
@@ -2288,7 +2217,6 @@ export default function WorkstationDetailsPage() {
           equipmentTypes={equipmentTypes}
           workstationName={workstation.name}
           onAssignEquipment={handleAssignEquipment}
-          renderEquipmentIcon={getEquipmentIcon}
         />
 
         <Dialog
@@ -2299,10 +2227,9 @@ export default function WorkstationDetailsPage() {
             }
           }}
         >
-          <DialogContent className="[&>button]:hidden sm:max-w-md rounded-3xl p-6 sm:p-8">
+          <DialogContent className="[&>button]:hidden sm:max-w-md rounded-2xl p-6 sm:p-8">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900 mb-2">
-                <AlertTriangle className="h-5 w-5 text-amber-500" />
+              <DialogTitle className="text-2xl font-bold tracking-tight text-slate-900 mb-2">
                 Отвязать оборудование?
               </DialogTitle>
               <DialogDescription className="space-y-2 text-left">
@@ -2354,10 +2281,9 @@ export default function WorkstationDetailsPage() {
             }
           }}
         >
-          <DialogContent className="[&>button]:hidden sm:max-w-lg rounded-3xl p-6 sm:p-8">
+          <DialogContent className="[&>button]:hidden sm:max-w-lg rounded-2xl p-6 sm:p-8">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900 mb-2">
-                <AlertTriangle className="h-5 w-5 text-rose-500" />
+              <DialogTitle className="text-2xl font-bold tracking-tight text-slate-900 mb-2">
                 Удалить рабочее место?
               </DialogTitle>
               <DialogDescription className="space-y-2 text-left">
@@ -2445,21 +2371,6 @@ export default function WorkstationDetailsPage() {
             Boolean(historyPhotoViewer) && historyPhotoViewer!.index > 0
           }
         />
-
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/80 p-4 backdrop-blur-xl md:hidden pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <div className="mx-auto flex max-w-400 gap-2">
-            <Button
-              asChild
-              variant="outline"
-              className="flex-1 h-12 rounded-xl border-slate-200 text-slate-700 bg-white font-medium"
-            >
-              <Link href={`/clubs/${clubId}/equipment/workplaces`}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Назад
-              </Link>
-            </Button>
-          </div>
-        </div>
       </div>
     </PageShell>
   );

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { PageShell } from "@/components/layout/PageShell"
+import { PageHeader, PageShell } from "@/components/layout/PageShell"
 import { useRouter } from "next/navigation"
 import { createSupply } from "../../actions"
 import type { Product, Warehouse } from "../../types"
@@ -110,22 +110,34 @@ export function NewSupplyClient({ clubId, currentUserId, products, warehouses, s
     const totalSum = items.reduce((acc, i) => acc + (i.quantity * i.cost), 0)
 
     return (
-        <PageShell maxWidth="5xl" className="pb-24 md:pb-8">
-            <div className="mb-6">
-                <Link href={`/clubs/${clubId}/inventory?tab=supplies`} className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors mb-4">
-                    <ArrowLeft className="mr-2 h-4 w-4" /> Назад к поставкам
-                </Link>
-                <div className="space-y-1">
-                    <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-                        Новая поставка
-                    </h1>
-                    <p className="text-sm text-slate-500">
-                        Внесите данные о приходе товаров на склад
-                    </p>
-                </div>
-            </div>
+        <PageShell maxWidth="6xl">
+            <div className="space-y-6">
+                <PageHeader
+                    title="Новая поставка"
+                    description="Внесите данные о приходе товаров на склад"
+                    backHref={`/clubs/${clubId}/inventory?tab=supplies`}
+                    backLabel="Поставки"
+                    mobileActions={
+                        <Button
+                            onClick={handleSubmit}
+                            disabled={isPending || items.length === 0 || !supplierId}
+                            className="flex-1 min-w-0"
+                        >
+                            {isPending ? <RefreshCw className="mr-1.5 h-4 w-4 animate-spin shrink-0" /> : <Package className="mr-1.5 h-4 w-4 shrink-0" />}
+                            <span className="truncate">{supplyStatus === 'DRAFT' ? 'Черновик' : 'Оформить'}</span>
+                        </Button>
+                    }
+                >
+                    <Button variant="outline" onClick={() => router.push(`/clubs/${clubId}/inventory?tab=supplies`)}>
+                        Отмена
+                    </Button>
+                    <Button onClick={handleSubmit} disabled={isPending || items.length === 0 || !supplierId}>
+                        {isPending ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Package className="mr-2 h-4 w-4" />}
+                        {supplyStatus === 'DRAFT' ? 'Сохранить черновик' : 'Оформить приход'}
+                    </Button>
+                </PageHeader>
 
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                 <div className="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <div className="space-y-2">
                         <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Поставщик</Label>
@@ -231,7 +243,7 @@ export function NewSupplyClient({ clubId, currentUserId, products, warehouses, s
                     </div>
 
                     {/* Items List */}
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                         <div className="hidden sm:block">
                             <Table>
                                 <TableHeader className="bg-slate-50 border-b border-slate-100">
@@ -349,29 +361,10 @@ export function NewSupplyClient({ clubId, currentUserId, products, warehouses, s
                     
                     <div className="flex justify-end items-center gap-3 pt-6 mt-4">
                         <span className="text-xs uppercase font-black text-slate-400 tracking-wider">Итого к оплате:</span>
-                        <span className="text-2xl font-black text-blue-600">{totalSum.toLocaleString('ru-RU')} ₽</span>
+                        <span className="text-2xl font-black text-slate-900">{totalSum.toLocaleString('ru-RU')} ₽</span>
                     </div>
                 </div>
             </div>
-
-            {/* Desktop Actions */}
-            <div className="hidden md:flex justify-end gap-3">
-                <Button variant="outline" onClick={() => router.push(`/clubs/${clubId}/inventory?tab=supplies`)} className="h-12 px-6 border-slate-200">Отмена</Button>
-                <Button onClick={handleSubmit} disabled={isPending || items.length === 0 || !supplierId} className="h-12 px-8 bg-blue-600 hover:bg-blue-700 text-base font-medium">
-                    {isPending ? <RefreshCw className="mr-2 h-5 w-5 animate-spin" /> : <Package className="mr-2 h-5 w-5" />}
-                    {supplyStatus === 'DRAFT' ? 'Сохранить черновик' : 'Оформить приход'}
-                </Button>
-            </div>
-
-            {/* Mobile Bottom Actions (Sticky) */}
-            <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-slate-200 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] md:hidden z-50 flex items-center gap-3">
-                <Button variant="outline" className="flex-1 bg-slate-50 border-slate-200" onClick={() => router.push(`/clubs/${clubId}/inventory?tab=supplies`)}>
-                    Отмена
-                </Button>
-                <Button onClick={handleSubmit} disabled={isPending || items.length === 0 || !supplierId} className="flex-2 bg-blue-600 hover:bg-blue-700">
-                    {isPending ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Package className="mr-2 h-4 w-4" />}
-                    {supplyStatus === 'DRAFT' ? 'Черновик' : 'Оформить'}
-                </Button>
             </div>
         </PageShell>
     )

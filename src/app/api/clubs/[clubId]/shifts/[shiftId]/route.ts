@@ -81,8 +81,29 @@ const REPORT_DATA_LABELS: Record<string, string> = {
     expenses: 'Расходы',
 };
 
+function toValidDate(value: any): Date | null {
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!trimmed) return null;
+        const d = new Date(trimmed);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+}
+
+function areTimestampsSameMinute(before: any, after: any): boolean {
+    const d1 = toValidDate(before);
+    const d2 = toValidDate(after);
+    if (!d1 || !d2) return false;
+    return Math.floor(d1.getTime() / 60000) === Math.floor(d2.getTime() / 60000);
+}
+
 function normalizeForComparison(value: any): any {
     if (value === undefined || value === null) return null;
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : value.toISOString();
+    }
     if (typeof value === 'string') {
         const trimmed = value.trim();
         if (trimmed === '') return '';
@@ -130,7 +151,9 @@ function getReportDataLabel(metricKey: string, reportFieldLabels: Record<string,
 function buildOwnerCorrectionChanges(
     currentShift: any,
     body: any,
+    currentExpenses: number,
     calculatedExpenses: any,
+    nextReportData: Record<string, any> | null,
     reportFieldLabels: Record<string, string>
 ): OwnerCorrectionChange[] {
     const changes: OwnerCorrectionChange[] = [];
@@ -142,32 +165,40 @@ function buildOwnerCorrectionChanges(
     };
 
     const comparableFields = [
-        { field: 'check_in', nextValue: body.check_in },
-        { field: 'check_out', nextValue: body.check_out },
-        { field: 'total_hours', nextValue: body.total_hours },
-        { field: 'cash_income', nextValue: body.cash_income },
-        { field: 'card_income', nextValue: body.card_income },
-        { field: 'expenses', nextValue: calculatedExpenses },
-        { field: 'report_comment', nextValue: body.report_comment },
-        { field: 'shift_type', nextValue: body.shift_type },
-        { field: 'user_id', nextValue: body.user_id },
+        { field: 'check_in', currentValue: currentShift.check_in, nextValue: body.check_in },
+        { field: 'check_out', currentValue: currentShift.check_out, nextValue: body.check_out },
+        { field: 'total_hours', currentValue: currentShift.total_hours, nextValue: body.total_hours },
+        { field: 'cash_income', currentValue: currentShift.cash_income, nextValue: body.cash_income },
+        { field: 'card_income', currentValue: currentShift.card_income, nextValue: body.card_income },
+        { field: 'expenses', currentValue: currentExpenses, nextValue: calculatedExpenses },
+        { field: 'report_comment', currentValue: currentShift.report_comment, nextValue: body.report_comment },
+        { field: 'shift_type', currentValue: currentShift.shift_type, nextValue: body.shift_type },
+        { field: 'user_id', currentValue: currentShift.user_id, nextValue: body.user_id },
     ];
 
-    comparableFields.forEach(({ field, nextValue }) => {
+    comparableFields.forEach(({ field, currentValue, nextValue }) => {
         if (nextValue === undefined) return;
-        appendChange(field, SHIFT_CHANGE_LABELS[field] || field, currentShift[field], nextValue);
+        appendChange(field, SHIFT_CHANGE_LABELS[field] || field, currentValue, nextValue);
     });
 
-    if (body.report_data !== undefined) {
+    if (nextReportData !== null) {
         const currentReportData = currentShift.report_data || {};
-        const nextReportData = body.report_data || {};
+        const skippedReportKeys = new Set<string>();
+        if (body.cash_income !== undefined) skippedReportKeys.add('cash_income');
+        if (body.card_income !== undefined) skippedReportKeys.add('card_income');
+        if (body.report_comment !== undefined) skippedReportKeys.add('shift_comment');
+        if (body.expenses !== undefined) {
+            skippedReportKeys.add('expenses');
+            skippedReportKeys.add('expenses_cash');
+        }
+
         const reportKeys = new Set([
             ...Object.keys(currentReportData),
             ...Object.keys(nextReportData),
         ]);
 
         Array.from(reportKeys)
-            .filter((key) => !key.startsWith('_'))
+            .filter((key) => !key.startsWith('_') && !skippedReportKeys.has(key))
             .sort()
             .forEach((key) => {
                 appendChange(
@@ -248,11 +279,12 @@ async function createFinanceTransactionsFromShift(
     for (const field of incomeFields) {
         let amount = 0;
 
+        const lowerKey = String(field.metric_key || '').toLowerCase();
         if (field.metric_key === 'cash_income') {
             amount = Number(shiftData.cash_income) || 0;
         } else if (field.metric_key === 'card_income') {
             amount = Number(shiftData.card_income) || 0;
-        } else if (field.metric_key === 'Bar') {
+        } else if (lowerKey === 'bar' || lowerKey === 'bar_revenue' || lowerKey === 'goods_revenue') {
             // Bar revenue is already included in cash/card income
             continue;
         } else {
@@ -291,11 +323,17 @@ async function createFinanceTransactionsFromShift(
 
     // Create transactions for each expense field
     for (const field of expenseFields) {
-        const value = shiftData.report_data?.[field.metric_key];
+        const isStandardExpense = field.metric_key === 'expenses_cash' || field.metric_key === 'expenses';
+        const value = isStandardExpense
+            ? (shiftData.report_data?.[field.metric_key] ??
+               shiftData.report_data?.expenses_cash ??
+               shiftData.report_data?.expenses ??
+               shiftData.expenses)
+            : shiftData.report_data?.[field.metric_key];
         
         if (Array.isArray(value)) {
             for (const item of value) {
-                const amount = Number(item.amount) || 0;
+                const amount = parseFloat(String(item?.amount ?? 0).replace(/\s+/g, '').replace(',', '.')) || 0;
                 if (amount > 0) {
                     const accountId = await resolveFinanceAccountId(
                         clubId,
@@ -326,7 +364,7 @@ async function createFinanceTransactionsFromShift(
             }
         } else {
             // Handle both simple number/string and fallback for non-array EXPENSE_LIST
-            const amount = Number(value) || 0;
+            const amount = parseFloat(String(value ?? 0).replace(/\s+/g, '').replace(',', '.')) || 0;
 
             if (amount > 0) {
                 const accountId = await resolveFinanceAccountId(
@@ -375,11 +413,12 @@ async function getExpenseCategoryId(clubId: string) {
 
 // GET: Get single shift details
 export async function GET(
-    _request: Request,
+    request: Request,
     { params }: { params: Promise<{ clubId: string; shiftId: string }> }
 ) {
     try {
         const { clubId, shiftId } = await params;
+        const includeMatched = new URL(request.url).searchParams.get('include_matched') === '1';
         await requireClubApiAccess(clubId)
 
         const shiftResult = await query(
@@ -502,7 +541,7 @@ export async function GET(
                  ORDER BY ii.difference ASC`,
                 [shift.user_id, shift.check_in, shift.check_out]
             ),
-            getShiftZoneDiscrepancyReport(String(clubId), String(shiftId)),
+            getShiftZoneDiscrepancyReport(String(clubId), String(shiftId), includeMatched ? { includeMatched: true } : undefined),
             query(
                 `SELECT
                     r.*,
@@ -546,28 +585,37 @@ export async function GET(
             ])
         );
 
-        const enrichedShiftZoneDiscrepancies = shiftZoneDiscrepancies.map((row: any) => {
-            let resolution = resolutionMap.get(`${row.warehouse_id}:${row.product_id}`) || null;
-            if (!resolution && Number(row.difference_quantity || 0) > 0) {
-                resolution = {
-                    id: -1,
-                    resolution_type: 'NO_DEDUCTION',
-                    resolution_amount: 0,
-                    discrepancy_quantity: Number(row.difference_quantity),
-                    unit_price: 0,
-                    notes: 'Излишек (автоматически учтен)',
-                    salary_payment_id: null,
-                    finance_transaction_id: null,
-                    resolved_by: null,
-                    resolved_by_name: 'Система',
-                    resolved_at: row.movement_window_ended_at || new Date().toISOString(),
+        const enrichedShiftZoneDiscrepancies = shiftZoneDiscrepancies
+            .filter((row: any) => Number(row.difference_quantity || 0) !== 0)
+            .map((row: any) => {
+                let resolution = resolutionMap.get(`${row.warehouse_id}:${row.product_id}`) || null;
+                if (!resolution && Number(row.difference_quantity || 0) > 0) {
+                    resolution = {
+                        id: -1,
+                        resolution_type: 'NO_DEDUCTION',
+                        resolution_amount: 0,
+                        discrepancy_quantity: Number(row.difference_quantity),
+                        unit_price: 0,
+                        notes: 'Излишек (автоматически учтен)',
+                        salary_payment_id: null,
+                        finance_transaction_id: null,
+                        resolved_by: null,
+                        resolved_by_name: 'Система',
+                        resolved_at: row.movement_window_ended_at || new Date().toISOString(),
+                    };
+                }
+                return {
+                    ...row,
+                    resolution,
                 };
-            }
-            return {
-                ...row,
-                resolution,
-            };
-        });
+            });
+
+        const shiftZoneMatchedItems = includeMatched
+            ? shiftZoneDiscrepancies
+                .filter((row: any) => Number(row.difference_quantity || 0) === 0)
+                .map((row: any) => ({ ...row, resolution: null }))
+                .sort((a: any, b: any) => String(a.product_name || '').localeCompare(String(b.product_name || ''), 'ru-RU'))
+            : undefined;
 
         // Create a map of metric key -> label
         const metricLabels: Record<string, string> = {};
@@ -601,6 +649,7 @@ export async function GET(
             product_sales: productSalesRes.rows,
             inventory_discrepancies: inventoryDiscrepanciesRes.rows,
             shift_zone_discrepancies: enrichedShiftZoneDiscrepancies,
+            ...(shiftZoneMatchedItems !== undefined ? { shift_zone_matched_items: shiftZoneMatchedItems } : {}),
             metric_labels: metricLabels,
             handover_source: handoverSource,
             deposits: depositsRes.rows,
@@ -901,35 +950,109 @@ export async function PATCH(
 
         // Helper to sum numeric values from report data (handles numbers, strings, and expense arrays)
         const sumMetric = (val: any) => {
+            if (val === null || val === undefined || val === '') return 0;
             if (Array.isArray(val)) {
-                return val.reduce((sum, item: any) => sum + (Number(item.amount) || 0), 0);
+                return val.reduce(
+                    (sum, item: any) =>
+                        sum +
+                        (parseFloat(String(item?.amount ?? 0).replace(/\s+/g, '').replace(',', '.')) || 0),
+                    0
+                );
             }
-            return parseFloat(String(val)) || 0;
+            return parseFloat(String(val).replace(/\s+/g, '').replace(',', '.')) || 0;
         };
 
-        // Prepare merged data for calculation
-        const mergedReportData = body.report_data !== undefined ? body.report_data : currentShift.report_data;
-        
-        // Auto-calculate expenses from report_data if not explicitly provided in body
-        let calculatedExpenses = body.expenses !== undefined ? body.expenses : currentShift.expenses;
-        if (body.report_data !== undefined && body.report_data['expenses_cash'] !== undefined) {
-            calculatedExpenses = sumMetric(body.report_data['expenses_cash']);
+        // Ignore sub-minute truncation from datetime inputs when the user didn't change the time
+        const checkInUnchanged =
+            body.check_in !== undefined && areTimestampsSameMinute(currentShift.check_in, body.check_in);
+        const checkOutUnchanged =
+            body.check_out !== undefined && areTimestampsSameMinute(currentShift.check_out, body.check_out);
+        const effectiveCheckIn = checkInUnchanged ? undefined : body.check_in;
+        const effectiveCheckOut = checkOutUnchanged ? undefined : body.check_out;
+        const effectiveTotalHours =
+            (checkInUnchanged || body.check_in === undefined) &&
+            (checkOutUnchanged || body.check_out === undefined)
+                ? undefined
+                : body.total_hours;
+
+        const currentExpensesVal =
+            Number(currentShift.expenses) ||
+            sumMetric(currentShift.report_data?.expenses_cash) ||
+            sumMetric(currentShift.report_data?.expenses) ||
+            0;
+
+        const bodyExpensesChanged =
+            body.expenses !== undefined && Number(body.expenses) !== currentExpensesVal;
+
+        let calculatedExpenses = currentExpensesVal;
+        if (bodyExpensesChanged) {
+            calculatedExpenses = Number(body.expenses) || 0;
+        } else if (body.report_data !== undefined) {
+            const reportExp =
+                sumMetric(body.report_data['expenses_cash']) ||
+                sumMetric(body.report_data['expenses']);
+            if (reportExp > 0) {
+                calculatedExpenses = reportExp;
+            } else if (body.expenses !== undefined) {
+                calculatedExpenses = Number(body.expenses) || 0;
+            }
+        }
+
+        const shouldUpdateReportData =
+            body.report_data !== undefined ||
+            body.cash_income !== undefined ||
+            body.card_income !== undefined ||
+            bodyExpensesChanged ||
+            body.report_comment !== undefined;
+
+        const mergedReportData = shouldUpdateReportData
+            ? {
+                  ...(currentShift.report_data || {}),
+                  ...(body.report_data !== undefined ? (body.report_data || {}) : {}),
+              }
+            : currentShift.report_data;
+
+        if (shouldUpdateReportData && mergedReportData) {
+            if (body.cash_income !== undefined) {
+                mergedReportData.cash_income = Number(body.cash_income) || 0;
+            }
+            if (body.card_income !== undefined) {
+                mergedReportData.card_income = Number(body.card_income) || 0;
+            }
+            if (body.report_comment !== undefined && 'shift_comment' in mergedReportData) {
+                mergedReportData.shift_comment = body.report_comment;
+            }
+            if (bodyExpensesChanged) {
+                if ('expenses_cash' in mergedReportData) {
+                    mergedReportData.expenses_cash = calculatedExpenses;
+                }
+                if ('expenses' in mergedReportData) {
+                    mergedReportData.expenses = calculatedExpenses;
+                }
+            }
         }
 
         const mergedData = {
-            total_hours: body.total_hours !== undefined ? body.total_hours : currentShift.total_hours,
+            total_hours: effectiveTotalHours !== undefined ? effectiveTotalHours : currentShift.total_hours,
             cash_income: body.cash_income !== undefined ? body.cash_income : currentShift.cash_income,
             card_income: body.card_income !== undefined ? body.card_income : currentShift.card_income,
             expenses: calculatedExpenses,
             report_data: mergedReportData,
-            check_in: body.check_in !== undefined ? body.check_in : currentShift.check_in,
+            check_in: effectiveCheckIn !== undefined ? effectiveCheckIn : currentShift.check_in,
             shift_type: body.shift_type !== undefined ? body.shift_type : currentShift.shift_type
         };
 
         const ownerCorrectionChanges = buildOwnerCorrectionChanges(
             currentShift,
-            body,
+            {
+                ...body,
+                check_in: effectiveCheckIn,
+                check_out: effectiveCheckOut,
+                total_hours: effectiveTotalHours,
+            },
+            currentExpensesVal,
             calculatedExpenses,
+            shouldUpdateReportData ? mergedReportData : null,
             reportFieldLabels
         );
 
@@ -940,7 +1063,7 @@ export async function PATCH(
         let latenessStatus = currentShift.lateness_status || 'NONE';
         let latenessPenalty = parseFloat(currentShift.lateness_penalty || 0);
 
-        if (body.check_in !== undefined) {
+        if (effectiveCheckIn !== undefined) {
             const clubRes = await query(
                 `SELECT timezone, day_start_hour, night_start_hour, lateness_settings FROM clubs WHERE id = $1::integer`,
                 [clubId]
@@ -951,7 +1074,7 @@ export async function PATCH(
             const nightStartHour = Number(clubInfo.night_start_hour ?? 20);
             const latenessSettings = clubInfo.lateness_settings || {};
 
-            const checkInDate = new Date(body.check_in);
+            const checkInDate = new Date(effectiveCheckIn);
             if (!isNaN(checkInDate.getTime())) {
                 let checkInDateStr: string;
                 try {
@@ -1150,7 +1273,7 @@ export async function PATCH(
             values.push(body.cash_income);
         }
 
-        if (body.check_in !== undefined || body.lateness_status !== undefined || body.lateness_penalty !== undefined) {
+        if (effectiveCheckIn !== undefined || body.lateness_status !== undefined || body.lateness_penalty !== undefined) {
             updates.push(`lateness_minutes = $${paramIndex++}`);
             values.push(latenessMinutes);
             updates.push(`lateness_status = $${paramIndex++}`);
@@ -1173,10 +1296,24 @@ export async function PATCH(
         }
 
         // Handle verification workflow
+        const hasFinancialCorrection = ownerCorrectionChanges.some(
+            (c) =>
+                c.field === 'cash_income' ||
+                c.field === 'card_income' ||
+                c.field === 'expenses' ||
+                c.field.startsWith('report_data.')
+        );
+
         if (body.status === 'VERIFIED') {
-            // Check if shift already has finance transactions
+            // Check if shift already has finance transactions (excluding zone discrepancy losses)
             const existingTransactions = await query(
-                'SELECT id FROM finance_transactions WHERE related_shift_report_id = $1',
+                `SELECT id FROM finance_transactions
+                 WHERE related_shift_report_id = $1
+                   AND id NOT IN (
+                       SELECT finance_transaction_id
+                       FROM shift_zone_discrepancy_resolutions
+                       WHERE shift_id = $1 AND finance_transaction_id IS NOT NULL
+                   )`,
                 [shiftId]
             );
 
@@ -1203,9 +1340,15 @@ export async function PATCH(
                 values.push('VERIFIED');
             }
         } else if (body.status === 'CLOSED' && currentShift.status === 'VERIFIED') {
-            // Unverifying - delete finance transactions
+            // Unverifying - delete shift finance transactions (preserve zone discrepancy loss transactions)
             await query(
-                'DELETE FROM finance_transactions WHERE related_shift_report_id = $1',
+                `DELETE FROM finance_transactions
+                 WHERE related_shift_report_id = $1
+                   AND id NOT IN (
+                       SELECT finance_transaction_id
+                       FROM shift_zone_discrepancy_resolutions
+                       WHERE shift_id = $1 AND finance_transaction_id IS NOT NULL
+                   )`,
                 [shiftId]
             );
 
@@ -1218,10 +1361,23 @@ export async function PATCH(
         } else if (body.status !== undefined) {
             updates.push(`status = $${paramIndex++}`);
             values.push(body.status);
+        } else if (currentShift.status === 'VERIFIED' && hasFinancialCorrection) {
+            // Owner edited financial figures on an already-verified shift -> rebuild its finance transactions
+            await query(
+                `DELETE FROM finance_transactions
+                 WHERE related_shift_report_id = $1
+                   AND id NOT IN (
+                       SELECT finance_transaction_id
+                       FROM shift_zone_discrepancy_resolutions
+                       WHERE shift_id = $1 AND finance_transaction_id IS NOT NULL
+                   )`,
+                [shiftId]
+            );
+            await createFinanceTransactionsFromShift(shiftId, Number(clubId), userId, mergedData);
         }
 
-        // Handle owner corrections flag
-        if (currentShift.status === 'CLOSED' && body.status !== 'VERIFIED') {
+        // Handle owner corrections flag (for both CLOSED and VERIFIED shifts when edited)
+        if ((currentShift.status === 'CLOSED' || currentShift.status === 'VERIFIED') && body.status !== 'VERIFIED') {
             if (ownerCorrectionChanges.length > 0) {
                 updates.push(`has_owner_corrections = $${paramIndex++}`);
                 values.push(true);
@@ -1235,21 +1391,21 @@ export async function PATCH(
             updates.push(`owner_notes = $${paramIndex++}`);
             values.push(body.owner_notes);
         }
-        if (body.report_data !== undefined) {
+        if (shouldUpdateReportData) {
             updates.push(`report_data = $${paramIndex++}`);
-            values.push(JSON.stringify(body.report_data));
+            values.push(JSON.stringify(mergedReportData));
         }
-        if (body.check_in !== undefined) {
+        if (effectiveCheckIn !== undefined) {
             updates.push(`check_in = $${paramIndex++}`);
-            values.push(body.check_in);
+            values.push(effectiveCheckIn);
         }
-        if (body.check_out !== undefined) {
+        if (effectiveCheckOut !== undefined) {
             updates.push(`check_out = $${paramIndex++}`);
-            values.push(body.check_out);
+            values.push(effectiveCheckOut);
         }
-        if (body.total_hours !== undefined) {
+        if (effectiveTotalHours !== undefined) {
             updates.push(`total_hours = $${paramIndex++}`);
-            values.push(body.total_hours);
+            values.push(effectiveTotalHours);
         }
         if (body.shift_type !== undefined) {
             updates.push(`shift_type = $${paramIndex++}`);

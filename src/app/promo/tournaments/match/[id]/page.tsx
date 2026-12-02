@@ -927,13 +927,21 @@ export default function MatchLobby() {
     };
   };
 
-  const selectedMaps = (veto?.selected_map || match.selectedMap || "de_mirage")
+  const selectedMaps = (veto?.selected_map || match.selectedMap || (isDota ? "dota2" : "de_mirage"))
     .split(",")
     .map((s: string) => s.trim())
     .filter(Boolean);
   const currentMapIndex = typeof match.currentMapIndex === "number" ? match.currentMapIndex : 0;
-  const primaryMapKey = selectedMaps[currentMapIndex] || selectedMaps[0] || "de_mirage";
-  const selectedMapInfo = getMapInfo(primaryMapKey, match?.customMaps);
+  const primaryMapKey = selectedMaps[currentMapIndex] || selectedMaps[0] || (isDota ? "dota2" : "de_mirage");
+  const selectedMapInfo = isDota
+    ? {
+        name: "Dota 2 Arena",
+        image: "/images/maps/de_dust2.png",
+        desc: "Официальная соревновательная карта Dota 2",
+        isCustom: false,
+        workshopId: null,
+      }
+    : getMapInfo(primaryMapKey, match?.customMaps);
 
   const format = match.matchFormat || "bo1";
   const dotaGames: any[] = match.dotaGames || match.result?.dota_games || [];
@@ -956,15 +964,15 @@ export default function MatchLobby() {
     <div className="min-h-screen bg-[#070709] text-white selection:bg-orange-500/20 pb-10 font-sans">
       
       {/* 1. TOP NAVBAR */}
-      <header className="border-b border-white/5 bg-[#0c0c0e]/80 backdrop-blur-md sticky top-0 z-40 px-4 sm:px-6 lg:px-8 py-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+      <header className="border-b border-white/5 bg-[#0c0c0e]/80 backdrop-blur-md sticky top-0 z-40 px-3 sm:px-6 lg:px-8 py-2.5 sm:py-4">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => router.push(backUrl)}
-              className="group flex items-center gap-2 text-xs font-black uppercase tracking-widest text-gray-400 hover:text-white transition-colors shrink-0"
+              className="group flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-black uppercase tracking-widest text-gray-400 hover:text-white transition-colors shrink-0"
             >
               <ChevronLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform text-orange-500" />
-              <span>Назад к турниру</span>
+              <span>Назад<span className="hidden sm:inline"> к турниру</span></span>
             </button>
 
             {match.tournamentName && (
@@ -978,37 +986,37 @@ export default function MatchLobby() {
           </div>
 
           {/* Right Section: Clean Status without containers */}
-          <div className="shrink-0 flex items-center gap-2 text-xs font-black uppercase tracking-wider">
+          <div className="shrink-0 flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-black uppercase tracking-wider">
             {!isParticipant && (
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-orange-400/90 mr-2">
+              <div className="inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-orange-400/90 mr-1 sm:mr-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
-                <span>Наблюдатель</span>
+                <span className="hidden xs:inline">Наблюдатель</span>
               </div>
             )}
             {isFinished ? (
-              <div className="flex items-center gap-2 text-emerald-400">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-emerald-400">
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span>Завершен {isDota ? `(${seriesScore1}:${seriesScore2} по играм)` : isMultiMap ? `(${seriesScore1}:${seriesScore2} по картам)` : `(${match.score1 ?? 0}:${match.score2 ?? 0})`}</span>
+                <span>Завершен {isDota ? `(${seriesScore1}:${seriesScore2})` : isMultiMap ? `(${seriesScore1}:${seriesScore2})` : `(${match.score1 ?? 0}:${match.score2 ?? 0})`}</span>
               </div>
             ) : isServerReady ? (
-              <div className="flex items-center gap-2 text-red-400">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-red-400">
                 <span className="w-2 h-2 rounded-full bg-red-400 animate-ping" />
                 <span>
-                  LIVE {isDota ? `• Игра ${dotaGameNumber}` : isMultiMap ? `• Карта ${currentMapIndex + 1} (${currentMapScore1}:${currentMapScore2}) • Раунд ${currentRoundNum}` : `• Раунд ${currentRoundNum} (${match.score1 ?? 0}:${match.score2 ?? 0})`}
+                  LIVE {isDota ? `• Игра ${dotaGameNumber}` : isMultiMap ? `• Карта ${currentMapIndex + 1} (${currentMapScore1}:${currentMapScore2})` : `• Р.${currentRoundNum} (${match.score1 ?? 0}:${match.score2 ?? 0})`}
                 </span>
               </div>
             ) : serverStatus === "starting" ? (
-              <div className="flex items-center gap-2 text-orange-400">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-orange-400">
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>{isDota ? "Создание лобби Dota 2..." : "Запуск CS2..."}</span>
+                <span>{isDota ? "Создание лобби..." : "Запуск CS2..."}</span>
               </div>
             ) : isVeto ? (
-              <div className="flex items-center gap-2 text-amber-400">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-amber-400">
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
                 <span>Выбор карт ({vetoCountdown}с)</span>
               </div>
             ) : (
-              <div className="flex items-center gap-2 text-gray-400">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-gray-400">
                 <span className="w-2 h-2 rounded-full bg-orange-400" />
                 <span>Готовность {readyCount}/{totalRosterCount}</span>
               </div>
@@ -1018,8 +1026,8 @@ export default function MatchLobby() {
       </header>
 
       {/* 2. EDITORIAL HERO MATCH BANNER */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-        <div className="relative rounded-2xl bg-[#0e0e12] border border-white/5 p-5 sm:p-7 overflow-hidden shadow-2xl">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4">
+        <div className="relative rounded-2xl bg-[#0e0e12] border border-white/5 p-3.5 sm:p-7 overflow-hidden shadow-2xl">
           {/* Subtle map backdrop */}
           {selectedMapInfo && (
             <div
@@ -1028,12 +1036,12 @@ export default function MatchLobby() {
             />
           )}
 
-          <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+          <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-6 items-center">
             
             {/* Team A */}
             <div className="flex flex-col items-start min-w-0">
               <div className={cn(
-                "inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-2",
+                "inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-1.5 sm:mb-2",
                 isDota
                   ? (sideA === "Radiant" ? "text-emerald-400" : "text-rose-400")
                   : (sideA === "CT" ? "text-sky-400" : "text-orange-400")
@@ -1047,13 +1055,13 @@ export default function MatchLobby() {
                 <span>{isDota ? (sideA === "Radiant" ? "Силы Света (Radiant)" : "Силы Тьмы (Dire)") : (sideA === "CT" ? "Спецназ (CT)" : "Террористы (T)")}</span>
               </div>
               <div className="flex items-center gap-2">
-                <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white truncate">
+                <h2 className="text-xl sm:text-3xl font-black uppercase tracking-tight text-white truncate">
                   {compA?.name || "Команда 1"}
                 </h2>
                 {isWinnerA && <Crown className="w-5 h-5 text-yellow-400 fill-yellow-400 shrink-0" />}
               </div>
               {!isSolo && (
-                <span className="text-xs text-gray-400 font-medium tracking-wide mt-1">
+                <span className="text-[11px] sm:text-xs text-gray-400 font-medium tracking-wide mt-0.5 sm:mt-1">
                   Состав: {compA?.roster?.length || 1} чел.
                 </span>
               )}
@@ -1061,9 +1069,9 @@ export default function MatchLobby() {
 
             {/* Middle Score & Match Meta */}
             <div className="text-center flex flex-col items-center justify-center">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-widest mb-1.5 max-w-sm truncate">
+              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-extrabold uppercase tracking-widest mb-1 sm:mb-1.5 max-w-sm truncate">
                 <span className={cn(
-                  "truncate max-w-[140px]",
+                  "truncate max-w-[120px] sm:max-w-[140px]",
                   isDota
                     ? (sideA === "Radiant" ? "text-emerald-400" : "text-rose-400")
                     : (sideA === "CT" ? "text-sky-400" : "text-orange-400")
@@ -1072,7 +1080,7 @@ export default function MatchLobby() {
                 </span>
                 <span className="text-gray-600 font-mono text-[10px] shrink-0">VS</span>
                 <span className={cn(
-                  "truncate max-w-[140px]",
+                  "truncate max-w-[120px] sm:max-w-[140px]",
                   isDota
                     ? (sideB === "Radiant" ? "text-emerald-400" : "text-rose-400")
                     : (sideB === "CT" ? "text-sky-400" : "text-orange-400")
@@ -1084,11 +1092,11 @@ export default function MatchLobby() {
               {/* Big Score: in BO3/BO5 this is SERIES SCORE (Maps Won) */}
               <div className="flex flex-col items-center">
                 {isMultiMap && (
-                  <span className="text-xs font-bold tracking-wider text-amber-400/90 uppercase mb-1.5">
+                  <span className="text-[11px] sm:text-xs font-bold tracking-wider text-amber-400/90 uppercase mb-1 sm:mb-1.5">
                     {isDota ? `Счёт по играм • ${format.toUpperCase()}` : `Счёт по картам • ${format.toUpperCase()}`}
                   </span>
                 )}
-                <div className="text-4xl sm:text-5xl font-black font-mono tracking-tight text-white flex items-center justify-center gap-3">
+                <div className="text-3xl sm:text-5xl font-black font-mono tracking-tight text-white flex items-center justify-center gap-2.5 sm:gap-3">
                   <span className={cn(isWinnerA ? "text-emerald-400" : isDota ? (sideA === "Radiant" ? "text-emerald-400" : "text-rose-400") : sideA === "CT" ? "text-sky-400" : "text-orange-400")}>
                     {isMultiMap ? seriesScore1 : (match.score1 ?? 0)}
                   </span>
@@ -1137,7 +1145,11 @@ export default function MatchLobby() {
                     <div className="flex items-center justify-between w-full px-2 py-1 text-xs font-mono text-gray-400">
                       <div className="flex items-center gap-1.5 font-bold text-gray-200">
                         <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse" />
-                        <span>Карта {currentMapIndex + 1}: {selectedMapInfo.name}</span>
+                        <span>
+                          {isDota
+                            ? `Игра ${dotaGameNumber}`
+                            : `Карта ${currentMapIndex + 1}: ${selectedMapInfo.name}`}
+                        </span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] text-gray-400 font-sans font-medium">
@@ -1216,7 +1228,7 @@ export default function MatchLobby() {
             {/* Team B */}
             <div className="flex flex-col items-start md:items-end min-w-0">
               <div className={cn(
-                "inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-2",
+                "inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-1.5 sm:mb-2",
                 isDota
                   ? (sideB === "Radiant" ? "text-emerald-400" : "text-rose-400")
                   : (sideB === "T" ? "text-orange-400" : "text-sky-400")
@@ -1231,12 +1243,12 @@ export default function MatchLobby() {
               </div>
               <div className="flex items-center gap-2">
                 {isWinnerB && <Crown className="w-5 h-5 text-yellow-400 fill-yellow-400 shrink-0" />}
-                <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white truncate">
+                <h2 className="text-xl sm:text-3xl font-black uppercase tracking-tight text-white truncate">
                   {compB?.name || "Команда 2"}
                 </h2>
               </div>
               {!isSolo && (
-                <span className="text-xs text-gray-400 font-medium tracking-wide mt-1">
+                <span className="text-[11px] sm:text-xs text-gray-400 font-medium tracking-wide mt-0.5 sm:mt-1">
                   Состав: {compB?.roster?.length || 1} чел.
                 </span>
               )}
@@ -1247,12 +1259,12 @@ export default function MatchLobby() {
       </div>
 
       {/* 3. MAIN ARENA (12 COLUMNS) */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-5 space-y-3.5 sm:space-y-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-start">
           
           {/* LEFT: TEAM A ROSTER (3 Cols) */}
           <div className="lg:col-span-3">
-            <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-4 space-y-3 shadow-xl">
+            <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-3 sm:p-4 space-y-2.5 sm:space-y-3 shadow-xl">
               <div className="flex items-center justify-between border-b border-white/5 pb-2.5">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className={cn(
@@ -1364,7 +1376,7 @@ export default function MatchLobby() {
 
             {/* STAGE 1: CHECK-IN PHASE */}
             {isScheduled && (
-              <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-6 space-y-5 shadow-2xl">
+              <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl">
                 <div className="space-y-1">
                   <div className="text-[10px] font-black uppercase tracking-widest text-orange-400">
                     Этап 1: Готовность к матчу
@@ -1535,13 +1547,13 @@ export default function MatchLobby() {
 
             {/* STAGE 2: MAP VETO PHASE */}
             {isVeto && (
-              <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl">
-                <div className="flex items-center justify-between flex-wrap gap-4 border-b border-white/5 pb-3">
+              <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-3.5 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl">
+                <div className="flex items-center justify-between flex-wrap gap-3 sm:gap-4 border-b border-white/5 pb-3">
                   <div>
                     <div className="text-[10px] font-black uppercase tracking-widest text-orange-400">
                       Стадия выбора карт ({format.toUpperCase()})
                     </div>
-                    <h2 className="text-base font-black uppercase tracking-tight text-white mt-0.5">
+                    <h2 className="text-sm sm:text-base font-black uppercase tracking-tight text-white mt-0.5">
                       {isMyTurnToBan ? (
                         <span className="text-orange-400">Ваш ход: Забаньте карту</span>
                       ) : (
@@ -1551,13 +1563,13 @@ export default function MatchLobby() {
                   </div>
 
                   {/* Timer */}
-                  <div className="text-sm font-black font-mono text-orange-400 bg-orange-500/10 border border-orange-500/20 px-3 py-1 rounded-xl">
+                  <div className="text-xs sm:text-sm font-black font-mono text-orange-400 bg-orange-500/10 border border-orange-500/20 px-2.5 sm:px-3 py-1 rounded-xl">
                     {vetoCountdown}s
                   </div>
                 </div>
 
                 {/* Map Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
                   {(match.mapPool || []).map((map: string) => {
                     const isBanned = veto?.banned_maps?.includes(map);
                     const selectedList = (veto?.selected_map || "").split(",").map((s: string) => s.trim()).filter(Boolean);
@@ -2636,7 +2648,7 @@ export default function MatchLobby() {
 
           {/* RIGHT: TEAM B ROSTER (3 Cols) */}
           <div className="lg:col-span-3">
-            <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-4 space-y-3 shadow-xl">
+            <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-3 sm:p-4 space-y-2.5 sm:space-y-3 shadow-xl">
               <div className="flex items-center justify-between border-b border-white/5 pb-2.5">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className={cn(
@@ -2746,7 +2758,7 @@ export default function MatchLobby() {
         </div>
 
         {/* FULL-WIDTH MATCH CHAT */}
-        <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-4 shadow-xl space-y-3">
+        <div className="bg-[#0c0c10] border border-white/5 rounded-2xl p-3 sm:p-4 shadow-xl space-y-2.5 sm:space-y-3">
           <div className="flex items-center justify-between border-b border-white/5 pb-2">
             <div className="flex items-center gap-2">
               <h3 className="text-xs font-black uppercase tracking-wider text-white">

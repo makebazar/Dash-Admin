@@ -649,11 +649,8 @@ export default function CasesPage() {
                       </button>
                     )}
                     {isActivated && (
-                      <div className="bg-yellow-500/5 border border-yellow-500/10 rounded-xl p-3 text-[10px] text-yellow-400 font-bold uppercase tracking-wider leading-relaxed text-center space-y-1">
-                        <p>Покажите этот экран администратору на кассе</p>
-                        <p className="text-[8px] text-neutral-500 font-mono tracking-normal not-italic">
-                          Код приза: {item.id.slice(0, 8).toUpperCase()}
-                        </p>
+                      <div className="bg-yellow-500/5 border border-yellow-500/10 rounded-xl p-3 text-[10px] text-yellow-400 font-bold uppercase tracking-wider leading-relaxed text-center">
+                        <p>Ожидает выдачи администратором на кассе</p>
                       </div>
                     )}
                   </div>

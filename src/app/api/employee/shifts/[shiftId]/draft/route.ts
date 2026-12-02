@@ -30,7 +30,7 @@ export async function POST(
 
     const cashIncome = sumMetric(body["cash_income"]);
     const cardIncome = sumMetric(body["card_income"]);
-    const expenses = sumMetric(body["expenses_cash"]);
+    const expenses = sumMetric(body["expenses_cash"]) || sumMetric(body["expenses"]);
     const templateId = body["templateId"];
 
     await query(

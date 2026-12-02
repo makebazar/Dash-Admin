@@ -2,21 +2,9 @@
 
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import {
-    AlertTriangle,
-    Clock,
-    Settings,
-    MapPin,
-    LayoutGrid,
-    ClipboardList,
-    ArrowUpRight,
-    Shirt
-} from "lucide-react"
-import { Card, CardContent } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import Link from "next/link"
-import { PageShell, PageHeader } from "@/components/layout/PageShell"
+import { PageShell, PageHeader, StatCard } from "@/components/layout/PageShell"
 
 interface EquipmentStats {
     total: number
@@ -62,130 +50,103 @@ export default function EquipmentDashboard() {
     const quickActions = [
         {
             title: "Рабочие места",
-            description: "Обзор зон, мест и подключенного оборудования",
+            description: "Зоны, посадочные места и подключённая периферия",
             href: `/clubs/${clubId}/equipment/workplaces`,
-            icon: <MapPin className="h-6 w-6" />,
-            color: "text-violet-500",
-            bg: "bg-violet-50"
+            tag: "Схема",
         },
         {
             title: "Инвентаризация",
-            description: "Список всего оборудования и периферии",
+            description: "Полный реестр техники, серийников и статусов",
             href: `/clubs/${clubId}/equipment/inventory`,
-            icon: <LayoutGrid className="h-6 w-6" />,
-            color: "text-blue-500",
-            bg: "bg-blue-50"
+            tag: "Реестр",
         },
         {
             title: "Инциденты",
-            description: "Проблемы, поломки и ремонты",
+            description: "Поломки, ремонты и история обращений",
             href: `/clubs/${clubId}/equipment/issues`,
-            icon: <AlertTriangle className="h-6 w-6" />,
-            color: "text-amber-500",
-            bg: "bg-amber-50"
+            tag: stats.active_issues > 0 ? `${stats.active_issues} акт.` : "Поломки",
+            alert: stats.active_issues > 0,
         },
         {
             title: "График чистки",
-            description: "Планирование и регламентные работы",
+            description: "Регламентное обслуживание и контроль просрочек",
             href: `/clubs/${clubId}/equipment/maintenance`,
-            icon: <ClipboardList className="h-6 w-6" />,
-            color: "text-green-500",
-            bg: "bg-green-50"
+            tag: stats.overdue_tasks > 0 ? `${stats.overdue_tasks} проср.` : "Регламент",
+            alert: stats.overdue_tasks > 0,
         },
         {
             title: "Стирка",
-            description: "Очередь ковриков на стирку и возврат",
+            description: "Очередь ковриков на стирку и возврат в зал",
             href: `/clubs/${clubId}/laundry`,
-            icon: <Shirt className="h-6 w-6" />,
-            color: "text-cyan-500",
-            bg: "bg-cyan-50"
+            tag: "Коврики",
         },
         {
             title: "Настройки",
-            description: "Инструкции и параметры модуля оборудования",
+            description: "Инструкции, типы устройств и параметры модуля",
             href: `/clubs/${clubId}/equipment/settings`,
-            icon: <Settings className="h-6 w-6" />,
-            color: "text-muted-foreground",
-            bg: "bg-muted"
-        }
+            tag: "Модуль",
+        },
     ]
 
     return (
-        <PageShell maxWidth="7xl">
+        <PageShell maxWidth="6xl">
             <PageHeader
-                title="Управление оборудованием"
-                description="Комплексный контроль техники, периферии и её состояния"
+                title="Оборудование"
+                description="Контроль техники, рабочих мест и регламентного обслуживания"
             />
 
             {/* Key Signals */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <Link href={`/clubs/${clubId}/equipment/issues`}>
-                    <Card className="group h-full cursor-pointer border-none bg-linear-to-br from-white to-amber-50/50 shadow-sm transition-all hover:shadow-md">
-                        <CardContent className="pt-6">
-                            <div className="flex items-center justify-between">
-                                <div className="rounded-lg bg-amber-100 p-2">
-                                    <AlertTriangle className="h-5 w-5 text-amber-600" />
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    {stats.active_issues > 0 ? <Badge className="bg-amber-500 hover:bg-amber-500">Активно</Badge> : null}
-                                    <ArrowUpRight className="h-4 w-4 text-muted-foreground opacity-0 transition-all group-hover:opacity-100" />
-                                </div>
-                            </div>
-                            <div className="mt-4">
-                                <p className="text-3xl font-bold">{stats.active_issues}</p>
-                                <p className="mt-1 text-sm font-medium text-foreground">Открытые инциденты</p>
-                                <p className="mt-1 text-xs text-muted-foreground">Переход в раздел поломок, ремонтов и назначений</p>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </Link>
-
-                <Link href={`/clubs/${clubId}/equipment/maintenance`}>
-                    <Card className="group h-full cursor-pointer border-none bg-linear-to-br from-white to-rose-50/40 shadow-sm transition-all hover:shadow-md">
-                        <CardContent className="pt-6">
-                            <div className="flex items-center justify-between">
-                                <div className="rounded-lg bg-rose-100 p-2">
-                                    <Clock className="h-5 w-5 text-rose-600" />
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    {stats.overdue_tasks > 0 ? <Badge className="bg-rose-500 hover:bg-rose-500">Просрочено</Badge> : null}
-                                    <ArrowUpRight className="h-4 w-4 text-muted-foreground opacity-0 transition-all group-hover:opacity-100" />
-                                </div>
-                            </div>
-                            <div className="mt-4">
-                                <p className="text-3xl font-bold">{stats.overdue_tasks}</p>
-                                <p className="mt-1 text-sm font-medium text-foreground">Просроченное обслуживание</p>
-                                <p className="mt-1 text-xs text-muted-foreground">Переход к задачам чистки и контролю просрочки</p>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </Link>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+                <StatCard
+                    label="Открытые инциденты"
+                    value={stats.active_issues}
+                    tone={stats.active_issues > 0 ? "warning" : "neutral"}
+                    hint={stats.active_issues > 0 ? "требуют внимания" : undefined}
+                    description="Поломки, ремонты и назначения по залу"
+                    href={`/clubs/${clubId}/equipment/issues`}
+                />
+                <StatCard
+                    label="Просроченное ТО"
+                    value={stats.overdue_tasks}
+                    tone={stats.overdue_tasks > 0 ? "danger" : "neutral"}
+                    hint={stats.overdue_tasks > 0 ? "просрочено" : undefined}
+                    description="Задачи чистки и планового обслуживания"
+                    href={`/clubs/${clubId}/equipment/maintenance`}
+                />
             </div>
 
-            {/* Quick Actions */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {quickActions.map((action) => (
-                    <Link key={action.href} href={action.href}>
-                        <Card className="group hover:border-primary/50 transition-all cursor-pointer h-full border-dashed overflow-hidden">
-                            <CardContent className="p-!0">
-                                <div className="flex h-full">
-                                    <div className={cn("p-6 flex items-center justify-center transition-colors", action.bg, "group-hover:bg-primary/10")}>
-                                        <div className={action.color}>{action.icon}</div>
-                                    </div>
-                                    <div className="p-4 flex-1">
-                                        <div className="flex items-center justify-between mb-1">
-                                            <h3 className="font-bold text-sm">{action.title}</h3>
-                                            <ArrowUpRight className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-all text-muted-foreground" />
-                                        </div>
-                                        <p className="text-xs text-muted-foreground leading-relaxed">{action.description}</p>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </Link>
-                ))}
+            {/* Sections */}
+            <div className="space-y-3">
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                    Разделы
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4">
+                    {quickActions.map((action) => (
+                        <Link
+                            key={action.href}
+                            href={action.href}
+                            className="group flex min-h-28 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition-all hover:border-slate-300 active:scale-[0.99]"
+                        >
+                            <span
+                                className={cn(
+                                    "text-[10px] font-bold uppercase tracking-widest",
+                                    action.alert ? "text-rose-600" : "text-slate-400"
+                                )}
+                            >
+                                {action.tag}
+                            </span>
+                            <div className="mt-3">
+                                <h3 className="text-base font-semibold tracking-tight text-slate-900">
+                                    {action.title}
+                                </h3>
+                                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                                    {action.description}
+                                </p>
+                            </div>
+                        </Link>
+                    ))}
+                </div>
             </div>
-
         </PageShell>
     )
 }

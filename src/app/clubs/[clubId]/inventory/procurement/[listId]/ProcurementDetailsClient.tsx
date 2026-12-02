@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { PageShell } from "@/components/layout/PageShell"
+import { PageHeader, PageShell, StatCard } from "@/components/layout/PageShell"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import Link from "next/link"
@@ -192,100 +192,129 @@ export function ProcurementDetailsClient({ clubId, list, initialItems, available
     }
 
     return (
-        <PageShell maxWidth="5xl" className="pb-24 md:pb-8">
-            <div className="mb-6 hidden md:block">
-                <Link href={`/clubs/${clubId}/inventory?tab=procurement`} className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors mb-4">
-                    <ArrowLeft className="mr-2 h-4 w-4" /> Назад к спискам закупок
-                </Link>
-            </div>
-
-            <div className="bg-slate-900 text-slate-50 rounded-3xl p-6 sm:p-8 mb-8 relative overflow-hidden shadow-xl">
-                <div className="relative z-10 flex flex-col md:flex-row justify-between items-start gap-6">
-                    <div>
-                        <Badge className="mb-3 bg-blue-500 hover:bg-blue-500 text-white border-none font-black uppercase tracking-widest text-[10px] px-2.5 py-1">Черновик заказа</Badge>
-                        <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-white leading-tight mb-2">
-                            {list.name}
-                        </h1>
-                        <p className="text-slate-300/80 text-sm max-w-md leading-relaxed">
-                            Автоматический расчет на основе ABC-приоритетов и темпов продаж.
-                        </p>
-                    </div>
-                    <div className="text-left md:text-right shrink-0">
-                        <p className="text-[10px] sm:text-xs text-slate-400 font-bold uppercase tracking-widest mb-1.5">Ориентировочная сумма</p>
-                        <p className="text-3xl sm:text-4xl font-black text-blue-400">{totalSum.toLocaleString('ru-RU')} ₽</p>
-                    </div>
-                </div>
-
-                <div className="relative z-10 grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 mt-8">
-                    <div className="bg-white/5 rounded-2xl p-4 border border-white/10 backdrop-blur-md">
-                        <p className="text-[10px] text-slate-400 font-bold uppercase mb-1 tracking-wider">Всего позиций</p>
-                        <p className="text-xl sm:text-2xl font-black text-white">{itemsCount}</p>
-                    </div>
-                    <div className="bg-white/5 rounded-2xl p-4 border border-white/10 backdrop-blur-md">
-                        <p className="text-[10px] text-slate-400 font-bold uppercase mb-1 tracking-wider">Критический запас</p>
-                        <p className="text-xl sm:text-2xl font-black text-rose-400">{criticalItems}</p>
-                    </div>
-                    <div className="bg-white/5 rounded-2xl p-4 border border-white/10 backdrop-blur-md col-span-2 md:col-span-1">
-                        <p className="text-[10px] text-slate-400 font-bold uppercase mb-1 tracking-wider">Дата плана</p>
-                        <p className="text-xl sm:text-2xl font-black text-white">{format(new Date(list.created_at), 'dd.MM.yyyy')}</p>
-                    </div>
-                </div>
-
-                {/* Background Decoration */}
-                <div className="absolute -right-32 -bottom-32 w-[500px] h-[500px] bg-blue-600/30 rounded-full blur-[120px] pointer-events-none" />
-                <div className="absolute -left-32 -top-32 w-[400px] h-[400px] bg-purple-600/20 rounded-full blur-[100px] pointer-events-none" />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                {/* Budget Distribution */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 bg-blue-50/50 p-4 sm:p-5 rounded-2xl border border-blue-100 shadow-sm">
-                    <div className="flex-1 space-y-2">
-                        <label className="text-[10px] font-black uppercase text-blue-600 tracking-wider">Распределить бюджет (₽)</label>
-                        <Input 
-                            type="number" 
-                            placeholder="Введите сумму..." 
-                            className="bg-white border-blue-200 focus:ring-blue-500 font-bold h-11"
-                            value={budgetInput}
-                            onChange={(e) => setBudgetInput(e.target.value)}
-                        />
-                    </div>
-                    <Button 
-                        onClick={handleDistributeBudget} 
-                        className="bg-blue-600 text-white hover:bg-blue-700 transition-all active:scale-95 shadow-md px-6 font-bold h-11 shrink-0"
-                    >
-                        Распределить
+        <PageShell maxWidth="6xl">
+            <div className="space-y-6">
+                <PageHeader
+                    title={list.name}
+                    description="Черновик заказа · Автоматический расчёт на основе ABC-приоритетов и темпов продаж"
+                    backHref={`/clubs/${clubId}/inventory?tab=procurement`}
+                    backLabel="Закупки"
+                    mobileActions={
+                        <>
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                title="Копировать"
+                                aria-label="Копировать"
+                                className="shrink-0"
+                                onClick={copyToClipboard}
+                            >
+                                <Copy className="h-4 w-4" />
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                title="Печать"
+                                aria-label="Печать"
+                                className="shrink-0"
+                                onClick={() => window.print()}
+                            >
+                                <FileDown className="h-4 w-4" />
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                title="Удалить список"
+                                aria-label="Удалить список"
+                                className="shrink-0 text-rose-600 hover:bg-rose-50 border-rose-200"
+                                onClick={handleDeleteList}
+                            >
+                                <Trash2 className="h-4 w-4" />
+                            </Button>
+                            <Button onClick={() => router.push(`/clubs/${clubId}/inventory?tab=procurement`)} className="flex-1 min-w-0">
+                                <span className="truncate">Готово</span>
+                            </Button>
+                        </>
+                    }
+                >
+                    <Button variant="outline" onClick={copyToClipboard}>
+                        <Copy className="mr-2 h-4 w-4" />
+                        Копировать
                     </Button>
-                </div>
-
-                {/* Add Item Bar */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
-                    <div className="flex-1 space-y-2">
-                        <label className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Добавить товар вручную</label>
-                        <Select value={selectedNewProductId} onValueChange={setSelectedNewProductId}>
-                            <SelectTrigger className="bg-white border-slate-200 text-sm h-11">
-                                <SelectValue placeholder="Выберите товар..." />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {availableProducts.map(p => (
-                                    <SelectItem key={p.id} value={p.id.toString()}>
-                                        {p.name} (Остаток: {p.current_stock})
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <Button 
-                        onClick={handleAddItem} 
-                        disabled={!selectedNewProductId}
-                        className="bg-slate-900 text-white hover:bg-slate-800 transition-all active:scale-95 shadow-md px-6 h-11 shrink-0"
-                    >
-                        <Plus className="h-4 w-4 mr-2" />
-                        Добавить
+                    <Button variant="outline" onClick={() => window.print()}>
+                        <FileDown className="mr-2 h-4 w-4" />
+                        PDF / Печать
                     </Button>
-                </div>
-            </div>
+                    <Button variant="outline" className="text-rose-600 hover:bg-rose-50 border-rose-200" onClick={handleDeleteList}>
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        Удалить
+                    </Button>
+                    <Button onClick={() => router.push(`/clubs/${clubId}/inventory?tab=procurement`)}>
+                        Готово
+                    </Button>
+                </PageHeader>
 
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm mb-8">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
+                    <StatCard label="Сумма заказа" value={`${totalSum.toLocaleString('ru-RU')} ₽`} />
+                    <StatCard label="Всего позиций" value={itemsCount} />
+                    <StatCard
+                        label="Критический запас"
+                        value={criticalItems}
+                        tone={criticalItems > 0 ? "danger" : "neutral"}
+                    />
+                    <StatCard label="Дата плана" value={format(new Date(list.created_at), 'dd.MM.yyyy')} />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Budget Distribution */}
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
+                        <div className="flex-1 space-y-2">
+                            <label className="text-xs font-semibold uppercase text-slate-500 tracking-wider">Распределить бюджет (₽)</label>
+                            <Input 
+                                type="number" 
+                                placeholder="Введите сумму..." 
+                                className="bg-slate-50 border-slate-200 font-semibold h-10"
+                                value={budgetInput}
+                                onChange={(e) => setBudgetInput(e.target.value)}
+                            />
+                        </div>
+                        <Button 
+                            onClick={handleDistributeBudget} 
+                            className="h-10 px-5 shrink-0"
+                        >
+                            Распределить
+                        </Button>
+                    </div>
+
+                    {/* Add Item Bar */}
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200">
+                        <div className="flex-1 space-y-2">
+                            <label className="text-xs font-semibold uppercase text-slate-500 tracking-wider">Добавить товар вручную</label>
+                            <Select value={selectedNewProductId} onValueChange={setSelectedNewProductId}>
+                                <SelectTrigger className="bg-slate-50 border-slate-200 text-sm h-10">
+                                    <SelectValue placeholder="Выберите товар..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {availableProducts.map(p => (
+                                        <SelectItem key={p.id} value={p.id.toString()}>
+                                            {p.name} (Остаток: {p.current_stock})
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <Button 
+                            onClick={handleAddItem} 
+                            disabled={!selectedNewProductId}
+                            className="h-10 px-5 shrink-0"
+                        >
+                            <Plus className="h-4 w-4 mr-1.5" />
+                            Добавить
+                        </Button>
+                    </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                 {/* Desktop Table */}
                 <div className="hidden md:block">
                     <Table>
@@ -477,49 +506,6 @@ export function ProcurementDetailsClient({ clubId, list, initialItems, available
                     ))}
                 </div>
             </div>
-
-            {/* Bottom Actions Desktop */}
-            <div className="hidden md:flex justify-between items-center gap-4">
-                <div className="flex gap-3">
-                    <Button variant="outline" className="gap-2 border-slate-200 bg-white hover:bg-slate-50 transition-all shadow-sm h-11 px-6 font-medium" onClick={copyToClipboard}>
-                        <Copy className="h-4 w-4 text-slate-400" />
-                        Копировать заказ
-                    </Button>
-                    <Button variant="outline" className="gap-2 border-slate-200 bg-white hover:bg-slate-50 transition-all shadow-sm h-11 px-6 font-medium" onClick={() => window.print()}>
-                        <FileDown className="h-4 w-4 text-slate-400" />
-                        PDF / Печать
-                    </Button>
-                </div>
-                <div className="flex gap-3">
-                    <Button variant="outline" className="text-rose-600 border-slate-200 hover:bg-rose-50 hover:border-rose-200 h-11 px-6" onClick={handleDeleteList}>
-                        Удалить список
-                    </Button>
-                    <Button onClick={() => router.push(`/clubs/${clubId}/inventory?tab=procurement`)} className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-10 h-11 shadow-md transition-all active:scale-95">
-                        Готово
-                    </Button>
-                </div>
-            </div>
-
-            {/* Bottom Actions Mobile (Sticky) */}
-            <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-slate-200 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] md:hidden z-50 flex flex-col gap-3">
-                <div className="flex gap-2">
-                    <Button variant="outline" className="flex-1 gap-1.5 text-xs bg-slate-50 border-slate-200" onClick={copyToClipboard}>
-                        <Copy className="h-3.5 w-3.5" />
-                        Копировать
-                    </Button>
-                    <Button variant="outline" className="flex-1 gap-1.5 text-xs bg-slate-50 border-slate-200" onClick={() => window.print()}>
-                        <FileDown className="h-3.5 w-3.5" />
-                        Печать
-                    </Button>
-                </div>
-                <div className="flex gap-2">
-                    <Button variant="outline" className="text-rose-600 border-slate-200 bg-white hover:bg-rose-50 px-4" onClick={handleDeleteList}>
-                        <Trash2 className="h-4 w-4" />
-                    </Button>
-                    <Button onClick={() => router.push(`/clubs/${clubId}/inventory?tab=procurement`)} className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-bold">
-                        Готово
-                    </Button>
-                </div>
             </div>
         </PageShell>
     )

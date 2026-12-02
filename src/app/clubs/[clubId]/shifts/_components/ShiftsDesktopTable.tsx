@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -50,118 +49,132 @@ export function ShiftsDesktopTable({
 }: ShiftsDesktopTableProps) {
   // Drag & Wheel Horizontal Scroll Hooks
   const containerRef = useRef<HTMLDivElement>(null);
-  const fakeScrollRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const scrollTrackRef = useRef<HTMLDivElement>(null);
+  const scrollThumbRef = useRef<HTMLDivElement>(null);
+  const thumbDragRef = useRef<{ startX: number; startScrollLeft: number } | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const dragStartRef = useRef({ x: 0, scrollLeft: 0, hasMoved: false });
   const draggedRef = useRef(false);
 
   // UI Navigation Scroll State
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
-  const [scrollbarStyle, setScrollbarStyle] = useState<React.CSSProperties>({ display: "none" });
-  const [tableScrollWidth, setTableScrollWidth] = useState(0);
+  const [hasOverflow, setHasOverflow] = useState(false);
+
+  const syncScrollMetrics = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const { scrollLeft, scrollWidth, clientWidth } = container;
+    const maxScroll = Math.max(0, scrollWidth - clientWidth);
+    setHasOverflow(maxScroll > 2);
+    setCanScrollLeft(scrollLeft > 4);
+    setCanScrollRight(scrollLeft < maxScroll - 4);
+
+    const track = scrollTrackRef.current;
+    const thumb = scrollThumbRef.current;
+    if (track && thumb && maxScroll > 0) {
+      const trackWidth = track.clientWidth;
+      const thumbWidth = Math.max(40, Math.round((clientWidth / scrollWidth) * trackWidth));
+      const maxThumbOffset = Math.max(0, trackWidth - thumbWidth);
+      const offset = (scrollLeft / maxScroll) * maxThumbOffset;
+      thumb.style.width = `${thumbWidth}px`;
+      thumb.style.transform = `translate3d(${offset}px, 0, 0)`;
+    }
+  }, []);
 
   const scrollTable = (direction: "left" | "right") => {
     const container = containerRef.current;
     if (!container) return;
-    const amount = container.clientWidth * 0.4;
+    const amount = Math.max(220, container.clientWidth * 0.45);
     container.scrollBy({
       left: direction === "left" ? -amount : amount,
       behavior: "smooth",
     });
   };
 
-  const handleFakeScroll = () => {
-    const container = containerRef.current;
-    const fake = fakeScrollRef.current;
-    if (!container || !fake) return;
-
-    if (Math.abs(container.scrollLeft - fake.scrollLeft) > 1) {
-      container.scrollLeft = fake.scrollLeft;
-    }
-  };
-
-  // Sync scrollbar state, handle wheel events, and handle size/intersection changes
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const handleWheel = (e: WheelEvent) => {
-      if (container.scrollWidth > container.clientWidth) {
-        if (e.deltaY !== 0) {
-          e.preventDefault();
-          container.scrollLeft += e.deltaY * 1.2;
-        }
+      if (container.scrollWidth > container.clientWidth && e.deltaY !== 0) {
+        e.preventDefault();
+        container.scrollLeft += e.deltaY;
       }
     };
 
     const handleScroll = () => {
-      const fake = fakeScrollRef.current;
-      if (fake && Math.abs(fake.scrollLeft - container.scrollLeft) > 1) {
-        fake.scrollLeft = container.scrollLeft;
-      }
-      setCanScrollLeft(container.scrollLeft > 5);
-      setCanScrollRight(
-        container.scrollLeft + container.clientWidth < container.scrollWidth - 5
-      );
-    };
-
-    const updateVisibility = () => {
-      const rect = container.getBoundingClientRect();
-      const bottomIsOffscreen = rect.bottom > window.innerHeight;
-      const topIsOnscreen = rect.top < window.innerHeight;
-
-      setTableScrollWidth(container.scrollWidth);
-
-      if (bottomIsOffscreen && topIsOnscreen && container.scrollWidth > container.clientWidth) {
-        setScrollbarStyle({
-          position: "fixed",
-          bottom: 0,
-          left: rect.left,
-          width: rect.width,
-          display: "block",
-        });
-      } else {
-        setScrollbarStyle({
-          display: "none",
-        });
-      }
+      if (scrollRafRef.current !== null) return;
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        syncScrollMetrics();
+      });
     };
 
     container.addEventListener("wheel", handleWheel, { passive: false });
-    container.addEventListener("scroll", handleScroll);
+    container.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", syncScrollMetrics);
 
-    // Listen to main scroll container (<main> element) and window scroll/resize
-    const mainElement = document.querySelector("main") || window;
-    mainElement.addEventListener("scroll", updateVisibility);
-    window.addEventListener("scroll", updateVisibility);
-    window.addEventListener("resize", updateVisibility);
-
-    // ResizeObserver on the container to capture layout changes
-    const resizeObserver = new ResizeObserver(() => {
-      handleScroll();
-      updateVisibility();
-    });
+    const resizeObserver = new ResizeObserver(syncScrollMetrics);
     resizeObserver.observe(container);
-
-    // Initial check
-    setTimeout(() => {
-      handleScroll();
-      updateVisibility();
-    }, 100);
+    if (tableRef.current) resizeObserver.observe(tableRef.current);
+    const rafId = requestAnimationFrame(syncScrollMetrics);
 
     return () => {
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+      cancelAnimationFrame(rafId);
       container.removeEventListener("wheel", handleWheel);
       container.removeEventListener("scroll", handleScroll);
-      mainElement.removeEventListener("scroll", updateVisibility);
-      window.removeEventListener("scroll", updateVisibility);
-      window.removeEventListener("resize", updateVisibility);
+      window.removeEventListener("resize", syncScrollMetrics);
       resizeObserver.disconnect();
     };
-  }, [sortedShifts, activeColumns]);
+  }, [sortedShifts, activeColumns, syncScrollMetrics]);
+
+  const handleThumbMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const container = containerRef.current;
+    const track = scrollTrackRef.current;
+    const thumb = scrollThumbRef.current;
+    if (!container || !track || !thumb) return;
+
+    thumbDragRef.current = { startX: e.clientX, startScrollLeft: container.scrollLeft };
+
+    const handleMove = (moveEvent: MouseEvent) => {
+      const drag = thumbDragRef.current;
+      if (!drag) return;
+      const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+      const maxThumbOffset = Math.max(1, track.clientWidth - thumb.clientWidth);
+      const dx = moveEvent.clientX - drag.startX;
+      container.scrollLeft = drag.startScrollLeft + (dx / maxThumbOffset) * maxScroll;
+    };
+
+    const handleUp = () => {
+      thumbDragRef.current = null;
+      window.removeEventListener("mousemove", handleMove);
+      window.removeEventListener("mouseup", handleUp);
+    };
+
+    window.addEventListener("mousemove", handleMove);
+    window.addEventListener("mouseup", handleUp);
+  };
+
+  const handleTrackClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target === scrollThumbRef.current) return;
+    const container = containerRef.current;
+    const track = scrollTrackRef.current;
+    if (!container || !track) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+    container.scrollTo({ left: ratio * maxScroll, behavior: "smooth" });
+  };
 
   // Mouse drag-to-scroll handlers
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return; // Left click only
+    if (e.button !== 0) return;
     const container = containerRef.current;
     if (!container) return;
 
@@ -177,7 +190,7 @@ export function ShiftsDesktopTable({
     const container = containerRef.current;
     if (!container || container.getAttribute("data-dragging") !== "true") return;
 
-    e.preventDefault(); // Prevent text selection and browser defaults
+    e.preventDefault();
 
     const start = dragStartRef.current;
     const dx = e.clientX - start.x;
@@ -187,7 +200,7 @@ export function ShiftsDesktopTable({
       draggedRef.current = true;
     }
 
-    container.scrollLeft = start.scrollLeft - dx * 1.5;
+    container.scrollLeft = start.scrollLeft - dx * 1.2;
   };
 
   const handleMouseUpOrLeave = () => {
@@ -248,33 +261,7 @@ export function ShiftsDesktopTable({
   };
 
   return (
-    <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm relative group">
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `
-        .custom-scrollbar {
-          scrollbar-width: thin;
-          scrollbar-color: #cbd5e1 #f8fafc;
-        }
-        .custom-scrollbar::-webkit-scrollbar {
-          height: 10px;
-          width: 8px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: #f8fafc;
-          border-radius: 9999px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #cbd5e1;
-          border-radius: 9999px;
-          border: 2px solid #f8fafc;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: #94a3b8;
-        }
-      `,
-        }}
-      />
+    <div className="hidden md:block bg-white rounded-2xl border border-slate-200 relative group">
       <div
         ref={containerRef}
         onMouseDown={handleMouseDown}
@@ -282,10 +269,10 @@ export function ShiftsDesktopTable({
         onMouseUp={handleMouseUpOrLeave}
         onMouseLeave={handleMouseUpOrLeave}
         onClickCapture={handleClickCapture}
-        className="overflow-x-auto select-none cursor-grab active:cursor-grabbing transition-all scroll-smooth custom-scrollbar"
+        className="overflow-x-auto rounded-2xl select-none cursor-grab active:cursor-grabbing [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        <Table>
-          <TableHeader className="bg-slate-50/95 backdrop-blur-sm sticky top-0 z-10 border-b border-slate-200 shadow-[inset_0_-1px_0_0_#e2e8f0]">
+        <table ref={tableRef} className="w-full caption-bottom text-sm">
+          <TableHeader className="bg-slate-50 border-b border-slate-200">
             <TableRow className="hover:bg-transparent">
               {activeColumns.map((colKey: string) => {
                 switch (colKey) {
@@ -293,11 +280,11 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key="check_in"
-                        className="h-12 cursor-pointer select-none text-slate-500 font-medium whitespace-nowrap"
+                        className="h-11 px-3 cursor-pointer select-none text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap"
                         onClick={() => onSort("check_in")}
                       >
-                        <div className="flex items-center gap-2">
-                          Дата <ArrowUpDown className="h-3 w-3 opacity-50" />
+                        <div className="flex items-center gap-1.5">
+                          Дата <ArrowUpDown className="h-3 w-3 opacity-60" />
                         </div>
                       </TableHead>
                     );
@@ -305,7 +292,7 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key="shift_type"
-                        className="h-12 text-slate-500 font-medium whitespace-nowrap"
+                        className="h-11 px-3 text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap"
                       >
                         Смена
                       </TableHead>
@@ -314,11 +301,11 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key="employee_name"
-                        className="h-12 cursor-pointer select-none text-slate-500 font-medium whitespace-nowrap"
+                        className="h-11 px-3 cursor-pointer select-none text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap"
                         onClick={() => onSort("employee_name")}
                       >
-                        <div className="flex items-center gap-2">
-                          Сотрудник <ArrowUpDown className="h-3 w-3 opacity-50" />
+                        <div className="flex items-center gap-1.5">
+                          Сотрудник <ArrowUpDown className="h-3 w-3 opacity-60" />
                         </div>
                       </TableHead>
                     );
@@ -326,11 +313,11 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key="total_income"
-                        className="h-12 text-right cursor-pointer select-none text-emerald-600 font-bold whitespace-nowrap"
+                        className="h-11 px-3 text-right cursor-pointer select-none text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap"
                         onClick={() => onSort("total_income")}
                       >
-                        <div className="flex items-center justify-end gap-2">
-                          Выручка <ArrowUpDown className="h-3 w-3 opacity-50" />
+                        <div className="flex items-center justify-end gap-1.5">
+                          Выручка <ArrowUpDown className="h-3 w-3 opacity-60" />
                         </div>
                       </TableHead>
                     );
@@ -338,7 +325,7 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key="cash_income"
-                        className="h-12 text-right text-slate-500 font-medium whitespace-nowrap"
+                        className="h-11 px-3 text-right text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap"
                       >
                         Наличные
                       </TableHead>
@@ -347,7 +334,7 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key="card_income"
-                        className="h-12 text-right text-slate-500 font-medium whitespace-nowrap"
+                        className="h-11 px-3 text-right text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap"
                       >
                         Безнал
                       </TableHead>
@@ -356,7 +343,7 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key="expenses"
-                        className="h-12 text-right text-slate-500 font-medium whitespace-nowrap"
+                        className="h-11 px-3 text-right text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap"
                       >
                         Расходы
                       </TableHead>
@@ -365,7 +352,7 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key="average_check"
-                        className="h-12 text-right text-slate-500 font-medium whitespace-nowrap"
+                        className="h-11 px-3 text-right text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap"
                       >
                         Средний чек
                       </TableHead>
@@ -374,7 +361,7 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key="status"
-                        className="h-12 text-right text-slate-500 font-medium whitespace-nowrap"
+                        className="h-11 px-3 text-right text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap"
                       >
                         Статус
                       </TableHead>
@@ -385,7 +372,7 @@ export function ShiftsDesktopTable({
                     return (
                       <TableHead
                         key={field.metric_key}
-                        className="h-12 text-right text-slate-500 font-medium whitespace-nowrap min-w-25 max-w-37.5 truncate"
+                        className="h-11 px-3 text-right text-xs uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap min-w-24 max-w-36 truncate"
                         title={field.custom_label || field.label || field.metric_key}
                       >
                         {field.custom_label || field.label || field.metric_key}
@@ -412,7 +399,7 @@ export function ShiftsDesktopTable({
                     switch (colKey) {
                       case "check_in":
                         return (
-                          <TableCell key="check_in" className="py-4 whitespace-nowrap">
+                          <TableCell key="check_in" className="py-3 px-3 whitespace-nowrap">
                             <div
                               className={cn(
                                 "font-medium",
@@ -434,7 +421,7 @@ export function ShiftsDesktopTable({
                         );
                       case "shift_type":
                         return (
-                          <TableCell key="shift_type" className="py-4 whitespace-nowrap">
+                          <TableCell key="shift_type" className="py-3 px-3 whitespace-nowrap">
                             {(() => {
                               const hours = Number(shift.total_hours) || 0;
                               const isSutki = hours >= 20;
@@ -476,7 +463,7 @@ export function ShiftsDesktopTable({
                         return (
                           <TableCell
                             key="employee_name"
-                            className="py-4 whitespace-nowrap font-medium text-slate-900"
+                            className="py-3 px-3 whitespace-nowrap font-medium text-slate-900"
                           >
                             <div>{shift.employee_name || "Неизвестно"}</div>
                             <div className="text-xs text-slate-500 mt-0.5">
@@ -496,7 +483,7 @@ export function ShiftsDesktopTable({
                         );
                       case "total_income":
                         return (
-                          <TableCell key="total_income" className="py-4 text-right whitespace-nowrap">
+                          <TableCell key="total_income" className="py-3 px-3 text-right whitespace-nowrap">
                             {shift.report_mode === "NO_REPORT" ? (
                               <span className="font-bold text-slate-400 tabular-nums text-base">
                                 —
@@ -512,7 +499,7 @@ export function ShiftsDesktopTable({
                         return (
                           <TableCell
                             key="cash_income"
-                            className="py-4 text-right font-medium text-slate-600 tabular-nums whitespace-nowrap"
+                            className="py-3 px-3 text-right font-medium text-slate-600 tabular-nums whitespace-nowrap"
                           >
                             {shift.report_mode === "NO_REPORT"
                               ? "-"
@@ -523,7 +510,7 @@ export function ShiftsDesktopTable({
                         return (
                           <TableCell
                             key="card_income"
-                            className="py-4 text-right font-medium text-slate-600 tabular-nums whitespace-nowrap"
+                            className="py-3 px-3 text-right font-medium text-slate-600 tabular-nums whitespace-nowrap"
                           >
                             {shift.report_mode === "NO_REPORT"
                               ? "-"
@@ -534,7 +521,7 @@ export function ShiftsDesktopTable({
                         return (
                           <TableCell
                             key="expenses"
-                            className="py-4 text-right font-medium text-rose-600 tabular-nums whitespace-nowrap"
+                            className="py-3 px-3 text-right font-medium text-rose-600 tabular-nums whitespace-nowrap"
                           >
                             {shift.report_mode === "NO_REPORT"
                               ? "-"
@@ -545,7 +532,7 @@ export function ShiftsDesktopTable({
                         return (
                           <TableCell
                             key="average_check"
-                            className="py-4 text-right font-medium text-blue-600 tabular-nums whitespace-nowrap"
+                            className="py-3 px-3 text-right font-medium text-slate-900 tabular-nums whitespace-nowrap"
                           >
                             {shift.report_mode === "NO_REPORT" ? (
                               "—"
@@ -564,7 +551,7 @@ export function ShiftsDesktopTable({
                         );
                       case "status":
                         return (
-                          <TableCell key="status" className="py-4 text-right whitespace-nowrap">
+                          <TableCell key="status" className="py-3 px-3 text-right whitespace-nowrap">
                             {getStatusBadge(shift)}
                           </TableCell>
                         );
@@ -574,7 +561,7 @@ export function ShiftsDesktopTable({
                         return (
                           <TableCell
                             key={field.metric_key}
-                            className="py-4 text-right text-slate-500 tabular-nums whitespace-nowrap"
+                            className="py-3 px-3 text-right text-slate-500 tabular-nums whitespace-nowrap"
                           >
                             {shift.report_mode === "NO_REPORT"
                               ? "-"
@@ -594,44 +581,42 @@ export function ShiftsDesktopTable({
               );
             })}
           </TableBody>
-        </Table>
+        </table>
       </div>
 
-      {/* Sticky Horizontal Scrollbar */}
-      <div
-        ref={fakeScrollRef}
-        onScroll={handleFakeScroll}
-        className="fixed bottom-0 overflow-x-auto z-40 bg-slate-50 border-t border-slate-200 custom-scrollbar shadow-lg"
-        style={{
-          ...scrollbarStyle,
-          height: "12px",
-        }}
-      >
-        <div style={{ width: tableScrollWidth, height: "1px" }} />
-      </div>
-
-      {/* Floating UI Scroll Buttons */}
-      {canScrollLeft && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            scrollTable("left");
-          }}
-          className="absolute left-4 top-1/2 -translate-y-1/2 z-20 flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-lg border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-black active:scale-95 transition-all duration-200"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-      )}
-      {canScrollRight && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            scrollTable("right");
-          }}
-          className="absolute right-4 top-1/2 -translate-y-1/2 z-20 flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-lg border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-black active:scale-95 transition-all duration-200"
-        >
-          <ChevronRight className="h-6 w-6" />
-        </button>
+      {/* UI Horizontal Scrollbar (sticky so always visible while table is in view) */}
+      {hasOverflow && (
+        <div className="sticky bottom-2 z-20 mx-4 mb-2 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 backdrop-blur-sm px-2 py-1">
+          <button
+            type="button"
+            disabled={!canScrollLeft}
+            onClick={() => scrollTable("left")}
+            aria-label="Прокрутить таблицу влево"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 disabled:pointer-events-none"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <div
+            ref={scrollTrackRef}
+            onClick={handleTrackClick}
+            className="relative h-1.5 flex-1 cursor-pointer rounded-full bg-slate-100"
+          >
+            <div
+              ref={scrollThumbRef}
+              onMouseDown={handleThumbMouseDown}
+              className="absolute left-0 top-0 h-full cursor-grab rounded-full bg-slate-300 transition-colors hover:bg-slate-500 active:cursor-grabbing active:bg-slate-700"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={!canScrollRight}
+            onClick={() => scrollTable("right")}
+            aria-label="Прокрутить таблицу вправо"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30 disabled:pointer-events-none"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
     </div>
   );

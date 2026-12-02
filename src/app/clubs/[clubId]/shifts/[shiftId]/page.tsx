@@ -43,10 +43,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { PageShell, PageSkeleton, PillTabs } from "@/components/layout/PageShell";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { getMetricValue } from "../_utils";
+import {
+  NON_METRIC_REPORT_KEYS,
+  extractShiftExpensesList,
+} from "@/lib/shift-metrics";
 
 interface OwnerCorrectionChange {
   field: string;
@@ -454,9 +460,9 @@ export default function ShiftDetailsPage() {
     (currentShift: Shift) => {
       const nextCheckIn = formatForInput(currentShift.check_in);
       const nextCheckOut = formatForInput(currentShift.check_out);
-      setEditCashIncome(String(currentShift.cash_income || 0));
-      setEditCardIncome(String(currentShift.card_income || 0));
-      setEditExpenses(String(currentShift.expenses || 0));
+      setEditCashIncome(String(getMetricValue(currentShift, "cash_income")));
+      setEditCardIncome(String(getMetricValue(currentShift, "card_income")));
+      setEditExpenses(String(getMetricValue(currentShift, "expenses")));
       setEditComment(currentShift.report_comment || "");
       setEditOwnerNotes(currentShift.owner_notes || "");
       setEditCheckIn(nextCheckIn);
@@ -502,41 +508,6 @@ export default function ShiftDetailsPage() {
     [clubTimezone],
   );
 
-  const getMetricValue = useCallback((currentShift: Shift, field: string) => {
-    if (
-      field === "expenses" ||
-      field === "cash_income" ||
-      field === "card_income"
-    ) {
-      const keyMap: Record<string, string> = {
-        expenses: "expenses_cash",
-        cash_income: "cash_income",
-        card_income: "card_income",
-      };
-      const reportKey = keyMap[field];
-      const reportVal = currentShift.report_data?.[reportKey];
-      if (reportVal !== undefined) {
-        if (Array.isArray(reportVal)) {
-          return reportVal.reduce(
-            (sum, item: any) => sum + (Number(item.amount) || 0),
-            0,
-          );
-        }
-        return parseFloat(String(reportVal)) || 0;
-      }
-      return Number((currentShift as any)[field]) || 0;
-    }
-
-    const val = currentShift.report_data?.[field];
-    if (Array.isArray(val)) {
-      return val.reduce(
-        (sum, item: any) => sum + (Number(item.amount) || 0),
-        0,
-      );
-    }
-    return parseFloat(String(val)) || 0;
-  }, []);
-
   const calculateShiftTotalIncome = useCallback(
     (currentShift: Shift) => {
       const cash = getMetricValue(currentShift, "cash_income");
@@ -551,7 +522,7 @@ export default function ShiftDetailsPage() {
         );
       return cash + card + customIncome;
     },
-    [getMetricValue, reportFields],
+    [reportFields],
   );
 
   const formatMoney = useCallback(
@@ -937,8 +908,7 @@ export default function ShiftDetailsPage() {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#FAFAFA] flex-col font-sans text-slate-900 selection:bg-black/10">
-      <main className="mx-auto max-w-5xl w-full flex-1 px-4 sm:px-6 md:px-8 py-8 md:py-12 lg:py-20">
+    <PageShell maxWidth="6xl">
         {/* Header */}
         <div className="mb-10">
           <Button
@@ -1002,9 +972,7 @@ export default function ShiftDetailsPage() {
         </div>
 
         {isLoading || !shift ? (
-          <div className="flex flex-1 items-center justify-center py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
-          </div>
+          <PageSkeleton />
         ) : (
           <div className="space-y-8 pb-24 md:pb-0">
             {/* Status Badges */}
@@ -1438,38 +1406,17 @@ export default function ShiftDetailsPage() {
               onValueChange={setActiveTab}
               className="w-full"
             >
-              <TabsList className="w-full justify-start overflow-x-auto bg-transparent border-b border-slate-200 rounded-none h-auto p-0 gap-6">
-                <TabsTrigger
-                  value="overview"
-                  className="data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none border-b-2 border-transparent data-[state=active]:border-black data-[state=active]:text-black text-slate-500 font-medium px-1 py-3 h-auto"
-                >
-                  Обзор
-                </TabsTrigger>
-                <TabsTrigger
-                  value="checklists"
-                  className="data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none border-b-2 border-transparent data-[state=active]:border-black data-[state=active]:text-black text-slate-500 font-medium px-1 py-3 h-auto"
-                >
-                  Чеклисты
-                </TabsTrigger>
-                <TabsTrigger
-                  value="products"
-                  className="data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none border-b-2 border-transparent data-[state=active]:border-black data-[state=active]:text-black text-slate-500 font-medium px-1 py-3 h-auto"
-                >
-                  Товары
-                </TabsTrigger>
-                <TabsTrigger
-                  value="inventory"
-                  className="data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none border-b-2 border-transparent data-[state=active]:border-black data-[state=active]:text-black text-slate-500 font-medium px-1 py-3 h-auto"
-                >
-                  Инвентаризация
-                </TabsTrigger>
-                <TabsTrigger
-                  value="maintenance"
-                  className="data-[state=active]:bg-transparent data-[state=active]:shadow-none rounded-none border-b-2 border-transparent data-[state=active]:border-black data-[state=active]:text-black text-slate-500 font-medium px-1 py-3 h-auto"
-                >
-                  Обслуживание
-                </TabsTrigger>
-              </TabsList>
+              <PillTabs
+                items={[
+                  { value: "overview", label: "Обзор" },
+                  { value: "checklists", label: "Чеклисты" },
+                  { value: "products", label: "Товары" },
+                  { value: "inventory", label: "Инвентаризация" },
+                  { value: "maintenance", label: "Обслуживание" },
+                ]}
+                value={activeTab}
+                onChange={setActiveTab}
+              />
 
               <TabsContent value="overview" className="space-y-8 mt-6">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
@@ -1553,26 +1500,34 @@ export default function ShiftDetailsPage() {
                                 return getOrderIndex(a) - getOrderIndex(b);
                                })
                               .map((key) => {
-                                const excludedKeys = new Set([
-                                  "cash", "card", "cash_diff", "actual_cash", "expected_cash", "total_revenue"
-                                ]);
-                                if (key.startsWith("_") || key === "has_discrepancies" || key === "discrepancy_details" || excludedKeys.has(key)) return null;
+                                if (key.startsWith("_") || NON_METRIC_REPORT_KEYS.has(key)) return null;
 
                                 const hasExpensesCash = details?.metric_labels?.["expenses_cash"] !== undefined;
                                 if (key === "expenses" && hasExpensesCash) return null;
 
                                 const label = details?.metric_labels?.[key];
-                                let value = shift.report_data?.[key] !== undefined ? shift.report_data[key] : 0;
-                                if (key === "expenses_cash") {
-                                  value = shift.report_data?.expenses || shift.report_data?.expenses_cash || 0;
-                                }
-
-                                // Special expandable row for expenses
                                 const isExpensesKey =
                                   (key === "expenses_cash") ||
                                   (key === "expenses" && !hasExpensesCash);
+
+                                let value: any = shift.report_data?.[key] !== undefined ? shift.report_data[key] : 0;
+                                if (key === "cash_income" || key === "card_income") {
+                                  value = getMetricValue(shift, key);
+                                } else if (isExpensesKey) {
+                                  value = getMetricValue(shift, "expenses");
+                                }
+
+                                // Special expandable row for expenses (from shift_expenses table or report_data array)
+                                const dbExpensesList = (details as any)?.expenses_list ?? [];
                                 const expensesList =
-                                  (details as any)?.expenses_list ?? [];
+                                  dbExpensesList.length > 0
+                                    ? dbExpensesList
+                                    : extractShiftExpensesList(shift).map((item, idx) => ({
+                                        id: `report-exp-${idx}`,
+                                        amount: item.amount,
+                                        description: item.comment,
+                                        created_at: item.created_at,
+                                      }));
                                 const hasExpenseDetails =
                                   isExpensesKey &&
                                   expensesList.length > 0;
@@ -1585,6 +1540,14 @@ export default function ShiftDetailsPage() {
                                 const hasFieldDiscrepancy = typeof discrepancy === "number" && discrepancy !== 0;
 
                                 const formatVal = (val: any) => {
+                                  if (Array.isArray(val)) {
+                                    const total = val.reduce(
+                                      (sum: number, item: any) =>
+                                        sum + (parseFloat(String(item?.amount ?? 0).replace(/\s+/g, "").replace(",", ".")) || 0),
+                                      0,
+                                    );
+                                    return `${total.toLocaleString("ru-RU")} ₽`;
+                                  }
                                   if (key === "receipts_count") return `${Number(val).toLocaleString("ru-RU")} шт`;
                                   const num = Number(val);
                                   return isNaN(num) ? String(val) : `${num.toLocaleString("ru-RU")} ₽`;
@@ -1666,12 +1629,14 @@ export default function ShiftDetailsPage() {
                                                   Без комментария
                                                 </span>
                                               )}
-                                              <span className="text-xs text-slate-400">
-                                                {format(
-                                                  new Date(exp.created_at),
-                                                  "HH:mm",
-                                                )}
-                                              </span>
+                                              {exp.created_at && (
+                                                <span className="text-xs text-slate-400">
+                                                  {format(
+                                                    new Date(exp.created_at),
+                                                    "HH:mm",
+                                                  )}
+                                                </span>
+                                              )}
                                             </div>
                                           </TableCell>
                                           <TableCell className="text-right py-2.5 text-sm font-semibold text-rose-600 tabular-nums">
@@ -2671,7 +2636,6 @@ export default function ShiftDetailsPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </main>
-    </div>
+    </PageShell>
   );
 }

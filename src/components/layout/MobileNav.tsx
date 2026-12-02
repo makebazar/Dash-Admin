@@ -1,14 +1,19 @@
 "use client"
 
 import { Menu, MessageSquare } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden"
 
-export function MobileNav({ children }: { children: React.ReactNode }) {
+export function MobileNav({
+    children,
+    clubName,
+}: {
+    children: React.ReactNode
+    clubName?: string | null
+}) {
     const [open, setOpen] = useState(false)
     const [unreadChatCount, setUnreadChatCount] = useState(0)
     const pathname = usePathname()
@@ -46,50 +51,61 @@ export function MobileNav({ children }: { children: React.ReactNode }) {
     }
 
     return (
-        <div className="flex items-center justify-between px-3 py-2.5 border-b md:hidden bg-background sticky top-0 z-40">
-            <div className="flex items-center">
-                <Sheet open={open} onOpenChange={setOpen}>
-                    <SheetTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-9 w-9">
-                            <Menu className="h-5 w-5" />
-                        </Button>
-                    </SheetTrigger>
-                    <SheetContent side="left" className="p-0 w-80">
-                        <VisuallyHidden.Root>
-                            <SheetTitle>Навигация</SheetTitle>
-                        </VisuallyHidden.Root>
-                        <div
-                            className="h-full"
-                            onClick={(e) => {
-                                if (
-                                    (e.target as HTMLElement).closest('a') ||
-                                    (e.target as HTMLElement).closest('button')
-                                ) {
-                                    setOpen(false)
-                                }
-                            }}
-                        >
-                            {children}
-                        </div>
-                    </SheetContent>
-                </Sheet>
-                <span className="ml-2.5 font-semibold text-base tracking-tight">DashAdmin</span>
-            </div>
-
-            {clubId && (
-                <Link
-                    href={`/clubs/${clubId}/chat`}
-                    aria-label="Чат клуба"
-                    className="relative flex h-9 w-9 items-center justify-center rounded-lg text-foreground hover:bg-muted transition-colors"
-                >
-                    <MessageSquare className="h-5 w-5" />
-                    {unreadChatCount > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-semibold tabular-nums text-background">
-                            {unreadChatCount > 99 ? "99+" : unreadChatCount}
+        <>
+            <header className="fixed inset-x-0 top-0 z-40 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-slate-200/80 bg-white/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden">
+                <div className="flex min-w-0 items-center gap-2">
+                    <Sheet open={open} onOpenChange={setOpen}>
+                        <SheetTrigger asChild>
+                            <button
+                                type="button"
+                                aria-label="Открыть меню"
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-100 active:scale-95"
+                            >
+                                <Menu className="h-5 w-5" />
+                            </button>
+                        </SheetTrigger>
+                        <SheetContent side="left" className="w-[85vw] max-w-80 border-r border-slate-200 p-0">
+                            <VisuallyHidden.Root>
+                                <SheetTitle>Навигация</SheetTitle>
+                            </VisuallyHidden.Root>
+                            <div
+                                className="h-full"
+                                onClick={(e) => {
+                                    if (
+                                        (e.target as HTMLElement).closest('a') ||
+                                        (e.target as HTMLElement).closest('button')
+                                    ) {
+                                        setOpen(false)
+                                    }
+                                }}
+                            >
+                                {children}
+                            </div>
+                        </SheetContent>
+                    </Sheet>
+                    <Link href={clubId ? `/clubs/${clubId}` : "/dashboard"} className="min-w-0">
+                        <span className="block truncate text-sm font-bold tracking-tight text-slate-900">
+                            {clubName || "DashAdmin"}
                         </span>
-                    )}
-                </Link>
-            )}
-        </div>
+                    </Link>
+                </div>
+
+                {clubId && (
+                    <Link
+                        href={`/clubs/${clubId}/chat`}
+                        aria-label="Чат клуба"
+                        className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-100 active:scale-95"
+                    >
+                        <MessageSquare className="h-5 w-5" />
+                        {unreadChatCount > 0 && (
+                            <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-900 px-1 text-[10px] font-bold tabular-nums text-white">
+                                {unreadChatCount > 99 ? "99+" : unreadChatCount}
+                            </span>
+                        )}
+                    </Link>
+                )}
+            </header>
+            <div className="h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 md:hidden" aria-hidden="true" />
+        </>
     )
 }

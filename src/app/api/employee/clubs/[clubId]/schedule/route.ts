@@ -121,14 +121,16 @@ export async function GET(
       throw new Error(`Employee query failed: ${err.message}`);
     }
 
-    // Get schedule for these employees
+    // Get schedule + replacement metadata for these employees
     let schedule: Record<string, Record<string, string>> = {};
+    const scheduleMeta: Record<string, Record<string, { status: string; replaced_by_user_id: string | null; replaces_user_id: string | null; note: string | null }>> = {};
     if (employees.length > 0) {
       const employeeIds = employees.map((e) => e.id); // Should be UUIDs
       try {
-        // We need to pass the array of IDs to the query using ANY
         const scheduleRes = await query(
-          `SELECT user_id, TO_CHAR(date, 'YYYY-MM-DD') as date, shift_type
+          `SELECT user_id, TO_CHAR(date, 'YYYY-MM-DD') as date, shift_type,
+                  COALESCE(attendance_status, 'PLANNED') as attendance_status,
+                  replaced_by_user_id, replaces_user_id, note
                      FROM work_schedules
                      WHERE club_id = $1
                      AND date >= $2 AND date <= $3
@@ -140,6 +142,20 @@ export async function GET(
         scheduleRes.rows.forEach((row: any) => {
           if (!scheduleMap[row.user_id]) scheduleMap[row.user_id] = {};
           scheduleMap[row.user_id][row.date] = row.shift_type;
+          if (
+            row.attendance_status !== "PLANNED" ||
+            row.replaced_by_user_id ||
+            row.replaces_user_id ||
+            row.note
+          ) {
+            if (!scheduleMeta[row.user_id]) scheduleMeta[row.user_id] = {};
+            scheduleMeta[row.user_id][row.date] = {
+              status: row.attendance_status || "PLANNED",
+              replaced_by_user_id: row.replaced_by_user_id || null,
+              replaces_user_id: row.replaces_user_id || null,
+              note: row.note || null,
+            };
+          }
         });
         schedule = scheduleMap;
       } catch (err: any) {
@@ -151,10 +167,107 @@ export async function GET(
     return NextResponse.json({
       employees,
       schedule,
+      scheduleMeta,
       clubSettings,
+      currentUserId: access.userId || userId || null,
     });
   } catch (error: any) {
     console.error("Schedule API error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ clubId: string }> },
+) {
+  try {
+    const { clubId } = await params;
+    const access = await getEmployeeRoleAccess(clubId);
+    const currentUserId = String(access.userId);
+    const body = await request.json();
+
+    if (body.action === "replace") {
+      const { fromUserId, toUserId, date, shiftType, reason } = body;
+      if (!date || !toUserId || String(fromUserId) !== currentUserId || String(toUserId) === currentUserId) {
+        return NextResponse.json({ error: "Можно указать замену только на свою смену" }, { status: 403 });
+      }
+
+      const memberCheck = await query(
+        `SELECT 1 FROM club_employees WHERE club_id = $1 AND user_id = $2 AND dismissed_at IS NULL
+         UNION ALL
+         SELECT 1 FROM clubs WHERE id = $1 AND owner_id = $2
+         LIMIT 1`,
+        [clubId, toUserId],
+      );
+      if (memberCheck.rows.length === 0) {
+        return NextResponse.json({ error: "Сотрудник не найден в клубе" }, { status: 400 });
+      }
+
+      const existingRes = await query(
+        `SELECT shift_type FROM work_schedules WHERE club_id = $1 AND user_id = $2 AND date = $3`,
+        [clubId, currentUserId, date],
+      );
+      const effectiveShiftType = existingRes.rows[0]?.shift_type || shiftType || "DAY";
+      const cleanNote = typeof reason === "string" && reason.trim() ? reason.trim() : null;
+
+      await query(
+        `INSERT INTO work_schedules (club_id, user_id, date, shift_type, attendance_status, replaced_by_user_id, replaces_user_id, note)
+         VALUES ($1, $2, $3, $4, 'REPLACED', $5, NULL, $6)
+         ON CONFLICT (club_id, user_id, date)
+         DO UPDATE SET
+           attendance_status = 'REPLACED',
+           replaced_by_user_id = EXCLUDED.replaced_by_user_id,
+           replaces_user_id = NULL,
+           note = EXCLUDED.note`,
+        [clubId, currentUserId, date, effectiveShiftType, toUserId, cleanNote],
+      );
+
+      await query(
+        `INSERT INTO work_schedules (club_id, user_id, date, shift_type, attendance_status, replaced_by_user_id, replaces_user_id, note)
+         VALUES ($1, $2, $3, $4, 'PLANNED', NULL, $5, $6)
+         ON CONFLICT (club_id, user_id, date)
+         DO UPDATE SET
+           shift_type = EXCLUDED.shift_type,
+           attendance_status = 'PLANNED',
+           replaced_by_user_id = NULL,
+           replaces_user_id = EXCLUDED.replaces_user_id,
+           note = EXCLUDED.note`,
+        [clubId, toUserId, date, effectiveShiftType, currentUserId, cleanNote],
+      );
+
+      return NextResponse.json({ success: true });
+    }
+
+    if (body.action === "clear_replacement") {
+      const { userId, date } = body;
+      if (!date || String(userId) !== currentUserId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const metaRes = await query(
+        `SELECT replaced_by_user_id FROM work_schedules WHERE club_id = $1 AND user_id = $2 AND date = $3`,
+        [clubId, currentUserId, date],
+      );
+      const replacedBy = metaRes.rows[0]?.replaced_by_user_id;
+      await query(
+        `UPDATE work_schedules
+         SET attendance_status = 'PLANNED', replaced_by_user_id = NULL, note = NULL
+         WHERE club_id = $1 AND user_id = $2 AND date = $3`,
+        [clubId, currentUserId, date],
+      );
+      if (replacedBy) {
+        await query(
+          `DELETE FROM work_schedules
+           WHERE club_id = $1 AND user_id = $2 AND date = $3 AND replaces_user_id = $4`,
+          [clubId, replacedBy, date, currentUserId],
+        );
+      }
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+  } catch (error: any) {
+    const status = error?.status || 500;
+    return NextResponse.json({ error: error.message || "Error" }, { status });
   }
 }

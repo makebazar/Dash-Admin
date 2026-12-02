@@ -409,16 +409,16 @@ export function SalesTab({
     return (
       <div className="space-y-4">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-card p-4 rounded-xl border shadow-sm gap-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 rounded-2xl border border-slate-200 gap-4">
           <div className="flex flex-col">
-            <h3 className="font-bold text-foreground">Управление продажами</h3>
-            <p className="text-xs text-muted-foreground">
+            <h3 className="font-bold text-slate-900">Управление продажами</h3>
+            <p className="text-xs text-slate-500">
               Ручное добавление и корректировка истории
             </p>
           </div>
           <div className="flex items-center gap-3 w-full sm:w-auto self-stretch sm:self-auto justify-between sm:justify-end">
             {/* Month Picker */}
-            <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-sm w-44 h-9">
+            <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl overflow-hidden w-44 h-9">
                 <button 
                     onClick={() => navigateMonth('prev')}
                     className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none"
@@ -437,17 +437,17 @@ export function SalesTab({
             </div>
             <Button
               onClick={() => setIsAddDialogOpen(true)}
-              className="bg-blue-600 hover:bg-blue-700 h-9 text-xs"
+              className="h-9 text-xs"
             >
               <Plus className="h-3.5 w-3.5 mr-1" /> Добавить продажу
             </Button>
           </div>
         </div>
 
-        <div className="flex flex-col items-center justify-center h-64 border rounded-lg bg-card text-muted-foreground shadow-sm">
-          <ShoppingCart className="h-12 w-12 mb-4 text-slate-200" />
-          <p className="text-lg font-medium">Продаж пока нет</p>
-          <p className="text-sm">Они появятся после закрытия инвентаризаций.</p>
+        <div className="flex flex-col items-center justify-center h-64 border border-slate-200 rounded-2xl bg-white text-slate-500">
+          <ShoppingCart className="h-10 w-10 mb-3 text-slate-300" />
+          <p className="text-base font-semibold text-slate-900">Продаж пока нет</p>
+          <p className="text-sm text-slate-500">Они появятся после закрытия инвентаризаций.</p>
         </div>
 
         {/* Dialog for manual sale in case they want to add a sale when empty */}
@@ -555,7 +555,6 @@ export function SalesTab({
               </Button>
               <Button
                 onClick={handleCreateManualSale}
-                className="bg-blue-600 hover:bg-blue-700"
                 disabled={isPending}
               >
                 {isPending && <RefreshCw className="mr-2 h-4 w-4 animate-spin" />}
@@ -571,16 +570,16 @@ export function SalesTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-card p-4 rounded-xl border shadow-sm gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 rounded-2xl border border-slate-200 gap-4">
         <div className="flex flex-col">
-          <h3 className="font-bold text-foreground">Управление продажами</h3>
-          <p className="text-xs text-muted-foreground">
+          <h3 className="font-bold text-slate-900">Управление продажами</h3>
+          <p className="text-xs text-slate-500">
             Ручное добавление и корректировка истории
           </p>
         </div>
         <div className="flex items-center gap-3 w-full sm:w-auto self-stretch sm:self-auto justify-between sm:justify-end">
           {/* Month Picker */}
-          <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl overflow-hidden shadow-sm w-44 h-9">
+          <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl overflow-hidden w-44 h-9">
               <button 
                   onClick={() => navigateMonth('prev')}
                   className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none"
@@ -599,7 +598,7 @@ export function SalesTab({
           </div>
           <Button
             onClick={() => setIsAddDialogOpen(true)}
-            className="bg-blue-600 hover:bg-blue-700 h-9 text-xs"
+            className="h-9 text-xs"
           >
             <Plus className="h-3.5 w-3.5 mr-1" /> Добавить продажу
           </Button>
@@ -608,12 +607,12 @@ export function SalesTab({
 
       {/* Mass Actions Bar */}
       {selectedIds.length > 0 && (
-        <div className="bg-primary text-primary-foreground p-3 rounded-xl flex items-center justify-between shadow-lg sticky top-0 z-10">
-          <div className="flex items-center gap-4">
-            <div className="bg-blue-500 text-primary-foreground text-[10px] font-bold px-2 py-0.5 rounded-full">
+        <div className="bg-slate-900 text-white p-3 rounded-2xl border border-slate-900 flex items-center justify-between sticky top-0 z-10">
+          <div className="flex items-center gap-3">
+            <span className="bg-slate-800 text-white text-xs font-semibold px-2.5 py-0.5 rounded-full">
               {selectedIds.length} выбрано
-            </div>
-            <span className="text-sm font-medium">Привязать к смене:</span>
+            </span>
+            <span className="text-sm font-medium hidden sm:inline">Привязать к смене:</span>
           </div>
           <div className="flex items-center gap-2">
             <DropdownMenu>
@@ -628,12 +627,12 @@ export function SalesTab({
               >
                 <DropdownMenuItem
                   onClick={() => handleMassAssign(null)}
-                  className="flex items-center gap-2 text-red-600 focus:text-red-700 focus:bg-red-50"
+                  className="flex items-center gap-2 text-rose-600 focus:text-rose-700 focus:bg-rose-50"
                 >
                   <Unlink className="h-4 w-4" />
                   <span>Отвязать от всех смен</span>
                 </DropdownMenuItem>
-                <div className="h-px bg-accent my-1" />
+                <div className="h-px bg-slate-100 my-1" />
                 {shifts.map((s) => (
                   <DropdownMenuItem
                     key={s.id}
@@ -641,14 +640,14 @@ export function SalesTab({
                     className="flex flex-col items-start gap-1 py-2"
                   >
                     <div className="flex justify-between w-full">
-                      <span className="font-bold text-xs">
+                      <span className="font-semibold text-xs">
                         {s.employee_name}
                       </span>
-                      <span className="text-[10px] text-muted-foreground/70">
+                      <span className="text-[11px] text-slate-400">
                         #{s.id}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                    <div className="flex items-center gap-2 text-[11px] text-slate-500">
                       <Calendar className="h-3 w-3" />
                       <span>
                         {new Date(s.check_in).toLocaleString("ru-RU", {
@@ -668,7 +667,7 @@ export function SalesTab({
               size="sm"
               variant="ghost"
               onClick={() => setSelectedIds([])}
-              className="h-9 text-muted-foreground/70 hover:text-primary-foreground"
+              className="h-9 text-slate-300 hover:text-white hover:bg-slate-800"
             >
               Отмена
             </Button>
@@ -676,7 +675,7 @@ export function SalesTab({
         </div>
       )}
 
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {sortedGroups.map(([groupId, group]) => {
           const isUnassigned = groupId === "unassigned";
           const isExpanded = expandedShifts[groupId] || false;
@@ -688,39 +687,38 @@ export function SalesTab({
             <div
               key={groupId}
               className={cn(
-                "border rounded-xl overflow-hidden transition-all",
+                "border rounded-2xl overflow-hidden transition-colors",
                 isUnassigned
-                  ? "border-amber-200 bg-amber-50/20"
-                  : "border-border bg-card",
-                isExpanded ? "shadow-md" : "hover:border-border shadow-sm",
+                  ? "border-amber-200 bg-amber-50/30"
+                  : "border-slate-200 bg-white",
               )}
             >
               {/* Shift Header */}
               <div
                 className={cn(
-                  "px-3 py-3 flex items-center justify-between cursor-pointer select-none gap-2",
-                  isExpanded ? "border-b bg-muted/50" : "",
+                  "px-4 py-3.5 flex items-center justify-between cursor-pointer select-none gap-3 hover:bg-slate-50/60 transition-colors",
+                  isExpanded ? "border-b border-slate-100 bg-slate-50/70" : "",
                 )}
                 onClick={() => toggleShift(groupId)}
               >
-                {/* Left: Avatar & Info */}
-                <div className="flex items-center gap-2 min-w-0 shrink-0">
+                {/* Left: Chevron & Info */}
+                <div className="flex items-center gap-3 min-w-0 shrink-0">
                   <div
                     className={cn(
-                      "p-2 rounded-lg transition-all shrink-0",
+                      "flex h-7 w-7 items-center justify-center rounded-lg border transition-transform shrink-0",
                       isUnassigned
-                        ? "bg-amber-100 text-amber-600"
-                        : "bg-blue-50 text-blue-600",
+                        ? "border-amber-200 bg-amber-50 text-amber-700"
+                        : "border-slate-200 bg-slate-50 text-slate-500",
                       isExpanded ? "rotate-90" : "",
                     )}
                   >
                     <ChevronRight className="h-4 w-4" />
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-sm font-black text-foreground truncate leading-tight">
-                      {isUnassigned ? "Продажи" : group.shift.employee}
+                    <span className="text-sm font-semibold text-slate-900 truncate leading-tight">
+                      {isUnassigned ? "Без смены" : group.shift.employee}
                     </span>
-                    <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground/70 mt-0.5 whitespace-nowrap">
+                    <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5 whitespace-nowrap">
                       {!isUnassigned && (
                         <span>
                           {new Date(group.shift.start).toLocaleDateString(
@@ -733,46 +731,46 @@ export function SalesTab({
                           )}
                         </span>
                       )}
-                      <div className="flex items-center gap-0.5">
-                        <ShoppingCart className="h-2.5 w-2.5 opacity-60" />
-                        <span>{items.length} поз.</span>
-                      </div>
+                      <span className="inline-flex items-center gap-1">
+                        <ShoppingCart className="h-3 w-3" />
+                        {items.length} поз.
+                      </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Right: Stats Row - NO WRAPPING */}
-                <div className="flex items-center gap-3 sm:gap-6 ml-auto shrink-0">
+                {/* Right: Stats Row */}
+                <div className="flex items-center gap-3 sm:gap-5 ml-auto shrink-0 tabular-nums">
                   {!isUnassigned && (
-                    <div className="flex items-center gap-3 sm:gap-6">
+                    <div className="flex items-center gap-3 sm:gap-5">
                       <div className="flex flex-col items-end shrink-0">
-                        <span className="text-[7px] sm:text-[9px] text-muted-foreground/70 uppercase font-black tracking-tighter sm:tracking-widest leading-none mb-1">
+                        <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider leading-none mb-1">
                           Касса
                         </span>
-                        <span className="text-[11px] sm:text-sm font-black text-blue-600 leading-none whitespace-nowrap">
+                        <span className="text-xs sm:text-sm font-semibold text-slate-900 leading-none whitespace-nowrap">
                           {group.totalRevenue.toLocaleString("ru-RU")} ₽
                         </span>
                       </div>
                       <div className="flex flex-col items-end shrink-0">
-                        <span className="text-[7px] sm:text-[9px] text-muted-foreground/70 uppercase font-black tracking-tighter sm:tracking-widest leading-none mb-1">
-                          Отчет
+                        <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider leading-none mb-1">
+                          Отчёт
                         </span>
-                        <span className="text-[11px] sm:text-sm font-black text-foreground leading-none whitespace-nowrap">
+                        <span className="text-xs sm:text-sm font-semibold text-slate-700 leading-none whitespace-nowrap">
                           {group.shift.reported.toLocaleString("ru-RU")} ₽
                         </span>
                       </div>
                       <div className="flex flex-col items-end shrink-0">
-                        <span className="text-[7px] sm:text-[9px] text-muted-foreground/70 uppercase font-black tracking-tighter sm:tracking-widest leading-none mb-1">
+                        <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider leading-none mb-1">
                           Разница
                         </span>
                         <span
                           className={cn(
-                            "text-[11px] sm:text-sm font-black leading-none whitespace-nowrap",
+                            "text-xs sm:text-sm font-semibold leading-none whitespace-nowrap",
                             group.shift.reported - group.totalRevenue === 0
-                              ? "text-green-500"
+                              ? "text-emerald-600"
                               : group.shift.reported - group.totalRevenue > 0
-                                ? "text-amber-500"
-                                : "text-red-500",
+                                ? "text-amber-600"
+                                : "text-rose-600",
                           )}
                         >
                           {group.shift.reported - group.totalRevenue > 0
@@ -784,11 +782,11 @@ export function SalesTab({
                           ₽
                         </span>
                       </div>
-                      <div className="flex-col items-end shrink-0 border-l pl-3 border-border/50 hidden sm:flex">
-                        <span className="text-[7px] sm:text-[9px] text-muted-foreground/70 uppercase font-black tracking-tighter sm:tracking-widest leading-none mb-1">
-                          Чистая выручка
+                      <div className="flex-col items-end shrink-0 border-l pl-4 border-slate-100 hidden sm:flex">
+                        <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider leading-none mb-1">
+                          Прибыль
                         </span>
-                        <span className="text-[11px] sm:text-sm font-black text-emerald-600 leading-none whitespace-nowrap">
+                        <span className="text-xs sm:text-sm font-semibold text-emerald-600 leading-none whitespace-nowrap">
                           {(
                             group.totalRevenue - group.totalCost
                           ).toLocaleString("ru-RU")}{" "}
@@ -799,21 +797,21 @@ export function SalesTab({
                   )}
                   {isUnassigned && (
                     <div className="flex flex-col items-end shrink-0">
-                      <span className="text-[7px] sm:text-[9px] text-amber-600 uppercase font-black tracking-tighter sm:tracking-widest leading-none mb-1">
+                      <span className="text-[10px] text-amber-600 uppercase font-semibold tracking-wider leading-none mb-1">
                         Сумма
                       </span>
-                      <span className="text-[11px] sm:text-sm font-black text-amber-600 leading-none whitespace-nowrap">
+                      <span className="text-xs sm:text-sm font-semibold text-amber-700 leading-none whitespace-nowrap">
                         {group.totalRevenue.toLocaleString("ru-RU")} ₽
                       </span>
                     </div>
                   )}
 
-                  {/* Total Amount Badge */}
-                  <div className="hidden xs:flex flex-col items-end shrink-0 border-l pl-3 border-border/50">
-                    <span className="text-[7px] sm:text-[9px] text-muted-foreground/70 uppercase font-black tracking-tighter sm:tracking-widest leading-none mb-1">
-                      Всего
+                  {/* Total Amount */}
+                  <div className="hidden xs:flex flex-col items-end shrink-0 border-l pl-3 border-slate-100">
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider leading-none mb-1">
+                      Шт
                     </span>
-                    <span className="text-xs sm:text-base font-black text-foreground leading-none">
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 leading-none">
                       {group.totalAmount}
                     </span>
                   </div>
@@ -822,29 +820,29 @@ export function SalesTab({
 
               {/* Shift Items */}
               {isExpanded && (
-                <div className="divide-y">
+                <div className="divide-y divide-slate-100">
                   {/* Desktop Table */}
                   <div className="hidden md:block">
                     <Table>
-                      <TableHeader className="bg-muted/50">
-                        <TableRow className="hover:bg-transparent h-10">
+                      <TableHeader className="bg-slate-50/70">
+                        <TableRow className="hover:bg-transparent h-10 border-b border-slate-100">
                           <TableHead className="w-10 text-center"></TableHead>
-                          <TableHead className="text-[10px] uppercase font-bold text-muted-foreground/70">
+                          <TableHead className="text-[11px] uppercase font-semibold tracking-wider text-slate-500">
                             Товар
                           </TableHead>
-                          <TableHead className="text-right text-[10px] uppercase font-bold text-muted-foreground/70">
+                          <TableHead className="text-right text-[11px] uppercase font-semibold tracking-wider text-slate-500">
                             Цена
                           </TableHead>
-                          <TableHead className="text-right text-[10px] uppercase font-bold text-muted-foreground/70">
+                          <TableHead className="text-right text-[11px] uppercase font-semibold tracking-wider text-slate-500">
                             Кол-во
                           </TableHead>
-                          <TableHead className="text-right text-[10px] uppercase font-bold text-muted-foreground/70">
+                          <TableHead className="text-right text-[11px] uppercase font-semibold tracking-wider text-slate-500">
                             Итого
                           </TableHead>
-                          <TableHead className="text-right text-[10px] uppercase font-bold text-muted-foreground/70">
+                          <TableHead className="text-right text-[11px] uppercase font-semibold tracking-wider text-slate-500">
                             Время
                           </TableHead>
-                          <TableHead className="text-right text-[10px] uppercase font-bold text-muted-foreground/70">
+                          <TableHead className="text-right text-[11px] uppercase font-semibold tracking-wider text-slate-500">
                             Действия
                           </TableHead>
                         </TableRow>
@@ -1172,7 +1170,7 @@ export function SalesTab({
                       .map((receipt) => (
                         <div
                           key={receipt.id}
-                          className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm"
+                          className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
                         >
                           {receipt.id.startsWith("receipt_") && (
                             <div className="bg-slate-50/80 px-4 py-3 border-b border-slate-100 flex items-center justify-between">
@@ -1519,7 +1517,6 @@ export function SalesTab({
             <Button
               onClick={handleCreateManualSale}
               disabled={isPending || !newSale.product_id}
-              className="bg-blue-600 hover:bg-blue-700"
             >
               {isPending && <RefreshCw className="mr-2 h-4 w-4 animate-spin" />}
               Зафиксировать продажу

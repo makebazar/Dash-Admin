@@ -19,13 +19,11 @@ import {
   LogOut,
   Wallet,
   ChevronRight,
-  Trophy,
   Brush,
   Briefcase,
   ClipboardCheck,
   AlertCircle,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { getMonthRangeInTimezone } from "@/lib/utils";
 import { SSEProvider } from "@/hooks/use-pos-web-socket";
 import { UnifiedKpiCard } from "@/components/employee/kpi/UnifiedKpiCard";
@@ -92,32 +90,6 @@ interface Stats {
   hourly_rate: number;
   kpi_bonus: number;
   last_week_hours?: number;
-  leaderboard?: {
-    rank: number;
-    score: number;
-    total_participants: number;
-    is_frozen?: boolean;
-    finalized_at?: string | null;
-    leader: {
-      rank: number;
-      user_id: string;
-      full_name: string;
-      score: number;
-    } | null;
-    top: Array<{
-      rank: number;
-      user_id: string;
-      full_name: string;
-      score: number;
-    }>;
-    breakdown: {
-      revenue: number;
-      checklist: number;
-      maintenance: number;
-      schedule: number;
-      discipline: number;
-    };
-  } | null;
   breakdown?: {
     base_salary: number;
     shift_bonuses: number;
@@ -125,13 +97,6 @@ interface Stats {
     maintenance_bonuses: number;
     maintenance_penalty: number;
     promo_kpi_bonus: number;
-    leaderboard_bonuses?: Array<{
-      name: string;
-      amount: number;
-      rank: number;
-      score: number;
-      is_virtual: boolean;
-    }>;
     revenue_kpi_bonuses: number;
     bar_deductions: number;
     zone_deductions?: number;
@@ -145,7 +110,6 @@ interface Stats {
       checklist: number;
       maintenance: number;
       maintenance_penalty?: number;
-      leaderboard?: number;
       revenue: number;
       total: number;
     };
@@ -1747,7 +1711,7 @@ export default function EmployeeClubPage({
             </section>
           </div>
 
-          {/* Sidebar (Stats & Leaderboard) */}
+          {/* Sidebar (Stats) */}
           <div className="space-y-8 lg:border-l lg:pl-8">
             {stats?.breakdown && (
               <SalarySummaryWidget
@@ -1755,57 +1719,6 @@ export default function EmployeeClubPage({
                 formatCurrency={formatCurrency}
                 clubId={clubId}
               />
-            )}
-
-            {/* Leaderboard */}
-            {stats?.leaderboard && (
-              <section className="space-y-4 pt-6 border-t">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-                    Рейтинг
-                  </h2>
-                  {stats.leaderboard.is_frozen && (
-                    <Badge variant="outline" className="text-[9px] uppercase">
-                      Заморожен
-                    </Badge>
-                  )}
-                </div>
-
-                <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-bold tracking-tight text-foreground">
-                    {stats.leaderboard.score.toFixed(1)}
-                  </span>
-                  <span className="text-sm text-muted-foreground">/ 10</span>
-                  <Badge variant="secondary" className="ml-auto bg-accent">
-                    #{stats.leaderboard.rank} из{" "}
-                    {stats.leaderboard.total_participants}
-                  </Badge>
-                </div>
-
-                <div className="space-y-2 pt-2">
-                  {stats.leaderboard.top.map((item) => (
-                    <div
-                      key={item.user_id}
-                      className={cn(
-                        "flex items-center justify-between text-sm py-1.5 px-2 rounded",
-                        item.rank === stats.leaderboard?.rank
-                          ? "bg-accent/50 font-medium text-foreground"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="w-4 text-xs font-semibold">
-                          {item.rank}
-                        </span>
-                        <span>{item.full_name}</span>
-                      </div>
-                      <span className="font-semibold text-foreground">
-                        {item.score.toFixed(1)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
             )}
           </div>
         </div>

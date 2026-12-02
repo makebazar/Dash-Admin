@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import PayrollDashboard from '@/components/payroll/PayrollDashboard';
-import { PageShell } from '@/components/layout/PageShell';
+import { PageShell, PageSkeleton } from '@/components/layout/PageShell';
 
 export default function SalariesPage({ params }: { params: Promise<{ clubId: string }> }) {
     const [clubId, setClubId] = useState<string>('');
@@ -13,14 +13,14 @@ export default function SalariesPage({ params }: { params: Promise<{ clubId: str
 
     if (!clubId) {
         return (
-            <div className="flex items-center justify-center h-64">
-                <div className="text-muted-foreground">Загрузка...</div>
-            </div>
+            <PageShell maxWidth="6xl">
+                <PageSkeleton />
+            </PageShell>
         );
     }
 
     return (
-        <PageShell maxWidth="5xl">
+        <PageShell maxWidth="6xl">
             <PayrollDashboard clubId={clubId} />
         </PageShell>
     );

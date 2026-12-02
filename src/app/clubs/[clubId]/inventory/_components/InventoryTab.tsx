@@ -191,9 +191,9 @@ export function InventoryTab({ inventories, categories, warehouses, currentUserI
 
     return (
         <div className="space-y-5">
-            <div className="rounded-2xl border bg-white p-4 md:p-6 shadow-sm">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <h3 className="text-xl font-bold text-slate-900">Инвентаризации</h3>
+                    <h3 className="text-lg font-bold text-slate-900">Инвентаризации</h3>
 
                     {openInventory ? (
                         <Button onClick={() => setActiveInventoryId(openInventory.id)} className="h-10 rounded-xl bg-amber-600 px-4 font-semibold hover:bg-amber-700">
@@ -235,7 +235,7 @@ export function InventoryTab({ inventories, categories, warehouses, currentUserI
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden overflow-hidden rounded-2xl border bg-card shadow-sm md:block">
+            <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white md:block">
                 <Table>
                     <TableHeader>
                         <TableRow className="bg-muted/80">
@@ -353,8 +353,8 @@ export function InventoryTab({ inventories, categories, warehouses, currentUserI
                     const isCanceled = inv.status === 'CANCELED';
                     return (
                         <div key={inv.id} className={cn(
-                            "rounded-2xl border p-4 shadow-sm",
-                            isClosed ? "bg-card" : isCanceled ? "bg-muted/70" : "border-amber-200 bg-amber-50/40"
+                            "rounded-2xl border p-4",
+                            isClosed ? "bg-white border-slate-200" : isCanceled ? "bg-muted/70 border-slate-200" : "border-amber-200 bg-amber-50/40"
                         )}>
                             <div className="flex justify-between items-start mb-3">
                                 <div className="flex flex-col">

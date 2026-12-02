@@ -194,6 +194,7 @@ function getTournamentDefaultMapPool(type?: string): string[] {
 }
 
 async function checkAndProcessAutoVeto(client: any, matchId: number, match: any, veto: any, matchClubId: number) {
+  if (match.discipline && match.discipline !== "cs2") return veto;
   if (!veto || !veto.current_turn_competitor_id || match.status?.toLowerCase() !== "veto") return veto;
 
   const compRes = await client.query(
@@ -665,9 +666,11 @@ export async function GET(
         dotaLobby: dotaLobbyData,
         scheduledAt: match.scheduled_at,
         winnerId: match.winner_competitor_id,
-        mapPool: (match.tournament_config?.mapPool && match.tournament_config.mapPool.length > 0)
-          ? match.tournament_config.mapPool
-          : getTournamentDefaultMapPool(match.tournament_type || match.type || match.tournament_config?.type),
+        mapPool: (match.discipline === "cs2" || !match.discipline)
+          ? ((match.tournament_config?.mapPool && match.tournament_config.mapPool.length > 0)
+              ? match.tournament_config.mapPool
+              : getTournamentDefaultMapPool(match.tournament_type || match.type || match.tournament_config?.type))
+          : [],
         customMaps: customMapsRes.rows.length > 0 ? customMapsRes.rows : (match.tournament_config?.customMaps || []),
         matchFormat: resolvedFormat,
         competitorA: compA ? { 
@@ -877,7 +880,7 @@ export async function POST(
             [parsedMatchId]
           );
           triggerServerLaunch(matchId, "dota", matchClubId);
-        } else {
+        } else if (match.discipline === "cs2" || !match.discipline) {
           // Start VETO phase for CS2
           await client.query(
             `UPDATE tournament_matches SET status = 'veto' WHERE id = $1`,
@@ -889,6 +892,12 @@ export async function POST(
              VALUES ($1, $2, NOW())
              ON CONFLICT (match_id) DO UPDATE SET current_turn_competitor_id = $2, updated_at = NOW()`,
             [parsedMatchId, match.competitor_a_id]
+          );
+        } else {
+          // Manual / Console disciplines (FIFA, UFC, etc.): No server, no map veto!
+          await client.query(
+            `UPDATE tournament_matches SET status = 'live' WHERE id = $1`,
+            [parsedMatchId]
           );
         }
       }

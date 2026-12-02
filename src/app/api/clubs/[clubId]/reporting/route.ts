@@ -123,31 +123,42 @@ export async function GET(
         filterConditions += ` AND shift_type = $${queryParams.length}`;
       }
 
-      const sql = `
-        SELECT
-          SUM(cash_income + card_income) as total_revenue,
-          SUM(expenses) as total_expenses,
-          (SUM(cash_income + card_income) - SUM(expenses)) as net_revenue,
-          SUM(cash_income) as cash_revenue,
-          SUM(card_income) as card_revenue,
-          COUNT(id) as shift_count
-        FROM shifts
-        WHERE club_id = $1 AND check_in::date BETWEEN $2 AND $3
-        ${filterConditions};
-      `;
-
-      const result = await query(sql, queryParams);
-
-      return NextResponse.json(
-        result.rows[0] || {
-          total_revenue: 0,
-          total_expenses: 0,
-          net_revenue: 0,
-          cash_revenue: 0,
-          card_revenue: 0,
-          shift_count: 0,
-        },
+      const { getReportMetricMeta, calculateShiftIncomeTotal } = await import(
+        "@/app/clubs/[clubId]/_queries/shiftStats"
       );
+      const { getShiftMetricValue } = await import("@/lib/shift-metrics");
+
+      const [metricMeta, shiftsRes] = await Promise.all([
+        getReportMetricMeta(clubId),
+        query(
+          `SELECT cash_income, card_income, expenses, report_data
+           FROM shifts
+           WHERE club_id = $1 AND check_in::date BETWEEN $2 AND $3
+           ${filterConditions}`,
+          queryParams,
+        ),
+      ]);
+
+      let totalRevenue = 0;
+      let totalExpenses = 0;
+      let cashRevenue = 0;
+      let cardRevenue = 0;
+
+      for (const row of shiftsRes.rows) {
+        totalRevenue += calculateShiftIncomeTotal(row, metricMeta);
+        totalExpenses += getShiftMetricValue(row, "expenses");
+        cashRevenue += getShiftMetricValue(row, "cash_income");
+        cardRevenue += getShiftMetricValue(row, "card_income");
+      }
+
+      return NextResponse.json({
+        total_revenue: totalRevenue,
+        total_expenses: totalExpenses,
+        net_revenue: totalRevenue - totalExpenses,
+        cash_revenue: cashRevenue,
+        card_revenue: cardRevenue,
+        shift_count: shiftsRes.rows.length,
+      });
 
       // --- SHIFTS QUERY ---
     } else if (rawQuery.query === "shifts") {

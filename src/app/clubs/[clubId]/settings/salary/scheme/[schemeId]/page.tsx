@@ -1,11 +1,12 @@
 import SalarySchemeForm from "@/components/salary/SalarySchemeForm"
+import { PageShell } from "@/components/layout/PageShell"
 
 export default async function SalarySchemePage({ params }: { params: Promise<{ clubId: string, schemeId: string }> }) {
     const { clubId, schemeId } = await params
 
     return (
-        <div className="p-8">
+        <PageShell maxWidth="6xl">
             <SalarySchemeForm clubId={clubId} schemeId={schemeId} />
-        </div>
+        </PageShell>
     )
 }

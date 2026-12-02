@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/db";
 import { requireModuleAccess } from "@/lib/club-api-access";
+import {
+  extractShiftExpensesList,
+  getShiftMetricValue,
+  parseMetricNumber,
+  parseReportData,
+} from "@/lib/shift-metrics";
 
 // GET /api/clubs/[clubId]/finance/shift-sync - List shifts pending financial acceptance
 export async function GET(
@@ -18,13 +24,10 @@ export async function GET(
         s.club_id,
         s.check_in as opened_at,
         s.check_out as closed_at,
-        COALESCE(s.cash_income, 0) as revenue_cash,
-        COALESCE(s.card_income, 0) as revenue_card,
-        COALESCE((s.report_data->>'sbp')::numeric, 0) as revenue_sbp,
-        COALESCE((s.report_data->>'Bar')::numeric, 0) as bar_sales,
-        COALESCE((s.report_data->>'receipts_count')::numeric, 0) as receipts_count,
-        s.report_data->'expenses_cash' as expenses_cash_list,
-        COALESCE(s.expenses, 0) as total_expenses,
+        s.cash_income,
+        s.card_income,
+        s.expenses,
+        s.report_data,
         s.report_comment as admin_comment,
         s.status,
         u.full_name as closed_by_name
@@ -44,9 +47,14 @@ export async function GET(
 
     return NextResponse.json({
       pending_shifts: pendingShiftsRes.rows.map(r => {
-        const revCash = parseFloat(r.revenue_cash || 0);
-        const revCard = parseFloat(r.revenue_card || 0);
-        const revSbp = parseFloat(r.revenue_sbp || 0);
+        const rd = parseReportData(r.report_data);
+        const revCash = getShiftMetricValue(r, "cash_income");
+        const revCard = getShiftMetricValue(r, "card_income");
+        const revSbp = parseMetricNumber(rd.sbp ?? rd.qr);
+        const barSales = parseMetricNumber(rd.Bar ?? rd.bar ?? rd.bar_revenue);
+        const receiptsCount = Math.round(parseMetricNumber(rd.receipts_count));
+        const expensesList = extractShiftExpensesList(r);
+        const totalExpenses = getShiftMetricValue(r, "expenses");
         return {
           id: r.id,
           opened_at: r.opened_at,
@@ -55,10 +63,10 @@ export async function GET(
           revenue_card: revCard,
           revenue_sbp: revSbp,
           total_revenue: revCash + revCard + revSbp,
-          bar_sales: parseFloat(r.bar_sales || 0),
-          receipts_count: parseInt(r.receipts_count || 0),
-          expenses_cash_list: Array.isArray(r.expenses_cash_list) ? r.expenses_cash_list : [],
-          total_expenses: parseFloat(r.total_expenses || 0),
+          bar_sales: barSales,
+          receipts_count: receiptsCount,
+          expenses_cash_list: expensesList,
+          total_expenses: totalExpenses,
           admin_comment: r.admin_comment,
           closed_by_name: r.closed_by_name || 'Администратор'
         };
@@ -109,11 +117,11 @@ export async function POST(
     }
 
     const shift = shiftRes.rows[0];
-    const reportData = shift.report_data || {};
-    const revCash = parseFloat(shift.cash_income || 0);
-    const revCard = parseFloat(shift.card_income || 0);
-    const revSbp = parseFloat(reportData.sbp || 0);
-    const expenses = parseFloat(shift.expenses || 0);
+    const reportData = parseReportData(shift.report_data);
+    const revCash = getShiftMetricValue(shift, "cash_income");
+    const revCard = getShiftMetricValue(shift, "card_income");
+    const revSbp = parseMetricNumber(reportData.sbp ?? reportData.qr);
+    const expenses = getShiftMetricValue(shift, "expenses");
     const dateStr = new Date(shift.check_out || new Date()).toISOString().split('T')[0];
 
     // Find default income category
@@ -200,10 +208,10 @@ export async function POST(
     }
 
     // 4. Record Itemized Shift Expenses from Cash
-    const expensesList = Array.isArray(reportData.expenses_cash) ? reportData.expenses_cash : [];
+    const expensesList = extractShiftExpensesList(shift);
     if (expensesList.length > 0) {
       for (const item of expensesList) {
-        const itemAmount = parseFloat(item.amount || 0);
+        const itemAmount = item.amount;
         if (itemAmount > 0) {
           const txRes = await query(
             `INSERT INTO finance_transactions

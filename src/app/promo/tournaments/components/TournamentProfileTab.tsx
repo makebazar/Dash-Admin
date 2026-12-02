@@ -134,6 +134,40 @@ export function TournamentProfileTab({
     }
   };
 
+  const handleOpenEditModal = () => {
+    if (profileData?.player) {
+      setEditNickname(profileData.player.nickname || "");
+      setEditAvatarUrl(profileData.player.avatarUrl || "");
+      setEditLftStatus(profileData.player.lftStatus || "none");
+      setEditSteamLink(profileData.player.steamLink || "");
+      setEditFaceitLink(profileData.player.faceitLink || "");
+    }
+    setShowEditModal(true);
+  };
+
+  const handleDeleteAvatar = async () => {
+    setEditAvatarUrl("");
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+    try {
+      const res = await fetch("/api/promo/player/tournament-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deleteAvatar: true,
+          avatarUrl: null,
+        }),
+      });
+      if (res.ok) {
+        if (activeId) await fetchProfile(activeId);
+        if (onRefreshPlayer) onRefreshPlayer();
+      }
+    } catch (err) {
+      console.error("Failed to delete avatar:", err);
+    }
+  };
+
   const handleSaveProfile = async (syncFaceit = false, syncDota = false) => {
     setSavingProfile(true);
     if (syncFaceit) setSyncingFaceit(true);
@@ -146,6 +180,7 @@ export function TournamentProfileTab({
         body: JSON.stringify({
           nickname: editNickname || null,
           avatarUrl: editAvatarUrl || null,
+          deleteAvatar: !editAvatarUrl,
           lftStatus: editLftStatus,
           steamLink: editSteamLink,
           faceitLink: editFaceitLink,
@@ -306,26 +341,26 @@ export function TournamentProfileTab({
       <motion.div
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-[#0c0c0e] border border-white/5 rounded-3xl sm:rounded-[2.5rem] p-6 sm:p-8 relative overflow-hidden shadow-2xl"
+        className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-8 relative overflow-hidden shadow-2xl"
       >
         <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-orange-500/10 via-amber-500/5 to-transparent rounded-full blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
+        <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 sm:gap-6">
+          <div className="flex flex-row items-center sm:items-center gap-4 sm:gap-6">
             {/* Avatar (NO LVL BADGE) */}
             <div className="relative shrink-0">
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-black/60 border border-white/15 overflow-hidden flex items-center justify-center shadow-2xl relative group">
+              <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-2xl sm:rounded-3xl bg-black/60 border border-white/15 overflow-hidden flex items-center justify-center shadow-2xl relative group">
                 {p?.avatarUrl ? (
                   <img src={p.avatarUrl} alt={displayName} className="w-full h-full object-cover" />
                 ) : (
-                  <span className="text-3xl font-black uppercase italic tracking-tight text-orange-500 select-none">
+                  <span className="text-2xl sm:text-3xl font-black uppercase italic tracking-tight text-orange-500 select-none">
                     {initials || "P"}
                   </span>
                 )}
 
                 {isSelf && (
                   <button
-                    onClick={() => setShowEditModal(true)}
+                    onClick={handleOpenEditModal}
                     className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[9px] font-black uppercase tracking-widest text-white text-center p-2"
                   >
                     Изменить
@@ -335,9 +370,9 @@ export function TournamentProfileTab({
             </div>
 
             {/* Info */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-2xl sm:text-3xl font-black uppercase text-white">
+            <div className="space-y-1.5 sm:space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl sm:text-3xl font-black uppercase text-white">
                   {displayName}
                 </h2>
               </div>
@@ -392,7 +427,7 @@ export function TournamentProfileTab({
 
             {isSelf ? (
               <button
-                onClick={() => setShowEditModal(true)}
+                onClick={handleOpenEditModal}
                 className="flex-1 sm:flex-none text-[10px] font-black uppercase tracking-widest px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white transition-colors shadow-lg shadow-orange-500/20"
               >
                 Редактировать
@@ -415,9 +450,9 @@ export function TournamentProfileTab({
       </motion.div>
 
       {/* Esports Cards (Faceit, Dota 2 & Steam) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
         {/* Faceit Card */}
-        <div className="bg-[#0c0c0e] border border-white/5 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-3.5 sm:space-y-4 shadow-xl">
           <div className="flex justify-between items-center border-b border-white/5 pb-3">
             <span className="text-xs font-black uppercase tracking-wider text-white">
               Faceit CS2
@@ -519,7 +554,7 @@ export function TournamentProfileTab({
               <p className="text-xs text-gray-500 font-medium">Faceit профиль еще не привязан.</p>
               {isSelf && (
                 <button
-                  onClick={() => setShowEditModal(true)}
+                  onClick={handleOpenEditModal}
                   className="text-xs font-bold uppercase tracking-wider text-orange-400 hover:text-orange-300"
                 >
                   + Привязать Faceit
@@ -530,7 +565,7 @@ export function TournamentProfileTab({
         </div>
 
         {/* Dota 2 Card */}
-        <div className="bg-[#0c0c0e] border border-white/5 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-3.5 sm:space-y-4 shadow-xl">
           <div className="flex justify-between items-center border-b border-white/5 pb-3">
             <span className="text-xs font-black uppercase tracking-wider text-white">
               Dota 2
@@ -670,7 +705,7 @@ export function TournamentProfileTab({
               <p className="text-xs text-gray-500 font-medium">Steam профиль еще не привязан для синхронизации Dota 2.</p>
               {isSelf && (
                 <button
-                  onClick={() => setShowEditModal(true)}
+                  onClick={handleOpenEditModal}
                   className="text-xs font-bold uppercase tracking-wider text-red-400 hover:text-red-300"
                 >
                   + Привязать Steam
@@ -681,7 +716,7 @@ export function TournamentProfileTab({
         </div>
 
         {/* Steam Card */}
-        <div className="bg-[#0c0c0e] border border-white/5 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-3.5 sm:space-y-4 shadow-xl">
           <div className="flex justify-between items-center border-b border-white/5 pb-3">
             <span className="text-xs font-black uppercase tracking-wider text-white">
               Steam профиль
@@ -731,7 +766,7 @@ export function TournamentProfileTab({
               <p className="text-xs text-gray-500 font-medium">Steam профиль еще не привязан.</p>
               {isSelf && (
                 <button
-                  onClick={() => setShowEditModal(true)}
+                  onClick={handleOpenEditModal}
                   className="text-xs font-bold uppercase tracking-wider text-blue-400 hover:text-blue-300"
                 >
                   + Привязать Steam
@@ -744,75 +779,75 @@ export function TournamentProfileTab({
 
       {/* Combat Stats Dashboard */}
       {stats && (
-        <div className="bg-[#0c0c0e] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl">
-          <div className="flex items-center justify-between border-b border-white/5 pb-4">
-            <h3 className="text-sm font-black uppercase italic tracking-tight text-white">
+        <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6 shadow-xl">
+          <div className="flex items-center justify-between border-b border-white/5 pb-3 sm:pb-4">
+            <h3 className="text-xs sm:text-sm font-black uppercase italic tracking-tight text-white">
               Турнирный рейтинг и статистика матчей
             </h3>
           </div>
 
           {/* Trophies showcase if player has any placements */}
           {stats.trophies && (stats.trophies.first > 0 || stats.trophies.second > 0 || stats.trophies.third > 0) && (
-            <div className="grid grid-cols-3 gap-3 bg-black/40 border border-white/5 p-4 rounded-2xl">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center text-lg">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 bg-black/40 border border-white/5 p-3 sm:p-4 rounded-xl sm:rounded-2xl">
+              <div className="flex items-center gap-2 sm:gap-3">
+                <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center text-sm sm:text-lg shrink-0">
                   🏆
                 </div>
-                <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-yellow-400 block">Побед (1-е место)</span>
-                  <span className="text-base font-black text-white">{stats.trophies.first}</span>
+                <div className="min-w-0">
+                  <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-yellow-400 block truncate">1-е место</span>
+                  <span className="text-sm sm:text-base font-black text-white">{stats.trophies.first}</span>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-slate-400/10 border border-slate-400/20 flex items-center justify-center text-lg">
+              <div className="flex items-center gap-2 sm:gap-3">
+                <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-slate-400/10 border border-slate-400/20 flex items-center justify-center text-sm sm:text-lg shrink-0">
                   🥈
                 </div>
-                <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-slate-300 block">Финал (2-е место)</span>
-                  <span className="text-base font-black text-white">{stats.trophies.second}</span>
+                <div className="min-w-0">
+                  <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-slate-300 block truncate">2-е место</span>
+                  <span className="text-sm sm:text-base font-black text-white">{stats.trophies.second}</span>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-700/10 border border-amber-700/20 flex items-center justify-center text-lg">
+              <div className="flex items-center gap-2 sm:gap-3">
+                <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-amber-700/10 border border-amber-700/20 flex items-center justify-center text-sm sm:text-lg shrink-0">
                   🥉
                 </div>
-                <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-amber-500 block">Бронза (3-е место)</span>
-                  <span className="text-base font-black text-white">{stats.trophies.third}</span>
+                <div className="min-w-0">
+                  <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-amber-500 block truncate">3-е место</span>
+                  <span className="text-sm sm:text-base font-black text-white">{stats.trophies.third}</span>
                 </div>
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="bg-white/5 border border-white/5 p-4 rounded-2xl">
-              <span className="text-[9px] font-black uppercase tracking-widest text-gray-400 block mb-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+            <div className="bg-white/5 border border-white/5 p-3 sm:p-4 rounded-xl sm:rounded-2xl">
+              <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-gray-400 block mb-0.5 sm:mb-1">
                 CS2 Рейтинг
               </span>
-              <span className="text-xl font-black text-orange-500 italic block">
+              <span className="text-lg sm:text-xl font-black text-orange-500 italic block">
                 {stats.cs2Rating} ELO
               </span>
             </div>
 
-            <div className="bg-white/5 border border-white/5 p-4 rounded-2xl">
-              <span className="text-[9px] font-black uppercase tracking-widest text-gray-400 block mb-1">
+            <div className="bg-white/5 border border-white/5 p-3 sm:p-4 rounded-xl sm:rounded-2xl">
+              <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-gray-400 block mb-0.5 sm:mb-1">
                 Сыграно матчей
               </span>
-              <span className="text-xl font-black text-white block">
+              <span className="text-lg sm:text-xl font-black text-white block">
                 {stats.matchesCount}
                 {stats.wins > 0 && (
-                  <span className="text-xs text-emerald-400 font-bold ml-1.5">({stats.wins}W)</span>
+                  <span className="text-[10px] sm:text-xs text-emerald-400 font-bold ml-1.5">({stats.wins}W)</span>
                 )}
               </span>
             </div>
 
-            <div className="bg-white/5 border border-white/5 p-4 rounded-2xl">
-              <span className="text-[9px] font-black uppercase tracking-widest text-gray-400 block mb-1">
+            <div className="bg-white/5 border border-white/5 p-3 sm:p-4 rounded-xl sm:rounded-2xl">
+              <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-gray-400 block mb-0.5 sm:mb-1">
                 K/D Ratio
               </span>
               <span
                 className={cn(
-                  "text-xl font-black block",
+                  "text-lg sm:text-xl font-black block",
                   stats.kdRatio >= 1.0 ? "text-emerald-400" : "text-amber-400"
                 )}
               >
@@ -820,13 +855,13 @@ export function TournamentProfileTab({
               </span>
             </div>
 
-            <div className="bg-white/5 border border-white/5 p-4 rounded-2xl">
-              <span className="text-[9px] font-black uppercase tracking-widest text-gray-400 block mb-1">
+            <div className="bg-white/5 border border-white/5 p-3 sm:p-4 rounded-xl sm:rounded-2xl">
+              <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-gray-400 block mb-0.5 sm:mb-1">
                 Фраги / Хедшоты
               </span>
-              <span className="text-xl font-black text-white block">
+              <span className="text-lg sm:text-xl font-black text-white block">
                 {stats.kills}{" "}
-                <span className="text-xs text-gray-500 font-bold">({stats.headshots} HS)</span>
+                <span className="text-[10px] sm:text-xs text-gray-500 font-bold">({stats.headshots} HS)</span>
               </span>
             </div>
           </div>
@@ -834,36 +869,36 @@ export function TournamentProfileTab({
       )}
 
       {/* Teams Section */}
-      <div className="bg-[#0c0c0e] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between border-b border-white/5 pb-4">
-          <h3 className="text-sm font-black uppercase italic tracking-tight text-white">
+      <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-3.5 sm:space-y-4 shadow-xl">
+        <div className="flex items-center justify-between border-b border-white/5 pb-3 sm:pb-4">
+          <h3 className="text-xs sm:text-sm font-black uppercase italic tracking-tight text-white">
             Команды игрока ({teams.length})
           </h3>
         </div>
 
         {teams.length === 0 ? (
-          <div className="bg-black/30 border border-white/5 rounded-2xl p-6 text-center text-gray-500 text-xs font-medium">
+          <div className="bg-black/30 border border-white/5 rounded-xl sm:rounded-2xl p-4 sm:p-6 text-center text-gray-500 text-xs font-medium">
             Игрок пока не состоит ни в одной зарегистрированной команде.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             {teams.map((t: any) => (
               <div
                 key={t.id}
-                className="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center justify-between group hover:border-white/20 transition-all"
+                className="bg-white/5 border border-white/10 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 flex items-center justify-between group hover:border-white/20 transition-all"
               >
-                <div className="space-y-1">
-                  <div className="text-base font-black uppercase tracking-tight text-white group-hover:text-orange-400 transition-colors">
+                <div className="space-y-0.5 sm:space-y-1">
+                  <div className="text-sm sm:text-base font-black uppercase tracking-tight text-white group-hover:text-orange-400 transition-colors">
                     {t.name}
                   </div>
-                  <div className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
+                  <div className="text-[9px] sm:text-[10px] text-gray-400 font-bold uppercase tracking-wider">
                     Состав: {t.membersCount} участников
                   </div>
                 </div>
 
                 <span
                   className={cn(
-                    "text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full border",
+                    "text-[8px] sm:text-[9px] font-black uppercase tracking-wider px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full border",
                     t.isCaptain
                       ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
                       : "bg-white/5 text-gray-400 border-white/10"
@@ -878,24 +913,24 @@ export function TournamentProfileTab({
       </div>
 
       {/* Tournaments History */}
-      <div className="bg-[#0c0c0e] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between border-b border-white/5 pb-4">
+      <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-3.5 sm:space-y-4 shadow-xl">
+        <div className="flex items-center justify-between border-b border-white/5 pb-3 sm:pb-4">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-black uppercase italic tracking-tight text-white">
+            <h3 className="text-xs sm:text-sm font-black uppercase italic tracking-tight text-white">
               История турниров
             </h3>
-            <span className="text-[10px] font-black text-orange-400 uppercase px-2.5 py-0.5 rounded-full bg-orange-500/10 border border-orange-500/20">
+            <span className="text-[9px] sm:text-[10px] font-black text-orange-400 uppercase px-2 sm:px-2.5 py-0.5 rounded-full bg-orange-500/10 border border-orange-500/20">
               {tournaments.length}
             </span>
           </div>
         </div>
 
         {tournaments.length === 0 ? (
-          <div className="bg-black/30 border border-white/5 rounded-2xl p-6 text-center text-gray-500 text-xs font-medium">
+          <div className="bg-black/30 border border-white/5 rounded-xl sm:rounded-2xl p-4 sm:p-6 text-center text-gray-500 text-xs font-medium">
             Игрок еще не участвовал в турнирах.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2.5 sm:space-y-3">
             {tournaments.map((t: any) => {
               const dateStr = t.createdAt
                 ? new Date(t.createdAt).toLocaleDateString("ru-RU", {
@@ -909,7 +944,7 @@ export function TournamentProfileTab({
               return (
                 <div
                   key={t.id}
-                  className="bg-white/5 border border-white/10 hover:border-white/20 transition-all rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
+                  className="bg-white/5 border border-white/10 hover:border-white/20 transition-all rounded-xl sm:rounded-2xl p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 group"
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2.5 flex-wrap">
@@ -985,15 +1020,15 @@ export function TournamentProfileTab({
       {/* Edit Tournament Profile Modal */}
       <AnimatePresence>
         {showEditModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg bg-[#0c0c0e] border border-white/10 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl max-h-[90vh] overflow-y-auto"
+              className="w-full max-w-lg bg-[#0c0c0e] border border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6 shadow-2xl max-h-[92vh] overflow-y-auto"
             >
-              <div className="flex justify-between items-center border-b border-white/5 pb-4">
-                <h2 className="text-lg font-black uppercase italic tracking-tight text-white">
+              <div className="flex justify-between items-center border-b border-white/5 pb-3 sm:pb-4">
+                <h2 className="text-base sm:text-lg font-black uppercase italic tracking-tight text-white">
                   Редактировать турнирный профиль
                 </h2>
                 <button
@@ -1052,7 +1087,7 @@ export function TournamentProfileTab({
                       {editAvatarUrl && (
                         <button
                           type="button"
-                          onClick={() => setEditAvatarUrl("")}
+                          onClick={handleDeleteAvatar}
                           className="text-[10px] font-black uppercase tracking-widest text-red-400 hover:text-red-300 px-3 py-2.5 transition-colors"
                         >
                           Удалить
@@ -1186,12 +1221,12 @@ export function TournamentProfileTab({
       {/* Captain Invite to Team Modal */}
       <AnimatePresence>
         {showInviteModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-[#0c0c0e] border border-white/10 rounded-3xl p-6 space-y-6 shadow-2xl"
+              className="w-full max-w-sm bg-[#0c0c0e] border border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4 sm:space-y-6 shadow-2xl"
             >
               <div className="space-y-1">
                 <h3 className="text-base font-black uppercase italic tracking-tight text-white">

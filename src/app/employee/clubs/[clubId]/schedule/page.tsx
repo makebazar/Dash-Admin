@@ -114,25 +114,22 @@ export default function EmployeeSchedulePage({ params }: { params: Promise<{ clu
                 </div>
             </div>
 
-            <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
-                {loading ? (
-                    <div className="flex h-64 flex-col items-center justify-center text-muted-foreground gap-3">
-                        <Loader2 className="h-6 w-6 animate-spin" />
-                        <span className="text-sm">Загрузка графика...</span>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <WorkScheduleGrid
-                            clubId={clubId}
-                            month={month}
-                            year={year}
-                            initialData={scheduleData}
-                            refreshData={() => fetchSchedule(clubId, month, year)}
-                            readOnly={true}
-                        />
-                    </div>
-                )}
-            </div>
+            {loading ? (
+                <div className="flex h-64 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white text-muted-foreground gap-3">
+                    <Loader2 className="h-6 w-6 animate-spin" />
+                    <span className="text-sm">Загрузка графика...</span>
+                </div>
+            ) : (
+                <WorkScheduleGrid
+                    clubId={clubId}
+                    month={month}
+                    year={year}
+                    initialData={scheduleData}
+                    refreshData={() => fetchSchedule(clubId, month, year)}
+                    readOnly={true}
+                    allowSelfReplacementUserId={scheduleData?.currentUserId || null}
+                />
+            )}
         </div>
     )
 }

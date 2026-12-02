@@ -216,16 +216,16 @@ export function TournamentGroupStage({
           return (
             <div
               key={groupLabel}
-              className="bg-[#0c0c0e]/95 border border-white/5 rounded-[2.5rem] p-6 lg:p-7 space-y-6 shadow-xl"
+              className="bg-[#0c0c0e]/95 border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-6 lg:p-7 space-y-4 sm:space-y-6 shadow-xl"
             >
               {/* Group Header */}
-              <div className="flex items-center justify-between border-b border-white/5 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center font-black text-orange-500 text-sm">
+              <div className="flex items-center justify-between border-b border-white/5 pb-3 sm:pb-4">
+                <div className="flex items-center gap-2.5 sm:gap-3">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl sm:rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center font-black text-orange-500 text-xs sm:text-sm">
                     {groupLabel}
                   </div>
                   <div>
-                    <h4 className="text-base font-black uppercase italic tracking-tight text-white leading-none">
+                    <h4 className="text-sm sm:text-base font-black uppercase italic tracking-tight text-white leading-none">
                       Группа {groupLabel}
                     </h4>
                     <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400 mt-1 block">
@@ -236,17 +236,17 @@ export function TournamentGroupStage({
               </div>
 
               {/* Standings Table */}
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto -mx-1 sm:mx-0 scrollbar-none">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="text-[9px] font-black uppercase tracking-widest text-gray-400 border-b border-white/5">
-                      <th className="pb-2.5 pl-2">#</th>
-                      <th className="pb-2.5">Команда / Игрок</th>
-                      <th className="pb-2.5 text-center">И</th>
-                      <th className="pb-2.5 text-center">В</th>
-                      <th className="pb-2.5 text-center">П</th>
-                      <th className="pb-2.5 text-center">+/-</th>
-                      <th className="pb-2.5 text-right pr-2">Очки</th>
+                    <tr className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-gray-400 border-b border-white/5">
+                      <th className="pb-2 pl-1 sm:pl-2">#</th>
+                      <th className="pb-2">Команда / Игрок</th>
+                      <th className="pb-2 text-center">И</th>
+                      <th className="pb-2 text-center">В</th>
+                      <th className="pb-2 text-center">П</th>
+                      <th className="pb-2 text-center">+/-</th>
+                      <th className="pb-2 text-right pr-1 sm:pr-2">Очки</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.03]">
@@ -263,10 +263,10 @@ export function TournamentGroupStage({
                               : "hover:bg-white/[0.02]"
                           )}
                         >
-                          <td className="py-2.5 pl-2 font-black">
+                          <td className="py-2 pl-1 sm:pl-2 font-black">
                             <span
                               className={cn(
-                                "w-5 h-5 rounded-lg flex items-center justify-center text-[10px]",
+                                "w-4 h-4 sm:w-5 sm:h-5 rounded flex items-center justify-center text-[9px] sm:text-[10px]",
                                 isPlayoffSpot
                                   ? "bg-emerald-500/20 text-emerald-400 font-bold"
                                   : "text-gray-400"
@@ -275,23 +275,23 @@ export function TournamentGroupStage({
                               {idx + 1}
                             </span>
                           </td>
-                          <td className="py-2.5 font-bold">
-                            <div className="flex items-center gap-2 max-w-[150px] truncate">
-                              <span className="truncate">{row.name}</span>
+                          <td className="py-2 font-bold">
+                            <div className="flex items-center gap-1.5 max-w-[110px] sm:max-w-[150px] truncate">
+                              <span className="truncate text-xs">{row.name}</span>
                               {row.isCurrentUser && (
-                                <span className="text-[8px] bg-orange-500/20 text-orange-400 px-1.5 py-0.5 rounded font-black shrink-0">
+                                <span className="text-[7px] sm:text-[8px] bg-orange-500/20 text-orange-400 px-1 py-0.2 rounded font-black shrink-0">
                                   ВЫ
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className="py-2.5 text-center font-semibold text-gray-400">{row.played}</td>
-                          <td className="py-2.5 text-center font-bold text-emerald-400">{row.won}</td>
-                          <td className="py-2.5 text-center font-bold text-red-400">{row.lost}</td>
-                          <td className="py-2.5 text-center font-semibold text-gray-400">
+                          <td className="py-2 text-center font-semibold text-gray-400 text-xs">{row.played}</td>
+                          <td className="py-2 text-center font-bold text-emerald-400 text-xs">{row.won}</td>
+                          <td className="py-2 text-center font-bold text-red-400 text-xs">{row.lost}</td>
+                          <td className="py-2 text-center font-semibold text-gray-400 text-xs">
                             {row.roundDiff > 0 ? `+${row.roundDiff}` : row.roundDiff}
                           </td>
-                          <td className="py-2.5 text-right pr-2 font-black text-white text-sm">
+                          <td className="py-2 text-right pr-1 sm:pr-2 font-black text-white text-xs sm:text-sm">
                             {row.points}
                           </td>
                         </tr>

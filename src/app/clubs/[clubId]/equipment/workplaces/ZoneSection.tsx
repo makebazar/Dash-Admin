@@ -1,16 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronRight,
-  Layers,
-  Monitor,
-  Plus,
-  User,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ChevronRight, Layers, Plus, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,6 +9,7 @@ import {
   CardFooter,
   CardHeader,
 } from "@/components/ui/card";
+import { StatusDot } from "@/components/layout/PageShell";
 import { cn } from "@/lib/utils";
 import { getMaintenanceProgress } from "@/lib/maintenance-progress";
 import { MaintenanceSegmentedBar } from "@/components/equipment/MaintenanceSegmentedBar";
@@ -74,7 +66,7 @@ const DeferredViewportItem = memo(function DeferredViewportItem({
         children
       ) : (
         <div
-          className="rounded-xl border border-border bg-muted/70"
+          className="rounded-2xl border border-slate-200 bg-white/70"
           style={{
             height: WORKSTATION_CARD_PLACEHOLDER_HEIGHT,
             contain: "layout paint style",
@@ -119,90 +111,48 @@ export default memo(function ZoneSection({
 
   return (
     <section className="space-y-4">
-      <div className="group sticky top-0 z-10 flex items-center justify-between border-b bg-background px-1 py-2 sm:px-2">
-        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-          <h2 className="flex items-center gap-2.5 text-base font-black uppercase tracking-widest text-muted-foreground sm:gap-3 sm:text-lg">
-            <Layers className="h-5 w-5 text-primary" />
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] md:top-0 z-10 flex flex-col gap-2 border-b border-slate-200/80 bg-[#FAFAFA]/95 py-2.5 backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <h2 className="flex items-center gap-2 truncate text-sm sm:text-base font-bold uppercase tracking-widest text-slate-900">
+            <Layers className="h-4 w-4 shrink-0 text-slate-500" />
             {zone}
-            <Badge
-              variant="secondary"
-              className="border-none bg-accent px-2 text-muted-foreground"
-            >
-              {workstations.length}
-            </Badge>
           </h2>
-          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
-            {zoneAssignedUserName ? (
-              <Badge
-                variant="outline"
-                className="border-border bg-card text-muted-foreground"
-              >
-                {zoneAssignedUserName}
-              </Badge>
-            ) : null}
-            {zoneIssuesCount > 0 ? (
-              <Badge
-                variant="outline"
-                className="flex items-center gap-1 border-orange-200 bg-orange-50 text-orange-700"
-              >
-                <AlertTriangle className="h-3 w-3" />
-                {zoneIssuesCount} проблем
-              </Badge>
-            ) : null}
-            {zoneOverdueMaintenanceCount > 0 ? (
-              <Badge
-                variant="outline"
-                className="border-rose-200 bg-rose-50 text-rose-700"
-              >
-                ТО просрочено {zoneOverdueMaintenanceCount}
-              </Badge>
-            ) : null}
-            {zoneServicedMaintenanceCount > 0 ? (
-              <Badge
-                variant="outline"
-                className="flex items-center gap-1 border-emerald-200 bg-emerald-50 text-emerald-700"
-              >
-                <CheckCircle2 className="h-3 w-3" />
-                Обслужено {zoneServicedMaintenanceCount}
-              </Badge>
-            ) : null}
-            {zoneDisabledMaintenanceCount > 0 ? (
-              <Badge
-                variant="outline"
-                className="border-border bg-accent text-muted-foreground"
-              >
-                Без ТО {zoneDisabledMaintenanceCount}
-              </Badge>
-            ) : null}
-            {zoneRepairCount > 0 ? (
-              <Badge
-                variant="outline"
-                className="border-rose-200 bg-rose-50 text-rose-700"
-              >
-                Ремонт {zoneRepairCount}
-              </Badge>
-            ) : null}
-            {zoneEmptyCount > 0 ? (
-              <Badge
-                variant="outline"
-                className="border-border bg-muted text-muted-foreground"
-              >
-                Пустых {zoneEmptyCount}
-              </Badge>
-            ) : null}
-            {zoneUnassignedCount > 0 ? (
-              <Badge
-                variant="outline"
-                className="border-amber-200 bg-amber-50 text-amber-700"
-              >
-                Без ответств. {zoneUnassignedCount}
-              </Badge>
-            ) : null}
-          </div>
+          <span className="shrink-0 text-xs font-medium tabular-nums text-slate-400">
+            {workstations.length} мест
+          </span>
+          {zoneAssignedUserName ? (
+            <span className="hidden items-center gap-1 truncate text-xs text-slate-500 sm:inline-flex">
+              <User className="h-3 w-3 shrink-0" /> {zoneAssignedUserName}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+          {zoneIssuesCount > 0 && (
+            <StatusDot tone="warning">{zoneIssuesCount} проблем</StatusDot>
+          )}
+          {zoneOverdueMaintenanceCount > 0 && (
+            <StatusDot tone="danger">{zoneOverdueMaintenanceCount} просрочено</StatusDot>
+          )}
+          {zoneServicedMaintenanceCount > 0 && (
+            <StatusDot tone="success">{zoneServicedMaintenanceCount} в норме</StatusDot>
+          )}
+          {zoneDisabledMaintenanceCount > 0 && (
+            <StatusDot tone="neutral">{zoneDisabledMaintenanceCount} без ТО</StatusDot>
+          )}
+          {zoneRepairCount > 0 && (
+            <StatusDot tone="danger">{zoneRepairCount} ремонт</StatusDot>
+          )}
+          {zoneEmptyCount > 0 && (
+            <StatusDot tone="neutral">{zoneEmptyCount} пустых</StatusDot>
+          )}
+          {zoneUnassignedCount > 0 && (
+            <StatusDot tone="warning">{zoneUnassignedCount} без отв.</StatusDot>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {workstations.map((ws) => {
           const wsEquipment = equipmentByWorkstationId.get(ws.id) ?? [];
           const wsIssueCount = activeIssueCountByWorkstationId.get(ws.id) ?? 0;
@@ -213,24 +163,6 @@ export default memo(function ZoneSection({
           const wsDisabledMaintenanceCount =
             disabledMaintenanceCountByWorkstationId.get(ws.id) ?? 0;
 
-          const wsMaxOverdueRatio = (() => {
-            let max = 0;
-            wsEquipment.forEach((item) => {
-              const status = maintenanceStatusByEquipmentId.get(item.id);
-              if (status === "overdue" && item.maintenance_enabled !== false) {
-                const overdueDays = overdueDaysByEquipmentId.get(item.id) ?? 0;
-                const intervalDays = Math.max(
-                  1,
-                  Number(
-                    item.cleaning_interval_override_days ?? item.cleaning_interval_days,
-                  ) || 30,
-                );
-                const ratio = overdueDays / intervalDays;
-                if (ratio > max) max = ratio;
-              }
-            });
-            return max;
-          })();
           const sortedEquipment = [...wsEquipment].sort((a, b) => {
             const aType = a.base_type_code || a.type;
             const bType = b.base_type_code || b.type;
@@ -278,21 +210,18 @@ export default memo(function ZoneSection({
           const wsNormalCount = sortedEquipment.filter(
             (item) => progressByItemId.get(item.id)?.stage === "normal",
           ).length;
-          const wsMaxPenaltyDays = sortedEquipment.reduce(
-            (max, item) =>
-              Math.max(
-                max,
-                progressByItemId.get(item.id)?.penaltyDays ?? 0,
-              ),
-            0,
-          );
+
+          void wsOverdueMaintenanceCount;
+          void wsServicedMaintenanceCount;
+          void maintenanceStatusByEquipmentId;
+          void overdueDaysByEquipmentId;
 
           return (
             <DeferredViewportItem key={ws.id}>
               <Card
                 className={cn(
-                  "group flex h-full cursor-pointer flex-col overflow-hidden border-border transition-colors hover:border-primary/50",
-                  wsIssueCount > 0 && "border-orange-200 bg-orange-50/4",
+                  "group flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all hover:border-slate-300 active:scale-[0.995]",
+                  wsIssueCount > 0 && "border-amber-200/90",
                 )}
                 style={{
                   contentVisibility: "auto",
@@ -300,40 +229,40 @@ export default memo(function ZoneSection({
                 }}
                 onClick={() => onOpenDetails(ws.id)}
               >
-                <CardHeader className="border-b border-border/50 bg-muted p-3.5 pb-2.5 sm:p-4 sm:pb-3 flex flex-col gap-1">
+                <CardHeader className="border-b border-slate-100 bg-[#FAFAFA]/70 px-4 py-3 flex flex-col gap-1 space-y-0">
                   {/* Строка 1: Имя ПК слева <----> Статус ТО справа */}
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="flex items-center gap-2 font-bold text-sm leading-tight text-foreground truncate">
+                    <h4 className="flex items-center gap-2 font-bold text-sm leading-tight text-slate-900 truncate">
                       {ws.name}
                       {wsIssueCount > 0 && (
                         <span
-                          className="h-2 w-2 shrink-0 rounded-full bg-orange-500"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
                           title={`Проблем: ${wsIssueCount}`}
                         />
                       )}
                     </h4>
                     {wsPenaltyCount > 0 ? (
-                      <span className="shrink-0 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                        Штраф: {wsPenaltyCount} устр.
+                      <span className="shrink-0 text-xs font-semibold text-rose-600 tabular-nums">
+                        Штраф: {wsPenaltyCount}
                       </span>
                     ) : wsGraceCount > 0 ? (
-                      <span className="shrink-0 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                        ТО: {wsGraceCount} устр.
+                      <span className="shrink-0 text-xs font-semibold text-amber-600 tabular-nums">
+                        ТО: {wsGraceCount}
                       </span>
                     ) : wsNormalCount > 0 ? (
-                      <span className="shrink-0 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      <span className="shrink-0 text-xs font-medium text-emerald-600">
                         В норме
                       </span>
                     ) : wsDisabledMaintenanceCount > 0 ? (
-                      <span className="shrink-0 text-xs font-medium text-muted-foreground">
-                        Без ТО: {wsDisabledMaintenanceCount}
+                      <span className="shrink-0 text-xs font-medium text-slate-400">
+                        Без ТО
                       </span>
                     ) : null}
                   </div>
 
                   {/* Строка 2: Девайсы слева <----> Ответственный справа */}
-                  <div className="flex items-center justify-between gap-2 text-[10px]">
-                    <span className="text-muted-foreground font-medium uppercase tracking-wider">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-400 font-medium tabular-nums">
                       {mainDeviceCount}{" "}
                       {mainDeviceCount === 1
                         ? "устройство"
@@ -341,43 +270,30 @@ export default memo(function ZoneSection({
                           ? "устройства"
                           : "устройств"}
                     </span>
-                    <div
-                      className="flex items-center gap-1.5 shrink-0"
+                    <span
+                      className={cn(
+                        "max-w-[120px] truncate font-medium",
+                        ws.assigned_user_name
+                          ? "text-slate-600"
+                          : "text-slate-400",
+                      )}
                       title={ws.assigned_user_name || "Не назначено"}
                     >
-                      <User
-                        className={cn(
-                          "h-3 w-3",
-                          ws.assigned_user_name
-                            ? "text-primary"
-                            : "text-muted-foreground/70",
-                        )}
-                      />
-                      <span
-                        className={cn(
-                          "max-w-[110px] truncate font-medium",
-                          ws.assigned_user_name
-                            ? "text-primary"
-                            : "text-muted-foreground/70",
-                        )}
-                      >
-                        {ws.assigned_user_name || "Не назначено"}
-                      </span>
-                    </div>
+                      {ws.assigned_user_name || "Не назначено"}
+                    </span>
                   </div>
                 </CardHeader>
 
-                <CardContent className="flex-1 bg-card p-3 sm:p-4">
+                <CardContent className="flex-1 bg-white p-3">
                   {wsEquipment.length === 0 ? (
-                    <div className="flex h-full min-h-25 flex-col items-center justify-center rounded-lg border-2 border-dashed border-border/50 p-4 text-center">
-                      <Monitor className="mb-2 h-8 w-8 text-slate-200" />
-                      <p className="text-xs font-medium text-muted-foreground">
+                    <div className="flex h-full min-h-24 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 p-4 text-center">
+                      <p className="text-xs font-medium text-slate-500">
                         Оборудование не назначено
                       </p>
                       <Button
                         variant="link"
                         size="sm"
-                        className="mt-1 h-auto p-0 text-xs text-primary"
+                        className="mt-1 h-auto p-0 text-xs text-slate-900"
                         onClick={(e) => {
                           e.stopPropagation();
                           onOpenAssignDialog(ws.id);
@@ -387,7 +303,7 @@ export default memo(function ZoneSection({
                       </Button>
                     </div>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-1.5">
                       {(() => {
                         const renderItemRow = (
                           item: any,
@@ -401,6 +317,10 @@ export default memo(function ZoneSection({
                             getMaintenanceProgress(item);
                           const isExpandable = componentCount > 0;
                           const isExpanded = expandedPcIds.includes(item.id);
+                          const hasIssue = itemIssueCount > 0;
+                          const isPenalty = !hasIssue && itemProgress.stage === "penalty";
+                          const isGrace = !hasIssue && itemProgress.stage === "grace";
+                          const isDisabled = !hasIssue && itemProgress.stage === "disabled";
 
                           return (
                             <div
@@ -411,77 +331,61 @@ export default memo(function ZoneSection({
                                 }
                               }}
                               className={cn(
-                                "group/item relative flex items-center justify-between overflow-hidden rounded-lg border border-border/50 bg-muted p-2 pl-3 transition-colors hover:border-primary/20 hover:bg-primary/5",
+                                "group/item relative flex items-center justify-between overflow-hidden rounded-xl border border-slate-200/80 bg-[#FAFAFA]/70 px-3 py-2 transition-colors hover:border-slate-300 hover:bg-slate-50",
                                 isExpandable && "cursor-pointer",
-                                itemIssueCount > 0 &&
-                                  "border-l-[3px] border-l-orange-500 border-orange-200 bg-orange-50/20 pl-2.5",
-                                itemIssueCount === 0 &&
-                                  itemProgress.stage === "penalty" &&
-                                  "border-l-[3px] border-l-rose-500 border-rose-200 bg-rose-50/20 pl-2.5",
-                                itemIssueCount === 0 &&
-                                  itemProgress.stage === "grace" &&
-                                  "border-l-[3px] border-l-amber-500 border-amber-200 bg-amber-50/20 pl-2.5",
-                                itemIssueCount === 0 &&
-                                  itemProgress.stage === "normal" &&
-                                  "border-l-[3px] border-l-emerald-500 border-emerald-200 bg-emerald-50/20 pl-2.5",
-                                itemIssueCount === 0 &&
-                                  itemProgress.stage === "disabled" &&
-                                  "border-l-[3px] border-l-slate-400 border-border bg-accent/70 pl-2.5",
-                                isSubItem && "ml-4 bg-slate-50/50",
+                                hasIssue &&
+                                  "border-amber-200/90 bg-amber-50/40",
+                                isPenalty &&
+                                  "border-rose-200/90 bg-rose-50/35",
+                                isGrace &&
+                                  "border-amber-200/70 bg-amber-50/20",
+                                isDisabled &&
+                                  "border-slate-200/60 bg-slate-50/50 opacity-80",
+                                isSubItem && "ml-3 bg-white",
                               )}
                             >
                               <div className="relative z-10 min-w-0 flex-1 overflow-hidden">
                                 <p
                                   className={cn(
-                                    "truncate text-xs font-semibold text-foreground group-hover/item:text-primary",
-                                    itemIssueCount > 0 && "text-orange-700",
-                                    itemIssueCount === 0 &&
-                                      itemProgress.stage === "penalty" &&
-                                      "text-rose-600 dark:text-rose-400",
-                                    itemIssueCount === 0 &&
-                                      itemProgress.stage === "grace" &&
-                                      "text-amber-600 dark:text-amber-400",
-                                    itemIssueCount === 0 &&
-                                      itemProgress.stage === "disabled" &&
-                                      "text-muted-foreground",
+                                    "truncate text-xs font-semibold text-slate-900",
+                                    hasIssue && "text-amber-800",
+                                    isPenalty && "text-rose-700",
+                                    isGrace && "text-amber-700",
+                                    isDisabled && "text-slate-500",
                                   )}
                                 >
                                   {item.name}
                                 </p>
                                 <div className="mt-0.5 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="text-[10px] text-muted-foreground">
-                                      {item.type_name || item.type}
-                                    </span>
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+                                    <span>{item.type_name || item.type}</span>
                                     {item.identifier ? (
-                                      <span className="truncate text-[10px] text-muted-foreground">
-                                        • ID: {item.identifier}
+                                      <span className="truncate font-mono text-slate-400">
+                                        · {item.identifier}
                                       </span>
                                     ) : null}
                                     {isExpandable ? (
-                                      <span className="truncate text-[10px] text-muted-foreground">
-                                        • Комплектующие: {componentCount}
+                                      <span className="truncate text-slate-400">
+                                        · Комплектующие: {componentCount}
                                       </span>
                                     ) : null}
                                   </div>
 
-                                  {itemIssueCount === 0 && (
+                                  {!hasIssue && (
                                     <MaintenanceSegmentedBar
                                       progress={itemProgress}
                                     />
                                   )}
                                 </div>
                               </div>
-                              <div className="flex shrink-0 items-center gap-1 ml-2">
-                                {isExpandable && (
-                                  <ChevronRight
-                                    className={cn(
-                                      "h-4 w-4 text-muted-foreground transition-transform",
-                                      isExpanded && "rotate-90",
-                                    )}
-                                  />
-                                )}
-                              </div>
+                              {isExpandable && (
+                                <ChevronRight
+                                  className={cn(
+                                    "ml-2 h-4 w-4 shrink-0 text-slate-400 transition-transform",
+                                    isExpanded && "rotate-90",
+                                  )}
+                                />
+                              )}
                             </div>
                           );
                         };
@@ -534,13 +438,10 @@ export default memo(function ZoneSection({
         <DeferredViewportItem>
           <button
             onClick={() => onCreate(zone)}
-            className="group flex min-h-55 w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-border p-6 text-muted-foreground/70 transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-primary sm:min-h-62.5"
+            className="group flex min-h-55 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 p-6 text-slate-500 transition-colors hover:border-slate-400 hover:bg-white hover:text-slate-900 sm:min-h-62.5"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent transition-colors group-hover:bg-primary/10">
-              <Plus className="h-6 w-6" />
-            </div>
-            <span className="text-sm font-bold uppercase tracking-widest">
-              Новое место в {zone}
+            <span className="text-xs font-bold uppercase tracking-widest">
+              + Новое место в {zone}
             </span>
           </button>
         </DeferredViewportItem>

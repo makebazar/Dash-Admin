@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Loader2, Save, Settings2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Save, Plus, Trash2 } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -174,7 +174,7 @@ export function MaintenanceCompletionSettingsTab({
 
   return (
     <div className="space-y-6">
-      <Card className="shadow-sm">
+      <Card className="">
         <CardHeader>
           <CardTitle>Общие настройки завершения</CardTitle>
           <CardDescription>
@@ -460,10 +460,10 @@ export function MaintenanceCompletionSettingsTab({
         </CardContent>
       </Card>
 
-      <Card className="shadow-sm border-indigo-100 bg-indigo-50/10">
+      <Card className="border-slate-200 bg-white">
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle className="text-indigo-950">
+            <CardTitle className="text-slate-900">
               Настройки по типам оборудования
             </CardTitle>
             <CardDescription>
@@ -510,13 +510,10 @@ export function MaintenanceCompletionSettingsTab({
               {typeSettings.map((item, idx) => (
                 <div
                   key={item.equipment_type_code}
-                  className="bg-white p-6 rounded-2xl border border-indigo-100 shadow-sm space-y-4"
+                  className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center">
-                        <Settings2 className="h-5 w-5" />
-                      </div>
                       <Select
                         value={item.equipment_type_code}
                         onValueChange={(val) => {
@@ -749,11 +746,10 @@ export function MaintenanceCompletionSettingsTab({
                   <div className="flex justify-end pt-2">
                     <Button
                       size="sm"
-                      className="bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg"
+                      className="bg-slate-900 text-white hover:bg-slate-800 rounded-lg"
                       onClick={() => saveTypeSetting(item)}
                     >
-                      <Save className="mr-2 h-4 w-4" /> Сохранить для{" "}
-                      {item.type_name}
+                      <Save className="mr-2 h-4 w-4" /> Сохранить для {item.type_name}
                     </Button>
                   </div>
                 </div>

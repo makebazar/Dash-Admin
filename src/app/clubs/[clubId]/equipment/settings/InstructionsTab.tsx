@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { Loader2, Save, Plus, Trash2, GripVertical } from "lucide-react";
+import { Loader2, Plus, Save, Trash2, GripVertical } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -246,7 +246,7 @@ export function InstructionsTab() {
   return (
     <>
       <div className="space-y-4 md:space-y-6">
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-8 border-b border-slate-100 pb-6">
             <div>
               <h2 className="text-xl font-bold text-slate-900">
@@ -497,8 +497,8 @@ export function InstructionsTab() {
             {isSaving ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
-              <Save className="mr-2 h-4 w-4" />
-            )}
+                <Save className="mr-2 h-4 w-4" />
+              )}
             {hasUnsavedChanges ? "Сохранить изменения" : "Сохранено"}
           </Button>
         </div>

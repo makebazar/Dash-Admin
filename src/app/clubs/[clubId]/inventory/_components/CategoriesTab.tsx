@@ -85,7 +85,7 @@ export function CategoriesTab({ categories, currentUserId }: CategoriesTabProps)
 
     return (
         <div className="space-y-4">
-            <div className="flex justify-between items-center bg-card p-4 rounded-lg border shadow-sm">
+            <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-200">
                 <h3 className="font-semibold text-slate-900 text-sm">
                     Категории товаров
                 </h3>
@@ -96,7 +96,7 @@ export function CategoriesTab({ categories, currentUserId }: CategoriesTabProps)
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden md:block rounded-md border bg-card">
+            <div className="hidden md:block rounded-2xl border border-slate-200 bg-white overflow-hidden">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -150,7 +150,7 @@ export function CategoriesTab({ categories, currentUserId }: CategoriesTabProps)
                 {categories.length === 0 ? (
                     <div className="py-12 text-center text-muted-foreground italic bg-card rounded-xl border border-dashed">Категорий нет</div>
                 ) : categories.map(cat => (
-                    <div key={cat.id} className="bg-card rounded-xl border p-4 shadow-sm relative">
+                    <div key={cat.id} className="bg-white rounded-2xl border border-slate-200 p-4 relative">
                         <div className="flex justify-between items-start mb-2">
                             <div className="flex flex-col">
                                 <h4 className="font-bold text-foreground text-base">{cat.name}</h4>

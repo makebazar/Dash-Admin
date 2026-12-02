@@ -125,9 +125,9 @@ export function ClubInvitationsManager({ clubId }: { clubId: string }) {
     }
 
     return (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
             {/* Header section */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
                 <div>
                     <h3 className="font-semibold text-slate-900 text-base tracking-tight">Ссылки-приглашения для сотрудников</h3>
                     <p className="text-sm text-slate-500 mt-0.5">Создавайте персональные или массовые ссылки для регистрации сотрудников</p>
@@ -135,26 +135,26 @@ export function ClubInvitationsManager({ clubId }: { clubId: string }) {
 
                 <Dialog open={isOpen} onOpenChange={setIsOpen}>
                     <DialogTrigger asChild>
-                        <Button className="bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm px-5 h-11 rounded-xl shadow-xs transition-all flex items-center gap-2 shrink-0 self-start sm:self-auto">
-                            <Plus className="w-4 h-4" />
-                            <span>Создать ссылку</span>
+                        <Button className="shrink-0 self-start sm:self-auto">
+                            <Plus className="mr-2 h-4 w-4" />
+                            Создать ссылку
                         </Button>
                     </DialogTrigger>
-                    <DialogContent className="bg-white border border-slate-200 text-slate-900 rounded-2xl p-6 sm:max-w-md shadow-2xl">
+                    <DialogContent className="bg-white border border-slate-200 text-slate-900 rounded-2xl p-6 sm:max-w-md">
                         <DialogHeader className="pb-2">
-                            <DialogTitle className="text-xl font-bold tracking-tight text-slate-900">Новая ссылка-приглашение</DialogTitle>
+                            <DialogTitle className="text-lg font-bold tracking-tight text-slate-900">Новая ссылка-приглашение</DialogTitle>
                         </DialogHeader>
 
                         <form onSubmit={handleCreateInvitation} className="space-y-4 pt-2">
                             <div className="space-y-2">
                                 <Label className="text-xs font-semibold text-slate-700">Должность / Роль в системе</Label>
                                 <Select value={selectedRoleId} onValueChange={setSelectedRoleId}>
-                                    <SelectTrigger className="bg-slate-50 border-slate-200 text-slate-900 rounded-xl h-11 text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20">
+                                    <SelectTrigger className="bg-white border-slate-200 text-slate-900 rounded-xl h-10 text-sm">
                                         <SelectValue placeholder="Выберите должность" />
                                     </SelectTrigger>
-                                    <SelectContent className="bg-white border-slate-200 text-slate-900 rounded-xl shadow-lg">
+                                    <SelectContent className="bg-white border-slate-200 text-slate-900 rounded-xl">
                                         {systemRoles.map((r) => (
-                                            <SelectItem key={r.id} value={String(r.id)} className="focus:bg-slate-100 focus:text-slate-900 rounded-lg">
+                                            <SelectItem key={r.id} value={String(r.id)} className="rounded-lg">
                                                 {r.name}
                                             </SelectItem>
                                         ))}
@@ -165,12 +165,12 @@ export function ClubInvitationsManager({ clubId }: { clubId: string }) {
                             <div className="space-y-2">
                                 <Label className="text-xs font-semibold text-slate-700">Тип ссылки</Label>
                                 <Select value={invitationType} onValueChange={(val: any) => setInvitationType(val)}>
-                                    <SelectTrigger className="bg-slate-50 border-slate-200 text-slate-900 rounded-xl h-11 text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20">
+                                    <SelectTrigger className="bg-white border-slate-200 text-slate-900 rounded-xl h-10 text-sm">
                                         <SelectValue />
                                     </SelectTrigger>
-                                    <SelectContent className="bg-white border-slate-200 text-slate-900 rounded-xl shadow-lg">
-                                        <SelectItem value="multi" className="focus:bg-slate-100 focus:text-slate-900 rounded-lg">Многоразовая ссылка (для группы)</SelectItem>
-                                        <SelectItem value="single" className="focus:bg-slate-100 focus:text-slate-900 rounded-lg">Одноразовая ссылка (для 1 человека)</SelectItem>
+                                    <SelectContent className="bg-white border-slate-200 text-slate-900 rounded-xl">
+                                        <SelectItem value="multi" className="rounded-lg">Многоразовая ссылка (для группы)</SelectItem>
+                                        <SelectItem value="single" className="rounded-lg">Одноразовая ссылка (для 1 человека)</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -182,7 +182,7 @@ export function ClubInvitationsManager({ clubId }: { clubId: string }) {
                                         type="number"
                                         value={maxUses}
                                         onChange={(e) => setMaxUses(e.target.value)}
-                                        className="bg-slate-50 border-slate-200 text-slate-900 rounded-xl h-11 text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                                        className="bg-white border-slate-200 text-slate-900 rounded-xl h-10 text-sm"
                                     />
                                 </div>
                             )}
@@ -193,11 +193,11 @@ export function ClubInvitationsManager({ clubId }: { clubId: string }) {
                                     type="number"
                                     value={daysValid}
                                     onChange={(e) => setDaysValid(e.target.value)}
-                                    className="bg-slate-50 border-slate-200 text-slate-900 rounded-xl h-11 text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                                    className="bg-white border-slate-200 text-slate-900 rounded-xl h-10 text-sm"
                                 />
                             </div>
 
-                            <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-500 text-white rounded-xl h-11 font-medium text-sm mt-4 shadow-sm transition-all" disabled={isCreating}>
+                            <Button type="submit" className="w-full mt-2" disabled={isCreating}>
                                 {isCreating ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                                 Создать ссылку
                             </Button>
@@ -216,56 +216,53 @@ export function ClubInvitationsManager({ clubId }: { clubId: string }) {
                     Пока нет активных ссылок-приглашений. Нажмите «Создать ссылку» выше.
                 </div>
             ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                     {invitations.map((inv) => (
-                        <div key={inv.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50/80 border border-slate-200/80 hover:border-slate-300 rounded-xl transition-all">
+                        <div key={inv.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50/70 border border-slate-200 rounded-xl transition-colors">
                             <div className="space-y-1">
                                 <div className="flex items-center gap-2 flex-wrap">
                                     <span className="font-semibold text-slate-900 text-sm">{inv.role}</span>
                                     {inv.invitation_type === 'single' && (
-                                        <span className="bg-slate-200/80 text-slate-700 text-xs px-2.5 py-0.5 rounded-full font-medium">
+                                        <span className="bg-slate-200/80 text-slate-700 text-xs px-2 py-0.5 rounded-full font-medium">
                                             Одноразовая
                                         </span>
                                     )}
                                 </div>
                                 <div className="text-slate-500 text-xs flex items-center gap-3">
-                                    <span>Использовано: <strong className="text-slate-800 font-semibold">{inv.uses_count} / {inv.invitation_type === 'single' ? 1 : inv.max_uses}</strong></span>
+                                    <span>Использовано: <strong className="text-slate-900 font-semibold">{inv.uses_count} / {inv.invitation_type === 'single' ? 1 : inv.max_uses}</strong></span>
                                 </div>
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                                 <Button
                                     size="sm"
-                                    className={`h-10 px-4 rounded-xl font-medium text-xs transition-all flex items-center gap-2 shadow-xs ${
-                                        copiedToken === inv.token
-                                            ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                                            : 'bg-slate-900 hover:bg-slate-800 text-white'
-                                    }`}
+                                    variant={copiedToken === inv.token ? "default" : "outline"}
+                                    className="h-9 px-3.5 text-xs"
                                     onClick={() => copyToClipboard(inv.token)}
                                 >
                                     {copiedToken === inv.token ? (
                                         <>
-                                            <Check className="w-4 h-4 text-white" />
-                                            <span>Ссылка скопирована</span>
+                                            <Check className="w-3.5 h-3.5 mr-1.5" />
+                                            <span>Скопирована</span>
                                         </>
                                     ) : (
                                         <>
-                                            <Copy className="w-4 h-4 text-slate-300" />
-                                            <span>Скопировать ссылку</span>
+                                            <Copy className="w-3.5 h-3.5 mr-1.5" />
+                                            <span>Копировать ссылку</span>
                                         </>
                                     )}
                                 </Button>
 
                                 <Button
-                                    size="sm"
+                                    size="icon"
                                     variant="outline"
-                                    className="h-10 w-10 p-0 rounded-xl border-slate-200 hover:border-red-200 hover:bg-red-50 text-slate-400 hover:text-red-600 transition-all shrink-0"
+                                    className="h-9 w-9 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 shrink-0"
                                     title="Удалить ссылку"
                                     disabled={deletingId === inv.id}
                                     onClick={() => handleDeleteInvitation(inv.id)}
                                 >
                                     {deletingId === inv.id ? (
-                                        <Loader2 className="w-4 h-4 animate-spin text-red-500" />
+                                        <Loader2 className="w-4 h-4 animate-spin text-rose-500" />
                                     ) : (
                                         <Trash2 className="w-4 h-4" />
                                     )}

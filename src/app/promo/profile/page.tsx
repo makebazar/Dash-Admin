@@ -523,11 +523,8 @@ export default function PromoProfile() {
                         )}
 
                         {isActivated && (
-                          <div className="bg-amber-500/5 border border-amber-500/15 rounded-xl p-3 text-xs text-amber-300 font-medium text-center space-y-1">
-                            <p>Покажите этот экран администратору на кассе</p>
-                            <p className="text-[11px] text-gray-400 font-mono tracking-wider">
-                              Код приза: <span className="text-white font-bold">{item.id.slice(0, 8).toUpperCase()}</span>
-                            </p>
+                          <div className="bg-amber-500/5 border border-amber-500/15 rounded-xl p-3 text-xs text-amber-300 font-medium text-center">
+                            <p>Ожидает выдачи администратором на кассе</p>
                           </div>
                         )}
                       </div>

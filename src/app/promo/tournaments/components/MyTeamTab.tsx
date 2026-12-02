@@ -31,7 +31,9 @@ export function MyTeamTab({
   onRefreshTeams,
   onSelectPlayer,
 }: MyTeamTabProps) {
+  const [teamDisciplineFilter, setTeamDisciplineFilter] = useState<"all" | "cs2" | "dota2">("all");
   const [showCreateJoin, setShowCreateJoin] = useState(false);
+  const [newTeamDiscipline, setNewTeamDiscipline] = useState<"cs2" | "dota2">("cs2");
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamTag, setNewTeamTag] = useState("");
   const [newTeamFormat, setNewTeamFormat] = useState<"5vs5" | "2vs2">("5vs5");
@@ -55,9 +57,20 @@ export function MyTeamTab({
   const [copiedLink, setCopiedLink] = useState(false);
   const [modalNotification, setModalNotification] = useState<TournamentNotificationData | null>(null);
 
-  const activeTeam = teams.find((t) => String(t.id) === String(activeTeamId)) || teams[0] || null;
+  const filteredTeams = teams.filter((t) => {
+    if (teamDisciplineFilter === "all") return true;
+    return (t.discipline || "cs2").toLowerCase() === teamDisciplineFilter;
+  });
+
+  const activeTeam =
+    filteredTeams.find((t) => String(t.id) === String(activeTeamId)) ||
+    filteredTeams[0] ||
+    teams.find((t) => String(t.id) === String(activeTeamId)) ||
+    teams[0] ||
+    null;
 
   const isDuo = activeTeam?.formatType === "2vs2";
+  const isDota = (activeTeam?.discipline || "cs2").toLowerCase() === "dota2";
   const maxMain = isDuo ? 2 : 5;
   const maxSub = isDuo ? 1 : 2;
   const maxTotalSlots = isDuo ? 3 : 7;
@@ -73,7 +86,8 @@ export function MyTeamTab({
           action: "create",
           name: newTeamName.trim(),
           tag: newTeamTag.trim() || null,
-          formatType: newTeamFormat,
+          discipline: newTeamDiscipline,
+          formatType: newTeamDiscipline === "dota2" ? "5vs5" : newTeamFormat,
         }),
       });
       const data = await res.json();
@@ -618,39 +632,89 @@ export function MyTeamTab({
       )}
 
       {/* Team Tabs / Selector bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         {teams.length > 0 && (
-          <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
-            {teams.map((t) => {
-              const isT2x2 = t.formatType === "2vs2";
-              const isTActive = String(activeTeamId) === String(t.id) || (!activeTeamId && activeTeam?.id === t.id);
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => setActiveTeamId(String(t.id))}
-                  className={cn(
-                    "px-4 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider transition-all border whitespace-nowrap flex items-center gap-1.5",
-                    isTActive
-                      ? "bg-orange-500 text-white border-orange-500 shadow-lg shadow-orange-500/20"
-                      : "bg-[#0c0c0e] text-gray-400 border-white/5 hover:text-white hover:border-white/10"
-                  )}
-                >
-                  <span className={cn(
-                    "text-[9px] font-mono px-1 py-0.2 rounded font-black",
-                    isTActive ? "bg-black/30 text-white" : isT2x2 ? "text-blue-400 bg-blue-500/10" : "text-orange-400 bg-orange-500/10"
-                  )}>
-                    {isT2x2 ? "2x2" : "5x5"}
-                  </span>
-                  <span>{t.tag ? `[${t.tag}] ${t.name}` : t.name}</span>
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* Discipline Filter */}
+            <div className="flex items-center gap-1 border-b border-white/[0.06] pb-1 sm:pb-0 sm:border-b-0 sm:border-r sm:border-white/[0.08] sm:pr-3">
+              {(["all", "cs2", "dota2"] as const).map((disc) => {
+                const isSelected = teamDisciplineFilter === disc;
+                const label = disc === "all" ? "Все" : disc === "cs2" ? "CS2" : "Dota 2";
+                const count = disc === "all"
+                  ? teams.length
+                  : teams.filter((t) => (t.discipline || "cs2").toLowerCase() === disc).length;
+
+                return (
+                  <button
+                    key={disc}
+                    onClick={() => {
+                      setTeamDisciplineFilter(disc);
+                      const matching = teams.filter((t) =>
+                        disc === "all" ? true : (t.discipline || "cs2").toLowerCase() === disc
+                      );
+                      if (matching.length > 0 && !matching.some((m) => String(m.id) === String(activeTeamId))) {
+                        setActiveTeamId(String(matching[0].id));
+                      }
+                    }}
+                    className={cn(
+                      "text-xs font-black uppercase tracking-wider px-2.5 py-1.5 rounded-lg transition-all cursor-pointer relative",
+                      isSelected
+                        ? "text-[#f5a623]"
+                        : "text-neutral-500 hover:text-neutral-300"
+                    )}
+                  >
+                    <span>{label}</span>
+                    <span className="text-[10px] ml-1 opacity-70">({count})</span>
+                    {isSelected && (
+                      <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] bg-[#f5a623] rounded-full" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Team Buttons */}
+            <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+              {filteredTeams.map((t) => {
+                const isT2x2 = t.formatType === "2vs2";
+                const isTActive = String(activeTeam?.id) === String(t.id);
+                const isTDota = (t.discipline || "cs2").toLowerCase() === "dota2";
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setActiveTeamId(String(t.id))}
+                    className={cn(
+                      "px-3.5 py-2 text-xs font-black uppercase tracking-wider transition-all rounded-xl whitespace-nowrap flex items-center gap-2 cursor-pointer border",
+                      isTActive
+                        ? "bg-[#f5a623] text-black border-[#f5a623] shadow-md shadow-[#f5a623]/20"
+                        : "bg-[#141416] text-neutral-400 border-white/[0.08] hover:text-white hover:border-white/15"
+                    )}
+                  >
+                    <span className={cn(
+                      "text-[9px] font-mono font-black uppercase px-1 py-0.5 rounded",
+                      isTActive
+                        ? "bg-black/20 text-black"
+                        : "bg-white/5 text-[#f5a623]"
+                    )}>
+                      {isTDota ? "DOTA" : "CS2"}
+                    </span>
+                    <span className="truncate max-w-[130px]">{t.tag ? `[${t.tag}] ${t.name}` : t.name}</span>
+                    <span className={cn(
+                      "text-[10px] font-mono font-bold",
+                      isTActive ? "text-black/70" : "text-neutral-500"
+                    )}>
+                      {isT2x2 ? "2x2" : "5x5"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
         <button
           onClick={() => setShowCreateJoin(!showCreateJoin)}
-          className="text-xs font-black uppercase tracking-widest bg-white/5 hover:bg-white/10 border border-white/10 text-white px-4 py-2.5 rounded-2xl transition-colors shrink-0"
+          className="text-xs font-black uppercase tracking-widest bg-white/5 hover:bg-white/10 border border-white/10 text-white px-4 py-2.5 rounded-2xl transition-colors shrink-0 ml-auto cursor-pointer"
         >
           {showCreateJoin ? "✕ Закрыть" : "+ Создать / Вступить"}
         </button>
@@ -667,38 +731,81 @@ export function MyTeamTab({
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#0c0c0e] p-6 rounded-3xl border border-white/5">
               {/* Create Team Form */}
-              <div className="space-y-3 p-4 bg-white/5 rounded-2xl border border-white/5">
-                <span className="text-[10px] font-black uppercase tracking-widest text-orange-500 block">
+              <div className="space-y-3.5 p-4 bg-white/5 rounded-2xl border border-white/5">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#f5a623] block">
                   Создать новую команду или дуэт
                 </span>
 
-                {/* Format switcher (5x5 / 2x2) */}
-                <div className="grid grid-cols-2 gap-2 p-1 bg-black/40 rounded-xl border border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => setNewTeamFormat("5vs5")}
-                    className={cn(
-                      "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all",
-                      newTeamFormat === "5vs5"
-                        ? "bg-orange-500 text-white shadow-md shadow-orange-500/20"
-                        : "text-gray-400 hover:text-white"
-                    )}
-                  >
-                    5x5 Команда
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewTeamFormat("2vs2")}
-                    className={cn(
-                      "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all",
-                      newTeamFormat === "2vs2"
-                        ? "bg-blue-500 text-white shadow-md shadow-blue-500/20"
-                        : "text-gray-400 hover:text-white"
-                    )}
-                  >
-                    2x2 Дуэт
-                  </button>
+                {/* Discipline switcher (CS2 / Dota 2) */}
+                <div className="space-y-1">
+                  <span className="text-[9px] font-black uppercase tracking-widest text-neutral-400 block">
+                    Дисциплина
+                  </span>
+                  <div className="grid grid-cols-2 gap-2 p-1 bg-black/40 rounded-xl border border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setNewTeamDiscipline("cs2")}
+                      className={cn(
+                        "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
+                        newTeamDiscipline === "cs2"
+                          ? "bg-[#f5a623] text-black shadow-md shadow-[#f5a623]/20"
+                          : "text-neutral-400 hover:text-white"
+                      )}
+                    >
+                      CS2
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewTeamDiscipline("dota2");
+                        setNewTeamFormat("5vs5");
+                      }}
+                      className={cn(
+                        "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
+                        newTeamDiscipline === "dota2"
+                          ? "bg-[#f5a623] text-black shadow-md shadow-[#f5a623]/20"
+                          : "text-neutral-400 hover:text-white"
+                      )}
+                    >
+                      Dota 2
+                    </button>
+                  </div>
                 </div>
+
+                {/* Format switcher (5x5 / 2x2) - only for CS2 */}
+                {newTeamDiscipline === "cs2" && (
+                  <div className="space-y-1">
+                    <span className="text-[9px] font-black uppercase tracking-widest text-neutral-400 block">
+                      Формат состава
+                    </span>
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-black/40 rounded-xl border border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => setNewTeamFormat("5vs5")}
+                        className={cn(
+                          "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
+                          newTeamFormat === "5vs5"
+                            ? "bg-white/15 text-white"
+                            : "text-neutral-400 hover:text-white"
+                        )}
+                      >
+                        5x5 Команда
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewTeamFormat("2vs2")}
+                        className={cn(
+                          "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
+                          newTeamFormat === "2vs2"
+                            ? "bg-white/15 text-white"
+                            : "text-neutral-400 hover:text-white"
+                        )}
+                      >
+                        2x2 Дуэт
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-3 gap-2">
                   <input
@@ -706,7 +813,7 @@ export function MyTeamTab({
                     placeholder="Название..."
                     value={newTeamName}
                     onChange={(e) => setNewTeamName(e.target.value)}
-                    className="col-span-2 bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-xs font-bold text-white focus:outline-none focus:border-orange-500"
+                    className="col-span-2 bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-xs font-bold text-white focus:outline-none focus:border-[#f5a623]"
                   />
                   <input
                     type="text"
@@ -714,22 +821,24 @@ export function MyTeamTab({
                     maxLength={8}
                     value={newTeamTag}
                     onChange={(e) => setNewTeamTag(e.target.value.toUpperCase())}
-                    className="bg-black/40 border border-white/10 rounded-xl px-3 py-3 text-xs font-mono font-bold text-white uppercase focus:outline-none focus:border-orange-500"
+                    className="bg-black/40 border border-white/10 rounded-xl px-3 py-3 text-xs font-mono font-bold text-white uppercase focus:outline-none focus:border-[#f5a623]"
                   />
                 </div>
                 <button
                   onClick={handleCreateTeam}
                   disabled={submitting || !newTeamName.trim()}
-                  className="w-full bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-black text-xs uppercase tracking-widest py-3 rounded-xl transition-colors shadow-lg shadow-orange-500/20"
+                  className="w-full bg-[#f5a623] hover:bg-[#e09612] disabled:opacity-50 text-black font-black text-xs uppercase tracking-widest py-3 rounded-xl transition-colors shadow-lg shadow-[#f5a623]/20 cursor-pointer"
                 >
-                  {submitting ? "Создание..." : `Создать ${newTeamFormat === "2vs2" ? "дуэт (2x2)" : "команду (5x5)"}`}
+                  {submitting
+                    ? "Создание..."
+                    : `Создать ${newTeamDiscipline === "dota2" ? "команду Dota 2" : newTeamFormat === "2vs2" ? "дуэт (2x2)" : "команду (5x5)"}`}
                 </button>
               </div>
 
               {/* Join Team Form */}
               <div className="space-y-3 p-4 bg-white/5 rounded-2xl border border-white/5 flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-amber-500 block mb-2">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-[#f5a623] block mb-2">
                     Вступить по инвайт-коду
                   </span>
                   <input
@@ -737,13 +846,13 @@ export function MyTeamTab({
                     placeholder="Код приглашения (например: ABCD12)..."
                     value={joinInviteCode}
                     onChange={(e) => setJoinInviteCode(e.target.value.toUpperCase())}
-                    className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-xs font-mono font-bold text-white focus:outline-none focus:border-amber-500 uppercase"
+                    className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-xs font-mono font-bold text-white focus:outline-none focus:border-[#f5a623] uppercase"
                   />
                 </div>
                 <button
                   onClick={handleJoinTeam}
                   disabled={submitting || !joinInviteCode.trim()}
-                  className="w-full bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-black font-black text-xs uppercase tracking-widest py-3 rounded-xl transition-colors mt-2"
+                  className="w-full bg-[#f5a623] hover:bg-[#e09612] disabled:opacity-50 text-black font-black text-xs uppercase tracking-widest py-3 rounded-xl transition-colors mt-2 cursor-pointer"
                 >
                   {submitting ? "Вступление..." : "Вступить по коду"}
                 </button>
@@ -771,59 +880,68 @@ export function MyTeamTab({
           </button>
         </div>
       ) : activeTeam && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Top Team Dashboard (Stats & Actions) */}
-          <div className="bg-[#0c0c0e] border border-white/5 rounded-[2.5rem] p-6 sm:p-8 relative overflow-hidden shadow-2xl space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-8 relative overflow-hidden shadow-2xl space-y-4 sm:space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
               {/* Identity */}
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-2xl bg-black/50 border border-white/10 overflow-hidden flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-4 sm:gap-5">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#141416] border border-white/[0.08] overflow-hidden flex items-center justify-center shrink-0">
                   {activeTeam.logoUrl ? (
                     <img src={activeTeam.logoUrl} alt={activeTeam.name} className="w-full h-full object-cover" />
                   ) : (
-                    <span className="text-xl font-black text-orange-500">
+                    <span className="text-xl sm:text-2xl font-black text-[#f5a623]">
                       {activeTeam.name.substring(0, 1).toUpperCase()}
                     </span>
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-2xl font-black uppercase italic tracking-tight text-white truncate">
+                  {/* Team Name & Tag */}
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <h3 className="text-xl sm:text-2xl font-black uppercase italic tracking-tight text-white truncate">
                       {activeTeam.name}
                     </h3>
                     {activeTeam.tag && (
-                      <span className="text-xs font-mono font-black text-orange-400 bg-orange-500/10 border border-orange-500/20 px-2.5 py-0.5 rounded-lg">
+                      <span className="text-xs font-mono font-bold text-neutral-400">
                         [{activeTeam.tag}]
                       </span>
                     )}
-                    <span className={cn(
-                      "text-[10px] font-mono font-black uppercase px-2 py-0.5 rounded-lg border",
-                      isDuo ? "bg-blue-500/10 text-blue-400 border-blue-500/20" : "bg-orange-500/10 text-orange-400 border-orange-500/20"
-                    )}>
-                      {isDuo ? "2x2 DUO" : "5x5 TEAM"}
-                    </span>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-gray-400 font-bold uppercase tracking-wider mt-1">
-                    <span>Состав: {members.length} / {maxTotalSlots} игроков</span>
-                    <span>•</span>
-                    <span className="text-orange-400 font-black">Средний ELO: ~{activeTeam.avgElo} ELO</span>
+
+                  {/* Clean info line: Discipline • Format • Roster • Rating */}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold uppercase tracking-wider text-neutral-400 mt-1">
+                    <span className="text-[#f5a623] font-black">
+                      {isDota ? "DOTA 2" : "CS2"}
+                    </span>
+                    <span className="text-neutral-600">•</span>
+                    <span className="text-white font-black">
+                      {isDuo ? "2x2 Команда" : "5x5 Команда"}
+                    </span>
+                    <span className="text-neutral-600">•</span>
+                    <span>
+                      Состав: <span className="text-white font-bold">{members.length} / {maxTotalSlots}</span>
+                    </span>
+                    <span className="text-neutral-600">•</span>
+                    <span>
+                      Рейтинг: <span className="text-[#f5a623] font-black">~{activeTeam.avgElo} {isDota ? "MMR" : "ELO"}</span>
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Actions */}
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
                 {isCaptain ? (
                   <>
                     <button
                       onClick={handleOpenEditModal}
-                      className="text-[10px] font-black uppercase tracking-widest bg-white/5 hover:bg-white/10 border border-white/10 text-white px-3.5 py-2.5 rounded-xl transition-colors"
+                      className="flex-1 sm:flex-initial text-[10px] font-black uppercase tracking-widest bg-white/5 hover:bg-white/10 border border-white/10 text-white px-3.5 py-2.5 rounded-xl transition-colors text-center"
                     >
                       Настройки
                     </button>
                     <button
                       onClick={handleDisbandTeam}
-                      className="text-[10px] font-black uppercase tracking-widest bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 px-3.5 py-2.5 rounded-xl transition-colors"
+                      className="flex-1 sm:flex-initial text-[10px] font-black uppercase tracking-widest bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 px-3.5 py-2.5 rounded-xl transition-colors text-center"
                     >
                       Распустить
                     </button>
@@ -831,7 +949,7 @@ export function MyTeamTab({
                 ) : (
                   <button
                     onClick={handleLeaveTeam}
-                    className="text-[10px] font-black uppercase tracking-widest bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 px-3.5 py-2.5 rounded-xl transition-colors"
+                    className="w-full sm:w-auto text-[10px] font-black uppercase tracking-widest bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 px-3.5 py-2.5 rounded-xl transition-colors text-center"
                   >
                     Покинуть команду
                   </button>
@@ -867,19 +985,19 @@ export function MyTeamTab({
           </div>
 
           {/* Rosters (Main + Reserve) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
             {/* MAIN ROSTER */}
-            <div className="bg-[#0c0c0e] border border-white/5 rounded-[2.5rem] p-6 sm:p-8 space-y-4 shadow-xl">
+            <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-8 space-y-3.5 sm:space-y-4 shadow-xl">
               <div className="flex justify-between items-center border-b border-white/5 pb-3">
-                <span className="text-xs font-black uppercase tracking-widest text-orange-500">
-                  Основной состав ({mainRoster.length} / {maxMain})
+                <span className="text-xs font-black uppercase tracking-widest text-white">
+                  Основной состав <span className="text-[#f5a623]">({mainRoster.length} / {maxMain})</span>
                 </span>
-                <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">
-                  {isDuo ? "Стартовый дуэт" : "Стартовая пятерка"}
+                <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">
+                  {isDuo ? "Дуэт" : "Основа 5x5"}
                 </span>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5 sm:space-y-3">
                 {mainRoster.map((m: any, idx: number) => {
                   const isMemCaptain = Boolean(
                     m.isCaptain || (activeTeam?.captainPhone && m.phone === activeTeam.captainPhone)
@@ -889,61 +1007,89 @@ export function MyTeamTab({
                   return (
                     <div
                       key={m.playerId || m.id || idx}
-                      className="bg-white/5 p-4 rounded-2xl border border-white/5 flex items-center justify-between gap-4 group hover:border-white/15 transition-all"
+                      className="bg-[#141416] border border-white/[0.06] hover:border-white/15 p-3 sm:p-4 rounded-xl transition-all group flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      {/* Left: Nickname + Stats */}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <button
-                            onClick={() => onSelectPlayer(m.playerId || m.id, memberDisplayName)}
-                            className="text-sm font-bold text-white hover:text-orange-400 transition-colors inline-flex items-center gap-1 text-left truncate"
-                          >
-                            <span className="truncate">{memberDisplayName}</span>
-                            <span className="text-[10px] text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">↗</span>
-                          </button>
-                          {isMemCaptain && (
-                            <span className="text-[11px] font-mono font-black uppercase tracking-wider text-orange-400">
-                              капитан
-                            </span>
-                          )}
+                      {/* Left: Player identity & role */}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-black/40 border border-white/[0.08] flex items-center justify-center shrink-0 text-xs font-black text-white">
+                          {memberDisplayName.substring(0, 1).toUpperCase()}
                         </div>
-                        <div className="flex items-center gap-2 text-[11px] text-gray-400 font-semibold uppercase tracking-wider mt-1 whitespace-nowrap">
-                          <span className={m.faceitElo ? "text-orange-400 font-bold" : "text-gray-500"}>
-                            {m.faceitElo ? `${m.faceitElo} ELO` : "1000 ELO"}
-                          </span>
-                          <span className="text-gray-600">•</span>
-                          <span className={m.hasSteam ? "text-emerald-400" : "text-amber-500"}>
-                            {m.hasSteam ? "Steam OK" : "Нет Steam"}
-                          </span>
+
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => onSelectPlayer(m.playerId || m.id, memberDisplayName)}
+                              className="text-sm font-bold text-white hover:text-[#f5a623] transition-colors truncate cursor-pointer text-left"
+                            >
+                              {memberDisplayName}
+                            </button>
+                            {isMemCaptain && (
+                              <span className="text-[9px] font-black uppercase tracking-wider text-[#f5a623] bg-[#f5a623]/10 px-2 py-0.5 rounded">
+                                Капитан
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 text-[11px] text-neutral-400 mt-0.5">
+                            <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", m.hasSteam ? "bg-emerald-500" : "bg-neutral-600")} />
+                            <span>{m.hasSteam ? "Steam подключен" : "Нет Steam"}</span>
+                            {isDota && m.dotaRankName && (
+                              <>
+                                <span className="text-neutral-600">•</span>
+                                <span className="text-[#f5a623]">{m.dotaRankName}</span>
+                              </>
+                            )}
+                            {!isDota && m.faceitLvl && (
+                              <>
+                                <span className="text-neutral-600">•</span>
+                                <span className="text-[#f5a623]">LVL {m.faceitLvl}</span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
 
-                      {/* Right: Captain controls */}
-                      {isCaptain && !isMemCaptain && (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            onClick={() => handleSetRole(m.playerId || m.id, "sub")}
-                            className="text-[10px] font-black uppercase tracking-wider text-blue-400 hover:text-white hover:bg-blue-600/30 bg-blue-500/10 px-2.5 py-1.5 rounded-xl transition-all border border-blue-500/20 whitespace-nowrap"
-                            title="Перевести в запасные"
-                          >
-                            В запас
-                          </button>
-                          <button
-                            onClick={() => handleTransferCaptain(m.playerId || m.id, memberDisplayName)}
-                            className="text-[10px] font-black uppercase tracking-wider text-amber-400 hover:text-white hover:bg-amber-600/30 bg-amber-500/10 px-2.5 py-1.5 rounded-xl transition-all border border-amber-500/20 whitespace-nowrap"
-                            title="Сделать капитаном"
-                          >
-                            Капитан
-                          </button>
-                          <button
-                            onClick={() => handleKickMember(m.playerId || m.id, memberDisplayName)}
-                            className="text-[10px] font-black uppercase tracking-wider text-red-400 hover:text-white hover:bg-red-600/40 bg-red-500/10 px-2.5 py-1.5 rounded-xl transition-all border border-red-500/30 whitespace-nowrap"
-                            title="Удалить из команды"
-                          >
-                            ✕ Удалить
-                          </button>
+                      {/* Right: Rating + Captain controls */}
+                      <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/5">
+                        <div className="text-left sm:text-right">
+                          <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                            Рейтинг
+                          </span>
+                          <span className="text-xs sm:text-sm font-mono font-black text-white">
+                            {isDota ? (
+                              <>{m.dotaMmr || 1000} <span className="text-[#f5a623] text-[10px]">MMR</span></>
+                            ) : (
+                              <>{m.faceitElo || 1000} <span className="text-[#f5a623] text-[10px]">ELO</span></>
+                            )}
+                          </span>
                         </div>
-                      )}
+
+                        {isCaptain && !isMemCaptain && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              onClick={() => handleSetRole(m.playerId || m.id, "sub")}
+                              className="text-[10px] font-black uppercase tracking-wider text-neutral-300 hover:text-white bg-white/5 hover:bg-white/10 px-2.5 py-1.5 rounded-lg transition-colors border border-white/10 cursor-pointer whitespace-nowrap"
+                              title="Перевести в запасные"
+                            >
+                              В запас
+                            </button>
+                            <button
+                              onClick={() => handleTransferCaptain(m.playerId || m.id, memberDisplayName)}
+                              className="text-[10px] font-black uppercase tracking-wider text-neutral-300 hover:text-white bg-white/5 hover:bg-white/10 px-2.5 py-1.5 rounded-lg transition-colors border border-white/10 cursor-pointer whitespace-nowrap"
+                              title="Сделать капитаном"
+                            >
+                              Капитан
+                            </button>
+                            <button
+                              onClick={() => handleKickMember(m.playerId || m.id, memberDisplayName)}
+                              className="text-[10px] font-black uppercase tracking-wider text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 rounded-lg transition-colors border border-rose-500/20 cursor-pointer whitespace-nowrap"
+                              title="Удалить из команды"
+                            >
+                              ✕ Кик
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -951,22 +1097,22 @@ export function MyTeamTab({
             </div>
 
             {/* RESERVE / SUB ROSTER */}
-            <div className="bg-[#0c0c0e] border border-white/5 rounded-[2.5rem] p-6 sm:p-8 space-y-4 shadow-xl">
+            <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-8 space-y-3.5 sm:space-y-4 shadow-xl">
               <div className="flex justify-between items-center border-b border-white/5 pb-3">
-                <span className="text-xs font-black uppercase tracking-widest text-blue-400">
-                  {isDuo ? `Запасной игрок (${subRoster.length} / ${maxSub})` : `Запасные игроки (${subRoster.length} / ${maxSub})`}
+                <span className="text-xs font-black uppercase tracking-widest text-white">
+                  Запасные игроки <span className="text-[#f5a623]">({subRoster.length} / {maxSub})</span>
                 </span>
-                <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">
-                  Stand-in слоты
+                <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">
+                  Запасные
                 </span>
               </div>
 
               {subRoster.length === 0 ? (
-                <div className="bg-black/30 border border-white/5 rounded-2xl p-6 text-center text-gray-500 text-xs font-medium">
+                <div className="bg-black/30 border border-white/5 rounded-xl sm:rounded-2xl p-4 sm:p-6 text-center text-neutral-500 text-xs font-medium">
                   В запасе пока нет игроков. Вы можете переводить игроков из основы кнопкой «В запас» или приглашать свободных агентов.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5 sm:space-y-3">
                   {subRoster.map((m: any, idx: number) => {
                     const isMemCaptain = Boolean(
                       m.isCaptain || (activeTeam?.captainPhone && m.phone === activeTeam.captainPhone)
@@ -976,61 +1122,89 @@ export function MyTeamTab({
                     return (
                       <div
                         key={m.playerId || m.id || idx}
-                        className="bg-white/5 p-4 rounded-2xl border border-white/5 flex items-center justify-between gap-4 group hover:border-white/15 transition-all"
+                        className="bg-[#141416] border border-white/[0.06] hover:border-white/15 p-3 sm:p-4 rounded-xl transition-all group flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        {/* Left: Nickname + Stats */}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <button
-                              onClick={() => onSelectPlayer(m.playerId || m.id, memberDisplayName)}
-                              className="text-sm font-bold text-white hover:text-orange-400 transition-colors inline-flex items-center gap-1 text-left truncate"
-                            >
-                              <span className="truncate">{memberDisplayName}</span>
-                              <span className="text-[10px] text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">↗</span>
-                            </button>
-                            <span className="text-[11px] font-mono font-black uppercase tracking-wider text-blue-400">
-                              запас
-                            </span>
+                        {/* Left: Player identity & role */}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-black/40 border border-white/[0.08] flex items-center justify-center shrink-0 text-xs font-black text-white">
+                            {memberDisplayName.substring(0, 1).toUpperCase()}
                           </div>
-                          <div className="flex items-center gap-2 text-[11px] text-gray-400 font-semibold uppercase tracking-wider mt-1 whitespace-nowrap">
-                            <span className={m.faceitElo ? "text-orange-400 font-bold" : "text-gray-500"}>
-                              {m.faceitElo ? `${m.faceitElo} ELO` : "1000 ELO"}
-                            </span>
-                            <span className="text-gray-600">•</span>
-                            <span className={m.hasSteam ? "text-emerald-400" : "text-amber-500"}>
-                              {m.hasSteam ? "Steam OK" : "Нет Steam"}
-                            </span>
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => onSelectPlayer(m.playerId || m.id, memberDisplayName)}
+                                className="text-sm font-bold text-white hover:text-[#f5a623] transition-colors truncate cursor-pointer text-left"
+                              >
+                                {memberDisplayName}
+                              </button>
+                              <span className="text-[9px] font-black uppercase tracking-wider text-neutral-400 bg-white/5 px-2 py-0.5 rounded">
+                                Запас
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 text-[11px] text-neutral-400 mt-0.5">
+                              <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", m.hasSteam ? "bg-emerald-500" : "bg-neutral-600")} />
+                              <span>{m.hasSteam ? "Steam подключен" : "Нет Steam"}</span>
+                              {isDota && m.dotaRankName && (
+                                <>
+                                  <span className="text-neutral-600">•</span>
+                                  <span className="text-[#f5a623]">{m.dotaRankName}</span>
+                                </>
+                              )}
+                              {!isDota && m.faceitLvl && (
+                                <>
+                                  <span className="text-neutral-600">•</span>
+                                  <span className="text-[#f5a623]">LVL {m.faceitLvl}</span>
+                                </>
+                              )}
+                            </div>
                           </div>
                         </div>
 
-                        {/* Right: Captain controls */}
-                        {isCaptain && !isMemCaptain && (
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {mainRoster.length < maxMain && (
-                              <button
-                                onClick={() => handleSetRole(m.playerId || m.id, "player")}
-                                className="text-[10px] font-black uppercase tracking-wider text-emerald-400 hover:text-white hover:bg-emerald-600/30 bg-emerald-500/10 px-2.5 py-1.5 rounded-xl transition-all border border-emerald-500/20 whitespace-nowrap"
-                                title="Перевести в основу"
-                              >
-                                В основу
-                              </button>
-                            )}
-                            <button
-                              onClick={() => handleTransferCaptain(m.playerId || m.id, memberDisplayName)}
-                              className="text-[10px] font-black uppercase tracking-wider text-amber-400 hover:text-white hover:bg-amber-600/30 bg-amber-500/10 px-2.5 py-1.5 rounded-xl transition-all border border-amber-500/20 whitespace-nowrap"
-                              title="Сделать капитаном"
-                            >
-                              Капитан
-                            </button>
-                            <button
-                              onClick={() => handleKickMember(m.playerId || m.id, memberDisplayName)}
-                              className="text-[10px] font-black uppercase tracking-wider text-red-400 hover:text-white hover:bg-red-600/40 bg-red-500/10 px-2.5 py-1.5 rounded-xl transition-all border border-red-500/30 whitespace-nowrap"
-                              title="Удалить из команды"
-                            >
-                              ✕ Удалить
-                            </button>
+                        {/* Right: Rating + Captain controls */}
+                        <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/5">
+                          <div className="text-left sm:text-right">
+                            <span className="text-[9px] font-black uppercase tracking-widest text-neutral-500 block">
+                              Рейтинг
+                            </span>
+                            <span className="text-xs sm:text-sm font-mono font-black text-white">
+                              {isDota ? (
+                                <>{m.dotaMmr || 1000} <span className="text-[#f5a623] text-[10px]">MMR</span></>
+                              ) : (
+                                <>{m.faceitElo || 1000} <span className="text-[#f5a623] text-[10px]">ELO</span></>
+                              )}
+                            </span>
                           </div>
-                        )}
+
+                          {isCaptain && !isMemCaptain && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {mainRoster.length < maxMain && (
+                                <button
+                                  onClick={() => handleSetRole(m.playerId || m.id, "player")}
+                                  className="text-[10px] font-black uppercase tracking-wider text-neutral-300 hover:text-white bg-white/5 hover:bg-white/10 px-2.5 py-1.5 rounded-lg transition-colors border border-white/10 cursor-pointer whitespace-nowrap"
+                                  title="Перевести в основу"
+                                >
+                                  В основу
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleTransferCaptain(m.playerId || m.id, memberDisplayName)}
+                                className="text-[10px] font-black uppercase tracking-wider text-neutral-300 hover:text-white bg-white/5 hover:bg-white/10 px-2.5 py-1.5 rounded-lg transition-colors border border-white/10 cursor-pointer whitespace-nowrap"
+                                title="Сделать капитаном"
+                              >
+                                Капитан
+                              </button>
+                              <button
+                                onClick={() => handleKickMember(m.playerId || m.id, memberDisplayName)}
+                                className="text-[10px] font-black uppercase tracking-wider text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 rounded-lg transition-colors border border-rose-500/20 cursor-pointer whitespace-nowrap"
+                                title="Удалить из команды"
+                              >
+                                ✕ Кик
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -1041,14 +1215,14 @@ export function MyTeamTab({
 
           {/* 3. OUTGOING PENDING INVITATIONS (Visible to Captain) */}
           {isCaptain && activeTeamOutgoingInvites.length > 0 && (
-            <div className="bg-[#0c0c0e] border border-amber-500/20 rounded-[2.5rem] p-6 sm:p-8 space-y-4 shadow-xl">
+            <div className="bg-[#0c0c0e] border border-amber-500/20 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-8 space-y-3.5 sm:space-y-4 shadow-xl">
               <div className="flex justify-between items-center border-b border-white/5 pb-3">
                 <span className="text-xs font-black uppercase tracking-widest text-amber-400 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
                   Ожидающие приглашения ({activeTeamOutgoingInvites.length})
                 </span>
                 <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">
-                  Игроки еще не подтвердили участие
+                  Ожидают подтверждения
                 </span>
               </div>
 
@@ -1058,7 +1232,7 @@ export function MyTeamTab({
                   return (
                     <div
                       key={inv.id}
-                      className="bg-white/5 border border-white/5 p-4 rounded-2xl flex items-center justify-between gap-3 group hover:border-white/10 transition-all"
+                      className="bg-white/5 border border-white/5 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl flex items-center justify-between gap-3 group hover:border-white/10 transition-all"
                     >
                       <div className="min-w-0">
                         <button
@@ -1089,13 +1263,13 @@ export function MyTeamTab({
 
           {/* 4. FREE AGENTS / LFT MARKET */}
           {members.length < maxTotalSlots && lftPlayers.length > 0 && (
-            <div className="bg-[#0c0c0e] border border-white/5 rounded-[2.5rem] p-6 sm:p-8 space-y-4 shadow-xl">
+            <div className="bg-[#0c0c0e] border border-white/5 rounded-2xl sm:rounded-[2.5rem] p-4 sm:p-8 space-y-3.5 sm:space-y-4 shadow-xl">
               <div className="flex justify-between items-center border-b border-white/5 pb-3">
                 <span className="text-xs font-black uppercase tracking-widest text-emerald-400">
-                  Свободные агенты клуба (Ищут команду LFT)
+                  Свободные агенты клуба (LFT)
                 </span>
                 <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">
-                  Свободно слотов: {maxTotalSlots - members.length}
+                  Свободно: {maxTotalSlots - members.length}
                 </span>
               </div>
 
@@ -1117,8 +1291,8 @@ export function MyTeamTab({
                         >
                           {lftDisplayName}
                         </button>
-                        <span className="text-[9px] font-black uppercase text-orange-400 block mt-0.5">
-                          {lft.faceitElo} ELO
+                        <span className="text-[9px] font-black uppercase text-[#f5a623] block mt-0.5">
+                          {isDota ? `${lft.dotaMmr || 1000} MMR` : `${lft.faceitElo || 1000} ELO`}
                         </span>
                       </div>
 
@@ -1168,38 +1342,60 @@ export function MyTeamTab({
                 </button>
               </div>
 
-              {/* Format Switcher */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 block">
-                  Формат дисциплины
-                </label>
-                <div className="grid grid-cols-2 gap-2 p-1 bg-black/40 rounded-xl border border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => setEditTeamFormat("5vs5")}
-                    className={cn(
-                      "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all",
-                      editTeamFormat === "5vs5"
-                        ? "bg-orange-500 text-white shadow-md shadow-orange-500/20"
-                        : "text-gray-400 hover:text-white"
-                    )}
-                  >
-                    5x5 Команда
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditTeamFormat("2vs2")}
-                    className={cn(
-                      "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all",
-                      editTeamFormat === "2vs2"
-                        ? "bg-blue-500 text-white shadow-md shadow-blue-500/20"
-                        : "text-gray-400 hover:text-white"
-                    )}
-                  >
-                    2x2 Дуэт
-                  </button>
+              {/* Discipline Info */}
+              <div className="space-y-1">
+                <span className="text-[10px] font-black uppercase tracking-widest text-neutral-400 block">
+                  Дисциплина команды
+                </span>
+                <div className="p-3 bg-black/40 border border-white/10 rounded-xl text-xs font-black uppercase text-white flex items-center justify-between">
+                  <span>{isDota ? "Dota 2" : "Counter-Strike 2 (CS2)"}</span>
+                  <span className="text-[10px] font-mono text-[#f5a623]">{isDota ? "MMR" : "FACEIT ELO"}</span>
                 </div>
               </div>
+
+              {/* Format Switcher */}
+              {!isDota ? (
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-neutral-400 block">
+                    Формат состава
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 p-1 bg-black/40 rounded-xl border border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setEditTeamFormat("5vs5")}
+                      className={cn(
+                        "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
+                        editTeamFormat === "5vs5"
+                          ? "bg-[#f5a623] text-black shadow-md shadow-[#f5a623]/20"
+                          : "text-neutral-400 hover:text-white"
+                      )}
+                    >
+                      5x5 Команда
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditTeamFormat("2vs2")}
+                      className={cn(
+                        "py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
+                        editTeamFormat === "2vs2"
+                          ? "bg-[#f5a623] text-black shadow-md shadow-[#f5a623]/20"
+                          : "text-neutral-400 hover:text-white"
+                      )}
+                    >
+                      2x2 Дуэт
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-neutral-400 block">
+                    Формат состава
+                  </span>
+                  <div className="p-3 bg-black/40 border border-white/10 rounded-xl text-xs font-bold text-neutral-400">
+                    5x5 Команда (стандартный состав Dota 2)
+                  </div>
+                </div>
+              )}
 
               {/* Logo Upload */}
               <div className="space-y-2">
@@ -1231,6 +1427,18 @@ export function MyTeamTab({
                   >
                     {uploadingLogo ? "Загрузка..." : "Загрузить лого"}
                   </button>
+                  {editTeamLogoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditTeamLogoUrl("");
+                        if (fileInputRef.current) fileInputRef.current.value = "";
+                      }}
+                      className="text-[10px] font-black uppercase tracking-widest text-red-400 hover:text-red-300 px-3 py-2.5 transition-colors"
+                    >
+                      Удалить
+                    </button>
+                  )}
                 </div>
               </div>
 

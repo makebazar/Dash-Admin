@@ -60,7 +60,14 @@ export async function calculateSalary(
 
   // ... (existing base normalization) ...
   const type = scheme.base?.type || scheme.type || "hourly";
-  let amountRaw = scheme.base?.amount ?? scheme.amount ?? 0;
+  const dayRate = (scheme.base as any)?.day_rate;
+  const nightRate = (scheme.base as any)?.night_rate;
+  let amountRaw =
+    shift.shift_type === "NIGHT" && nightRate !== undefined
+      ? Number(nightRate)
+      : dayRate !== undefined
+        ? Number(dayRate)
+        : (scheme.base?.amount ?? scheme.amount ?? 0);
   const percent = scheme.base?.percent ?? scheme.percent ?? 0;
   const fullShiftHours =
     scheme.base?.full_shift_hours ?? scheme.full_shift_hours ?? 12;
@@ -329,14 +336,23 @@ export async function calculateSalary(
           shift.evaluations &&
           Array.isArray(shift.evaluations)
         ) {
-          // Find matching evaluation
-          const evaluation = shift.evaluations.find(
-            (e) =>
-              Number(e.template_id) === Number(bonus.checklist_template_id),
-          );
+          const hasTemplateFilter =
+            bonus.checklist_template_id !== undefined &&
+            bonus.checklist_template_id !== null &&
+            Number(bonus.checklist_template_id) > 0;
+          const matchingEvaluations = hasTemplateFilter
+            ? shift.evaluations.filter(
+                (e) =>
+                  Number(e.template_id) === Number(bonus.checklist_template_id),
+              )
+            : shift.evaluations;
 
-          if (evaluation) {
-            const score = Number(evaluation.score_percent) || 0;
+          if (matchingEvaluations.length > 0) {
+            const score =
+              matchingEvaluations.reduce(
+                (sum, e) => sum + (Number(e.score_percent) || 0),
+                0,
+              ) / matchingEvaluations.length;
 
             // Check if we use thresholds (new logic) or simple min_score (old logic)
             if (

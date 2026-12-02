@@ -331,47 +331,17 @@ export function SettingsTab({ products, categories, warehouses, currentUserId, i
                 }}
                 className="w-full"
             >
-                <div className="w-full overflow-x-auto no-scrollbar scrollbar-none mb-4 md:mb-6 pb-0.5">
-                    <div className="bg-accent/50 p-1 rounded-lg w-max min-w-full sm:w-fit inline-flex">
-                        <TabsList className="bg-transparent border-none h-9 md:h-10 p-0 flex gap-1 w-full">
-                            <TabsTrigger 
-                                value="general"
-                                className="rounded-md px-3 sm:px-4 md:px-8 shrink-0 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-muted-foreground font-bold text-xs md:text-sm h-full"
-                            >
-                                Основные
-                            </TabsTrigger>
-                            <TabsTrigger 
-                                value="categories"
-                                className="rounded-md px-3 sm:px-4 md:px-8 shrink-0 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-muted-foreground font-bold text-xs md:text-sm h-full"
-                            >
-                                Категории
-                            </TabsTrigger>
-                            <TabsTrigger 
-                                value="warehouses"
-                                className="rounded-md px-3 sm:px-4 md:px-8 shrink-0 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-muted-foreground font-bold text-xs md:text-sm h-full"
-                            >
-                                Склады
-                            </TabsTrigger>
-                            <TabsTrigger 
-                                value="suppliers"
-                                className="rounded-md px-3 sm:px-4 md:px-8 shrink-0 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-muted-foreground font-bold text-xs md:text-sm h-full"
-                            >
-                                Поставщики
-                            </TabsTrigger>
-                            <TabsTrigger 
-                                value="pricetags"
-                                className="rounded-md px-3 sm:px-4 md:px-8 shrink-0 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all text-muted-foreground font-bold text-xs md:text-sm h-full"
-                            >
-                                Ценники
-                            </TabsTrigger>
-                        </TabsList>
-                    </div>
-                </div>
+                <TabsList className="mb-6 flex w-full overflow-x-auto no-scrollbar border border-slate-200 bg-white sm:w-auto">
+                    <TabsTrigger value="general">Основные</TabsTrigger>
+                    <TabsTrigger value="categories">Категории</TabsTrigger>
+                    <TabsTrigger value="warehouses">Склады</TabsTrigger>
+                    <TabsTrigger value="suppliers">Поставщики</TabsTrigger>
+                </TabsList>
 
                 <TabsContent value="general" className="mt-0">
                     <div className="space-y-6">
                         {/* Section 1: Режим работы склада */}
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70">
                                 <h4 className="font-bold text-slate-900 text-sm">Режим работы склада</h4>
                                 <p className="text-xs text-slate-500 mt-0.5">Включение основных возможностей учета остатков, поставок и списаний.</p>
@@ -509,7 +479,7 @@ export function SettingsTab({ products, categories, warehouses, currentUserId, i
                         </div>
 
                         {/* Section 2: Касса и продажи */}
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70">
                                 <h4 className="font-bold text-slate-900 text-sm">Касса и продажи</h4>
                                 <p className="text-xs text-slate-500 mt-0.5">Настройки кассы DashAdmin, продаж сотрудникам и сверки отчетов.</p>
@@ -687,7 +657,7 @@ export function SettingsTab({ products, categories, warehouses, currentUserId, i
                         </div>
 
                         {/* Section 3: Передача смены */}
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70">
                                 <h4 className="font-bold text-slate-900 text-sm">Передача смены</h4>
                                 <p className="text-xs text-slate-500 mt-0.5">Настройки сдачи и приемки зон сотрудниками при сменах.</p>
@@ -815,7 +785,7 @@ export function SettingsTab({ products, categories, warehouses, currentUserId, i
                 </TabsContent>
                 
                 <TabsContent value="suppliers" className="mt-6">
-                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                         <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
                             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Поставщики</h4>
                         </div>
@@ -858,15 +828,6 @@ export function SettingsTab({ products, categories, warehouses, currentUserId, i
                         </div>
                     </div>
                 </TabsContent>
-
-                <TabsContent value="pricetags" className="mt-6">
-                     <PriceTagTemplateTab 
-                         products={products}
-                         initialSettings={inventorySettings?.price_tag_settings as any}
-                         onSave={(settings) => handleUpdateSetting('price_tag_settings', settings)}
-                         isPending={isPending}
-                     />
-                 </TabsContent>
             </Tabs>
         </div>
     )

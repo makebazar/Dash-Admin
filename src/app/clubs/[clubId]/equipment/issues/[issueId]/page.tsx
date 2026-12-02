@@ -5,22 +5,18 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ChevronLeft,
-  Monitor,
+  Send,
+  Loader2,
+  Camera,
+  XCircle,
   MapPin,
   User,
+  PlayCircle,
+  CheckCircle2,
+  ShieldCheck,
   Image as ImageIcon,
   MessageSquare,
   MessageCircle,
-  Send,
-  PlayCircle,
-  CheckCircle2,
-  Loader2,
-  Camera,
-  X,
-  XCircle,
-  Calendar,
-  History,
-  ShieldCheck,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import { ImageViewer } from "@/components/ui/image-viewer";
 import { DatePicker } from "@/components/ui/date-picker";
+import { PageShell, MobileActionBar } from "@/components/layout/PageShell";
 
 interface Issue {
   id: string;
@@ -443,42 +440,36 @@ export default function IssueDetailsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-400 space-y-6 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-8 sm:p-6 sm:pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 lg:p-8">
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <PageShell maxWidth="6xl">
+      <div className="space-y-3">
+        <Link
+          href={`/clubs/${clubId}/equipment/issues`}
+          className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          <span>Инциденты</span>
+        </Link>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <div className="mb-3">
-              <Button
-                asChild
-                variant="outline"
-                className="hidden md:inline-flex"
-              >
-                <Link href={`/clubs/${clubId}/equipment/issues`}>
-                  <ChevronLeft className="mr-2 h-4 w-4" />
-                  Назад к инцидентам
-                </Link>
-              </Button>
-            </div>
             <div className="flex flex-wrap items-center gap-2">
               {getStatusBadge(issue.status)}
               {getSeverityBadge(issue.severity)}
             </div>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="mt-2.5 text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
               {issue.title}
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground sm:text-base">
-              Детали инцидента, ответственный, история и обсуждение по
-              оборудованию
+            <p className="mt-1 text-xs sm:text-sm font-medium text-slate-500">
+              Детали инцидента, ответственный, история и обсуждение
             </p>
           </div>
-          <div className="w-full lg:w-auto">
+          <div className="w-full sm:w-auto shrink-0">
             <Select
               value={issue.severity}
               onValueChange={(value) =>
                 handleChangeSeverity(value as Issue["severity"])
               }
             >
-              <SelectTrigger className="w-full bg-card sm:w-45">
+              <SelectTrigger className="h-10 w-full rounded-xl border-slate-200 bg-white sm:w-44">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -496,34 +487,26 @@ export default function IssueDetailsPage() {
         <div className="space-y-4">
           <Card className="border-none shadow-sm">
             <CardContent className="space-y-4 p-5">
-              <div className="rounded-xl border bg-muted/70 p-4">
-                <div className="flex items-start gap-3">
-                  <div className="rounded-xl border bg-card p-2.5 text-muted-foreground">
-                    <Monitor className="h-5 w-5" />
+              <div className="rounded-xl border border-slate-200 bg-[#FAFAFA] p-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="truncate text-base sm:text-lg font-semibold text-slate-900">
+                      {issue.equipment_name}
+                    </div>
+                    <span className="text-xs text-slate-400">
+                      · {issue.equipment_type_name}
+                    </span>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="truncate text-lg font-semibold text-foreground">
-                        {issue.equipment_name}
-                      </div>
-                      <Badge
-                        variant="outline"
-                        className="text-[10px] font-normal text-muted-foreground"
-                      >
-                        {issue.equipment_type_name}
-                      </Badge>
+                  {issue.equipment_identifier ? (
+                    <div className="mt-1 font-mono text-xs text-slate-500">
+                      ID: {issue.equipment_identifier}
                     </div>
-                    {issue.equipment_identifier ? (
-                      <div className="mt-1 font-mono text-xs text-muted-foreground">
-                        ID: {issue.equipment_identifier}
-                      </div>
-                    ) : null}
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <MapPin className="h-3.5 w-3.5" />
-                      <span>{issue.workstation_zone || "Зона не указана"}</span>
-                      <span>•</span>
-                      <span>{issue.workstation_name || "Склад"}</span>
-                    </div>
+                  ) : null}
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>{issue.workstation_zone || "Зона не указана"}</span>
+                    <span>·</span>
+                    <span>{issue.workstation_name || "Склад"}</span>
                   </div>
                 </div>
               </div>
@@ -534,8 +517,8 @@ export default function IssueDetailsPage() {
                     Описание
                   </h2>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <User className="h-3 w-3" />
-                    <span className="font-medium text-foreground">
+                    <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                      <User className="h-3 w-3" />
                       {issue.reported_by_name}
                     </span>
                     <span className="text-slate-300">•</span>
@@ -784,11 +767,9 @@ export default function IssueDetailsPage() {
         <Card className="border-none shadow-sm flex flex-col max-h-[calc(100vh-120px)]">
           <CardContent className="flex flex-1 flex-col p-0 overflow-hidden">
             <div className="flex items-center justify-between border-b bg-card p-4 shrink-0">
-              <h2 className="font-semibold">
-                <span className="inline-flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4" />
-                  Обсуждение
-                </span>
+              <h2 className="inline-flex items-center gap-2 font-semibold">
+                <MessageSquare className="h-4 w-4" />
+                Обсуждение
               </h2>
               {comments.length > 0 && (
                 <Badge variant="secondary" className="text-[10px]">
@@ -952,16 +933,15 @@ export default function IssueDetailsPage() {
         </Card>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-background/80 md:hidden">
-        <div className="mx-auto flex max-w-7xl gap-2">
-          <Button asChild variant="outline" className="h-11 flex-1">
-            <Link href={`/clubs/${clubId}/equipment/issues`}>
-              <ChevronLeft className="mr-2 h-4 w-4" />
-              Назад
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <MobileActionBar>
+        <Link
+          href={`/clubs/${clubId}/equipment/issues`}
+          className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98]"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          <span>Назад к инцидентам</span>
+        </Link>
+      </MobileActionBar>
 
       <ImageViewer
         src={viewerImage || ""}
@@ -978,7 +958,7 @@ export default function IssueDetailsPage() {
           if (idx > 0) setViewerImage(viewerGroup[idx - 1]);
         }}
       />
-    </div>
+    </PageShell>
   );
 }
 

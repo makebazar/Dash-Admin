@@ -2,15 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams } from "next/navigation";
-import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  UserPlus,
-  Loader2,
-  Shirt,
-  Users,
-} from "lucide-react";
+import { ChevronRight, Calendar, Users, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -22,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { PageShell } from "@/components/layout/PageShell";
+import { PageShell, PageHeader, ListRowsSkeleton } from "@/components/layout/PageShell";
 import Link from "next/link";
 import { MaintenanceSegmentedBar } from "@/components/equipment/MaintenanceSegmentedBar";
 import { getMaintenanceProgress } from "@/lib/maintenance-progress";
@@ -1058,60 +1050,35 @@ export default function MaintenanceSchedule() {
   };
 
   return (
-    <PageShell maxWidth="7xl">
-      <div className="space-y-8 pb-28 sm:pb-12">
-        {/* Header Section */}
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-8">
-            <div className="min-w-0">
-              <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 truncate">
-                Обслуживание
-              </h1>
-              <p className="text-slate-500 text-lg mt-2">
-                График чистки, исполнители и регламентный контроль состояния техники
-              </p>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap lg:justify-end">
-              <Button
-                asChild
-                variant="outline"
-                className="w-full sm:w-auto rounded-xl h-11 px-6 font-medium"
-              >
-                <Link href={`/clubs/${clubId}/laundry`}>
-                  <Shirt className="mr-2 h-4 w-4" />
-                  Стирка
-                </Link>
-              </Button>
-              <Button
-                asChild
-                variant="outline"
-                className="w-full sm:w-auto rounded-xl h-11 px-6 font-medium"
-              >
-                <Link href={`/clubs/${clubId}/equipment`}>
-                  <ChevronLeft className="mr-2 h-4 w-4" />
-                  Назад
-                </Link>
-              </Button>
-            </div>
-          </div>
-        </div>
+    <PageShell maxWidth="6xl">
+      <div className="space-y-6">
+        <PageHeader
+          title="Обслуживание"
+          description="График чистки, исполнители и регламентный контроль техники"
+          backHref={`/clubs/${clubId}/equipment`}
+          backLabel="Оборудование"
+        >
+          <Button asChild variant="outline" className="w-full sm:w-auto">
+            <Link href={`/clubs/${clubId}/laundry`}>Стирка</Link>
+          </Button>
+        </PageHeader>
 
-        {/* Employee Distribution Card (DashFrag Style) */}
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 space-y-4">
+        {/* Employee Distribution Card */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h3 className="text-base font-bold text-slate-900 uppercase tracking-tight">
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                 Распределение по сотрудникам
-              </h3>
-              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                Закрепленные места и оборудование для регламентной чистки
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Закреплённые места и оборудование для регламентной чистки
               </p>
             </div>
-            <div className="text-right">
-              <div className="text-2xl font-bold text-slate-900">
+            <div className="text-right shrink-0">
+              <div className="text-2xl font-bold tracking-tight tabular-nums text-slate-900">
                 {employeeDistribution.length}
               </div>
-              <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+              <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400">
                 Назначено
               </div>
             </div>
@@ -1122,59 +1089,51 @@ export default function MaintenanceSchedule() {
               employeeDistribution.map((employee) => (
                 <div
                   key={employee.id}
-                  className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 flex items-center justify-between gap-3"
+                  className="rounded-xl border border-slate-200/80 bg-[#FAFAFA] p-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                    <div className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
                       {employee.fullName}
                     </div>
-                    <div className="text-xs text-slate-400 font-medium mt-0.5">
+                    <div className="text-xs text-slate-500 mt-0.5">
                       {employee.placesCount} мест · {employee.devicesCount} устр.
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-xs font-semibold text-slate-700 bg-white border border-slate-200/80 px-2.5 py-1 rounded-xl shadow-2xs">
-                      {employee.devicesCount} устр.
-                    </span>
-                  </div>
+                  <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-700 bg-white border border-slate-200 px-2.5 py-1 rounded-lg">
+                    {employee.devicesCount} устр.
+                  </span>
                 </div>
               ))
             ) : (
-              <div className="col-span-full rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400 font-medium">
+              <div className="col-span-full rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400 font-medium">
                 Нет назначений по текущему фильтру
               </div>
             )}
 
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 p-3.5 flex items-center justify-between gap-3">
+            <div className="rounded-xl border border-dashed border-slate-200 bg-[#FAFAFA] p-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-bold text-slate-700 truncate">
+                <div className="text-xs sm:text-sm font-semibold text-slate-700 truncate">
                   Свободный пул
                 </div>
-                <div className="text-xs text-slate-400 font-medium mt-0.5">
+                <div className="text-xs text-slate-500 mt-0.5">
                   {freePoolDistribution.placesCount} мест · {freePoolDistribution.devicesCount} устр.
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-xs font-semibold text-slate-500 bg-white border border-slate-200 px-2.5 py-1 rounded-xl">
-                  {freePoolDistribution.devicesCount} устр.
-                </span>
-              </div>
+              <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-500 bg-white border border-slate-200 px-2.5 py-1 rounded-lg">
+                {freePoolDistribution.devicesCount} устр.
+              </span>
             </div>
           </div>
         </div>
 
         {/* Zones & Maintenance Content */}
         {isLoading ? (
-          <div className="border border-slate-200 rounded-3xl bg-white shadow-xs">
-            <div className="h-64 flex items-center justify-center text-slate-400">
-              <Loader2 className="h-6 w-6 animate-spin" />
-            </div>
-          </div>
+          <ListRowsSkeleton count={4} />
         ) : zones.length === 0 ? (
-          <div className="border border-slate-200 rounded-3xl bg-white shadow-xs">
-            <div className="h-64 flex flex-col items-center justify-center gap-3 text-slate-400">
+          <div className="border border-slate-200 rounded-2xl bg-white">
+            <div className="h-64 flex flex-col items-center justify-center gap-2 text-slate-400">
               <Calendar className="h-8 w-8 opacity-40" />
-              <div className="text-xs font-bold uppercase tracking-wider">Ничего не найдено</div>
+              <div className="text-sm font-semibold text-slate-900">Ничего не найдено</div>
             </div>
           </div>
         ) : (
@@ -1185,7 +1144,7 @@ export default function MaintenanceSchedule() {
               return (
                 <div
                   key={zone.key}
-                  className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden"
+                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
                 >
                   <button
                     type="button"
@@ -1314,8 +1273,8 @@ export default function MaintenanceSchedule() {
                                 {/* Clean place indicators without bulky badge containers */}
                                 <div className="flex flex-wrap items-center gap-3">
                                   {place.isAvailableToAll && (
-                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
-                                      <Users className="w-3.5 h-3.5" />
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
+                                      <Users className="h-3.5 w-3.5" />
                                       Доступна всем
                                     </span>
                                   )}
@@ -1493,8 +1452,8 @@ export default function MaintenanceSchedule() {
                                                 </span>
                                               )}
                                               {device.isAvailableToAll && (
-                                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">
-                                                  <Users className="w-3 h-3" />
+                                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">
+                                                  <Users className="h-3 w-3" />
                                                   Доступно всем
                                                 </span>
                                               )}
@@ -1581,8 +1540,8 @@ export default function MaintenanceSchedule() {
                                               }
                                             >
                                               <SelectTrigger className="h-9 w-full rounded-xl border-slate-200 bg-slate-50 hover:bg-slate-100/70 text-xs font-medium text-slate-800">
+                                                <UserPlus className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                                                 <div className="flex items-center gap-2 min-w-0 flex-1 mr-2 [&>span]:w-full [&>span]:block">
-                                                  <UserPlus className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                                                   <SelectValue placeholder="Назначить" />
                                                 </div>
                                               </SelectTrigger>
@@ -1664,22 +1623,6 @@ export default function MaintenanceSchedule() {
             })}
           </div>
         )}
-
-        {/* Mobile sticky back button */}
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/80 p-4 backdrop-blur-xl md:hidden pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <div className="mx-auto flex max-w-400 gap-2">
-            <Button
-              asChild
-              variant="outline"
-              className="flex-1 h-11 rounded-xl border-slate-200 text-slate-700 bg-white font-medium text-sm"
-            >
-              <Link href={`/clubs/${clubId}/equipment`}>
-                <ChevronLeft className="mr-2 h-4 w-4" />
-                Назад
-              </Link>
-            </Button>
-          </div>
-        </div>
       </div>
     </PageShell>
   );
