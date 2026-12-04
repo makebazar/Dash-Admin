@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Loader2, Save, Globe, Building, MapPin, Sun, Moon, Plus, Trash2, Link2 } from "lucide-react"
+import { Loader2, Save, Globe, Building, MapPin, Sun, Moon, Plus, Trash2, Link2, Sparkles } from "lucide-react"
 import { PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell"
 
 // Common Russian timezones
@@ -64,6 +64,13 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
     const [isTestingSmartshell, setIsTestingSmartshell] = useState(false)
     const [smartshellTestResult, setSmartshellTestResult] = useState<{ success: boolean; message: string } | null>(null)
 
+    // Polza.ai LLM Integration state
+    const [polzaKeyMask, setPolzaKeyMask] = useState<string | null>(null)
+    const [polzaKeyInput, setPolzaKeyInput] = useState('')
+    const [isSavingPolza, setIsSavingPolza] = useState(false)
+    const [isTestingPolza, setIsTestingPolza] = useState(false)
+    const [polzaStatus, setPolzaStatus] = useState<{ ok: boolean; message: string } | null>(null)
+
     const generateApiKey = () => {
         const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
         let result = 'da_';
@@ -77,8 +84,64 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
         params.then(p => {
             setClubId(p.clubId)
             fetchSettings(p.clubId)
+            fetchPolzaKey(p.clubId)
         })
     }, [params])
+
+    const fetchPolzaKey = async (id: string) => {
+        try {
+            const res = await fetch(`/api/clubs/${id}/studio/brand`)
+            if (res.ok) {
+                const data = await res.json()
+                setPolzaKeyMask(data.keyMask || null)
+            }
+        } catch (error) {
+            console.error('Error fetching Polza key:', error)
+        }
+    }
+
+    const handleSavePolzaKey = async (value: string) => {
+        setIsSavingPolza(true)
+        setPolzaStatus(null)
+        try {
+            const res = await fetch(`/api/clubs/${clubId}/studio/brand`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ polzaKey: value }),
+            })
+            const data = await res.json()
+            if (!res.ok) {
+                throw new Error(data?.error || 'Не удалось сохранить ключ')
+            }
+            setPolzaKeyMask(data.keyMask || null)
+            setPolzaKeyInput('')
+            setPolzaStatus({
+                ok: true,
+                message: value.trim() ? 'Ключ Polza.ai сохранён' : 'Ключ Polza.ai удалён',
+            })
+        } catch (error: any) {
+            setPolzaStatus({ ok: false, message: error?.message || 'Ошибка сохранения ключа' })
+        } finally {
+            setIsSavingPolza(false)
+        }
+    }
+
+    const handleTestPolzaKey = async () => {
+        setIsTestingPolza(true)
+        setPolzaStatus(null)
+        try {
+            const res = await fetch(`/api/clubs/${clubId}/studio/brand`, { method: 'POST' })
+            const data = await res.json()
+            setPolzaStatus({
+                ok: Boolean(res.ok && data.ok),
+                message: res.ok && data.ok ? 'Соединение с Polza.ai работает' : data?.error || 'Ошибка проверки ключа',
+            })
+        } catch (error: any) {
+            setPolzaStatus({ ok: false, message: error?.message || 'Ошибка соединения с Polza.ai' })
+        } finally {
+            setIsTestingPolza(false)
+        }
+    }
 
     const fetchSettings = async (id: string) => {
         try {
@@ -578,6 +641,102 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                             )}
                         </div>
                     )}
+                </div>
+
+                {/* Polza.ai (LLM) Integration */}
+                <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+                        <div>
+                            <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                <Sparkles className="h-5 w-5 text-violet-600 shrink-0" />
+                                Polza.ai (AI-ассистент)
+                            </h3>
+                            <p className="text-sm text-slate-500 mt-1">
+                                API-ключ для AI-заполнения оборудования, зон и рабочих мест
+                            </p>
+                        </div>
+                        <span className={`self-start sm:self-center shrink-0 whitespace-nowrap inline-flex items-center gap-2 text-xs font-medium ${polzaKeyMask ? 'text-emerald-700' : 'text-slate-500'}`}>
+                            <span className={`h-2 w-2 rounded-full ${polzaKeyMask ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                            {polzaKeyMask ? `Сохранён: ${polzaKeyMask}` : 'Ключ не задан'}
+                        </span>
+                    </div>
+
+                    <div className="space-y-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="polzaApiKey">API ключ Polza.ai</Label>
+                            <Input
+                                id="polzaApiKey"
+                                type="password"
+                                value={polzaKeyInput}
+                                onChange={(e) => setPolzaKeyInput(e.target.value)}
+                                placeholder="Вставьте ключ Polza.ai (sk-...)"
+                                className="h-11 rounded-xl font-mono text-sm"
+                            />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                                type="button"
+                                onClick={() => handleSavePolzaKey(polzaKeyInput)}
+                                disabled={!polzaKeyInput.trim() || isSavingPolza}
+                                className="h-11 rounded-xl px-5"
+                            >
+                                {isSavingPolza ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                                Сохранить ключ
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={handleTestPolzaKey}
+                                disabled={!polzaKeyMask || isTestingPolza}
+                                className="h-11 rounded-xl px-4 border-slate-200 hover:bg-slate-50"
+                            >
+                                {isTestingPolza ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Globe className="mr-2 h-4 w-4 text-slate-500" />}
+                                Проверить соединение
+                            </Button>
+                            {polzaKeyMask && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => handleSavePolzaKey('')}
+                                    disabled={isSavingPolza}
+                                    className="h-11 rounded-xl px-3.5 border-slate-200 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                    title="Удалить ключ"
+                                >
+                                    <Trash2 className="h-4 w-4" />
+                                </Button>
+                            )}
+                        </div>
+
+                        {polzaStatus && (
+                            <div className={`p-3.5 rounded-xl text-sm font-medium ${polzaStatus.ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`}>
+                                {polzaStatus.message}
+                            </div>
+                        )}
+
+                        <div className="bg-slate-50/70 rounded-xl p-4 text-sm border border-slate-200">
+                            <p className="font-semibold text-slate-900">
+                                Как получить API-ключ Polza.ai:
+                            </p>
+                            <ol className="mt-2 space-y-1.5 text-slate-600 list-decimal list-inside text-xs sm:text-sm">
+                                <li>
+                                    Зарегистрируйтесь или войдите на сайте{" "}
+                                    <a
+                                        href="https://polza.ai"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="font-medium text-violet-600 hover:text-violet-700 underline underline-offset-2"
+                                    >
+                                        polza.ai
+                                    </a>
+                                    .
+                                </li>
+                                <li>Пополните баланс в личном кабинете на любую минимальную сумму.</li>
+                                <li>Откройте раздел <strong>API-ключи</strong>, создайте новый ключ (формата <code className="rounded bg-slate-200/70 px-1 py-0.5 font-mono text-xs">pza_...</code>) и скопируйте его.</li>
+                                <li>Вставьте ключ в поле выше, нажмите <strong>«Сохранить ключ»</strong> и проверьте соединение.</li>
+                            </ol>
+                        </div>
+                    </div>
                 </div>
             </div>
         </PageShell>

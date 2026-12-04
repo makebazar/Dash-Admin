@@ -10,6 +10,7 @@ import {
   type MouseEvent,
 } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -31,6 +32,7 @@ import {
   Wrench,
   ArrowLeftRight,
   ChevronLeft,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -83,6 +85,11 @@ import {
   COMPONENT_TYPES,
   type EquipmentStatus,
 } from "@/lib/equipment-status";
+
+const AiSetupPanel = dynamic(
+  () => import("../workplaces/AiSetupDialog").then((m) => m.AiSetupPanel),
+  { ssr: false },
+);
 
 interface Equipment {
   id: string;
@@ -292,9 +299,9 @@ export default function EquipmentInventory() {
 
   // Dialog states
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [creationMode, setCreationMode] = useState<"equipment" | "component">(
-    "equipment",
-  );
+  const [creationMode, setCreationMode] = useState<
+    "equipment" | "component" | "ai"
+  >("equipment");
   const [editingEquipment, setEditingEquipment] =
     useState<Partial<Equipment> | null>(null);
 
@@ -2891,30 +2898,48 @@ export default function EquipmentInventory() {
                 value={creationMode}
                 onValueChange={(val: any) => {
                   setCreationMode(val);
-                  setEditingEquipment((prev) => ({
-                    ...prev,
-                    type: val === "component" ? "CPU" : "PC",
-                    status: "STORAGE",
-                    workstation_id: null,
-                    parent_equipment_id:
-                      val === "component" ? prev?.parent_equipment_id : null,
-                  }));
+                  if (val !== "ai") {
+                    setEditingEquipment((prev) => ({
+                      ...prev,
+                      type: val === "component" ? "CPU" : "PC",
+                      status: "STORAGE",
+                      workstation_id: null,
+                      parent_equipment_id:
+                        val === "component" ? prev?.parent_equipment_id : null,
+                    }));
+                  }
                 }}
                 className="w-full"
               >
-                <TabsList className="grid w-full grid-cols-2">
+                <TabsList className="grid w-full grid-cols-3">
                   <TabsTrigger value="equipment">Оборудование</TabsTrigger>
                   <TabsTrigger value="component">Комплектующие</TabsTrigger>
+                  <TabsTrigger value="ai" className="gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-violet-600" />
+                    AI-заполнение
+                  </TabsTrigger>
                 </TabsList>
               </Tabs>
             </div>
 
-            <div className="flex-1 overflow-y-auto bg-white">
-              <form
-                id="eq-form"
-                onSubmit={handleSave}
-                className="space-y-8 p-4 sm:p-6"
-              >
+            {creationMode === "ai" ? (
+              <AiSetupPanel
+                embedded
+                clubId={clubId as string}
+                onCancel={() => setIsDialogOpen(false)}
+                onApplied={async () => {
+                  await fetchData();
+                  setIsDialogOpen(false);
+                }}
+              />
+            ) : (
+              <>
+                <div className="flex-1 overflow-y-auto bg-white">
+                  <form
+                    id="eq-form"
+                    onSubmit={handleSave}
+                    className="space-y-8 p-4 sm:p-6"
+                  >
                 <section className="space-y-6">
                   <div>
                     <h3 className="text-base font-semibold text-slate-950">
@@ -3341,16 +3366,20 @@ export default function EquipmentInventory() {
               >
                 Отмена
               </Button>
-              <Button
-                className="w-full sm:w-auto"
-                form="eq-form"
-                type="submit"
-                disabled={isSaving}
-              >
-                {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Добавить в реестр
-              </Button>
-            </DialogFooter>
+                  <Button
+                    className="w-full sm:w-auto"
+                    form="eq-form"
+                    type="submit"
+                    disabled={isSaving}
+                  >
+                    {isSaving && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
+                    Добавить в реестр
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
           </DialogContent>
         </Dialog>
       </div>

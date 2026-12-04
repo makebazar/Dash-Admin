@@ -327,10 +327,17 @@ export async function getInventoryPeriodSummary(
       PeriodMovements AS (
         SELECT
           COALESCE(SUM(CASE WHEN m.type = 'SUPPLY' OR m.related_entity_type = 'SUPPLY' THEN ABS(m.change_amount) ELSE 0 END), 0) as supplied_units,
-          COALESCE(SUM(CASE WHEN m.type = 'SUPPLY' OR m.related_entity_type = 'SUPPLY' THEN ABS(m.change_amount) * COALESCE(p.cost_price, 0) ELSE 0 END), 0) as supplied_cost,
+          COALESCE(SUM(CASE WHEN m.type = 'SUPPLY' OR m.related_entity_type = 'SUPPLY' THEN ABS(m.change_amount) * COALESCE(sw.unit_cost, p.cost_price, 0) ELSE 0 END), 0) as supplied_cost,
           COALESCE(SUM(CASE WHEN m.type = 'INVENTORY_LOSS' THEN ABS(m.change_amount) ELSE 0 END), 0) as loss_units
         FROM warehouse_stock_movements m
         JOIN warehouse_products p ON p.id = m.product_id
+        LEFT JOIN LATERAL (
+          SELECT SUM(wsi.total_cost) / NULLIF(SUM(wsi.quantity), 0) as unit_cost
+          FROM warehouse_supply_items wsi
+          WHERE m.related_entity_type = 'SUPPLY'
+            AND wsi.supply_id = m.related_entity_id
+            AND wsi.product_id = m.product_id
+        ) sw ON true
         WHERE p.club_id = $1 AND p.is_active = true
           AND ${movementFilterSql}
       )

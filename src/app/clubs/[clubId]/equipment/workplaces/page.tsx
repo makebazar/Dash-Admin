@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Loader2, Plus, Settings2 } from "lucide-react";
+import { Loader2, Plus, Settings2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageShell, PageHeader } from "@/components/layout/PageShell";
 import {
@@ -22,6 +22,9 @@ const AssignEquipmentDialog = dynamic(() => import("./AssignEquipmentDialog"), {
   ssr: false,
 });
 const WorkplaceFormDialog = dynamic(() => import("./WorkplaceFormDialog"), {
+  ssr: false,
+});
+const AiSetupDialog = dynamic(() => import("./AiSetupDialog"), {
   ssr: false,
 });
 
@@ -97,6 +100,7 @@ export default function WorkplacesPage() {
   const [createZoneLocked, setCreateZoneLocked] = useState<string | null>(null);
 
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
+  const [isAiDialogOpen, setIsAiDialogOpen] = useState(false);
   const [selectedWorkstationId, setSelectedWorkstationId] = useState<
     string | null
   >(null);
@@ -668,11 +672,20 @@ export default function WorkplacesPage() {
           <p className="mt-1 mb-6 text-xs sm:text-sm text-slate-500">
             Сначала настройте зоны клуба, после этого можно будет создавать рабочие места.
           </p>
-          <Button asChild variant="outline" className="h-10 rounded-xl border-slate-200 bg-white px-5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50">
-            <Link href={`/clubs/${clubId}/equipment/settings?tab=zones`}>
-              Перейти к зонам
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Button
+              onClick={() => setIsAiDialogOpen(true)}
+              className="h-10 rounded-xl px-5 text-xs sm:text-sm font-medium"
+            >
+              <Sparkles className="mr-2 h-4 w-4" />
+              Заполнить через AI
+            </Button>
+            <Button asChild variant="outline" className="h-10 rounded-xl border-slate-200 bg-white px-5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50">
+              <Link href={`/clubs/${clubId}/equipment/settings?tab=zones`}>
+                Перейти к зонам
+              </Link>
+            </Button>
+          </div>
         </div>
       );
     }
@@ -766,6 +779,16 @@ export default function WorkplacesPage() {
                 </Link>
               </Button>
               <Button
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                onClick={() => setIsAiDialogOpen(true)}
+                title="AI-заполнение зон и мест"
+                aria-label="AI-заполнение зон и мест"
+              >
+                <Sparkles className="h-4 w-4 text-violet-600" />
+              </Button>
+              <Button
                 onClick={() => handleCreate()}
                 disabled={zones.length === 0}
                 className="flex-1 min-w-0"
@@ -783,6 +806,13 @@ export default function WorkplacesPage() {
             </Link>
           </Button>
           <Button
+            variant="outline"
+            onClick={() => setIsAiDialogOpen(true)}
+          >
+            <Sparkles className="mr-2 h-4 w-4 text-violet-600" />
+            AI-заполнение
+          </Button>
+          <Button
             onClick={() => handleCreate()}
             disabled={zones.length === 0}
           >
@@ -792,6 +822,13 @@ export default function WorkplacesPage() {
         </PageHeader>
 
         <div className="space-y-8 sm:space-y-10">{zonesContent}</div>
+
+        <AiSetupDialog
+          clubId={clubId as string}
+          open={isAiDialogOpen}
+          onOpenChange={setIsAiDialogOpen}
+          onApplied={fetchData}
+        />
 
         <WorkplaceFormDialog
           clubId={clubId as string}

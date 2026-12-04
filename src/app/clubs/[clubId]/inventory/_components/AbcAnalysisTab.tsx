@@ -221,9 +221,9 @@ export function AbcAnalysisTab({ clubId, products }: AbcAnalysisTabProps) {
                             tone={stats.totalProfit > 0 ? "success" : "neutral"}
                         />
                         <StatCard
-                            label="Поступило"
-                            value={`${(periodSummary?.supplied_units ?? 0).toLocaleString("ru-RU")} шт`}
-                            hint={`${Math.round(periodSummary?.supplied_cost ?? 0).toLocaleString("ru-RU")} ₽`}
+                            label="Потрачено на закуп"
+                            value={`${Math.round(periodSummary?.supplied_cost ?? 0).toLocaleString("ru-RU")} ₽`}
+                            hint={`${(periodSummary?.supplied_units ?? 0).toLocaleString("ru-RU")} шт поступило`}
                         />
                         <StatCard
                             label="Остаток на конец"
