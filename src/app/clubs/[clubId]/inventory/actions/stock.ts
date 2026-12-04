@@ -8,6 +8,7 @@ import { checkReplenishmentNeeds } from "./replenishment";
 import { getActionErrorMessage } from "./receipts";
 import { getClubInventorySettingsInternal } from "./inventories";
 import { notifyDashLockProductsUpdated } from "@/lib/notify-dashlock";
+import { checkLowStockAlerts } from "@/lib/low-stock-alerts";
 
 export async function getSalarySaleCandidatesInternal(client: any, clubId: string) {
   const inventorySettings = await getClubInventorySettingsInternal(
@@ -1336,6 +1337,7 @@ export async function adjustWarehouseStock(
   }
   revalidatePath(`/clubs/${clubId}/inventory`);
   notifyDashLockProductsUpdated(Number(clubId));
+  void checkLowStockAlerts(clubId, [productId]);
 }
 
 export async function writeOffProduct(
@@ -1491,4 +1493,5 @@ export async function writeOffProduct(
   }
   revalidatePath(`/clubs/${clubId}/inventory`);
   notifyDashLockProductsUpdated(Number(clubId));
+  void checkLowStockAlerts(clubId, [productId]);
 }

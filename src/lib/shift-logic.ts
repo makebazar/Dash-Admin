@@ -5,7 +5,10 @@ import { getEmployeeRoleAccess } from "@/lib/employee-role-access";
 import { hasColumn } from "@/lib/db-compat";
 import { getSmartShellClientForClub, buildReportDataFromSmartShell } from "@/lib/smartshell/shift-sync";
 import { normalizeInventorySettings } from "@/lib/inventory-settings";
-import { notifyClubManagers } from "@/lib/push-notifications";
+import {
+  formatShiftClosePushBody,
+  notifyClubManagers,
+} from "@/lib/push-notifications";
 
 export async function executeShiftClose(
   request: Request,
@@ -543,38 +546,46 @@ export async function executeShiftClose(
       }
     }
 
-    void (async () => {
-      try {
-        const metaRes = await query(
-          `SELECT s.club_id, c.name AS club_name, COALESCE(u.full_name, 'Сотрудник') AS full_name,
-                  COALESCE(s.cash_income, 0)::numeric AS cash_income,
-                  COALESCE(s.card_income, 0)::numeric AS card_income
-           FROM shifts s
-           JOIN clubs c ON c.id = s.club_id
-           LEFT JOIN users u ON u.id = s.user_id
-           WHERE s.id = $1`,
-          [shiftId],
-        );
-        const row = metaRes.rows[0];
-        if (!row) return;
-        const cash = Math.round(Number(row.cash_income || 0));
-        const card = Math.round(Number(row.card_income || 0));
-        const total = cash + card;
-        const fmt = (n: number) => n.toLocaleString("ru-RU");
-        await notifyClubManagers({
-          clubId: Number(row.club_id),
-          eventKey: "shift_closed",
-          excludeUserId: userId,
-          title: `${row.club_name} · Смена закрыта`,
-          body: `${row.full_name} · Выручка ${fmt(total)} ₽ (нал ${fmt(cash)}, безнал ${fmt(card)})`,
-          url: `/clubs/${row.club_id}/shifts`,
-          tag: `shift-close-${row.club_id}-${shiftId}`,
-          channelId: "dashadmin_shifts",
-        });
-      } catch {
-        // never block shift close
-      }
-    })();
+    if (!isPartial) {
+      void (async () => {
+        try {
+          const metaRes = await query(
+            `SELECT s.club_id, c.name AS club_name, COALESCE(u.full_name, 'Сотрудник') AS full_name,
+                    COALESCE(s.cash_income, 0)::numeric AS cash_income,
+                    COALESCE(s.card_income, 0)::numeric AS card_income,
+                    COALESCE(s.expenses, 0)::numeric AS expenses
+             FROM shifts s
+             JOIN clubs c ON c.id = s.club_id
+             LEFT JOIN users u ON u.id = s.user_id
+             WHERE s.id = $1`,
+            [shiftId],
+          );
+          const row = metaRes.rows[0];
+          if (!row) return;
+          const bodyText = formatShiftClosePushBody({
+            employeeName: row.full_name,
+            reportMode,
+            fields,
+            reportData: safeReportData,
+            cashIncomeFallback: Number(row.cash_income || 0),
+            cardIncomeFallback: Number(row.card_income || 0),
+            expensesFallback: Number(row.expenses || 0),
+          });
+          await notifyClubManagers({
+            clubId: Number(row.club_id),
+            eventKey: "shift_closed",
+            excludeUserId: userId,
+            title: `${row.club_name} · Смена закрыта`,
+            body: bodyText,
+            url: `/clubs/${row.club_id}/shifts`,
+            tag: `shift-close-${row.club_id}-${shiftId}`,
+            channelId: "dashadmin_shifts",
+          });
+        } catch {
+          // never block shift close
+        }
+      })();
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

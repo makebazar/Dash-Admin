@@ -6,6 +6,7 @@ import { assertUserCanAccessClub, getInventoryAccessScope, requireClubAccess } f
 import { getActionErrorMessage } from "./receipts";
 import { logStockMovement } from "./stock";
 import { normalizeInventorySettings } from "@/lib/inventory-settings";
+import { checkLowStockAlerts, ensureLowStockAlertColumns } from "@/lib/low-stock-alerts";
 
 export async function assertProductBelongsToClub(
   db: { query: (sql: string, params?: any[]) => Promise<any> },
@@ -184,6 +185,7 @@ export async function createProduct(
     selling_price: number;
     current_stock: number;
     min_stock_level?: number;
+    low_stock_alert_enabled?: boolean;
     units_per_box?: number;
     track_expiration?: boolean;
     shelf_life_days?: number | null;
@@ -193,6 +195,7 @@ export async function createProduct(
   const client = await import("@/db").then((m) => m.getClient());
   try {
     await ensurePriceTagNameColumn(client);
+    await ensureLowStockAlertColumns(client);
     await client.query("BEGIN");
 
     if (
@@ -210,8 +213,8 @@ export async function createProduct(
     // 1. Create Product
     const res = await client.query(
       `
-            INSERT INTO warehouse_products (club_id, category_id, name, price_tag_name, barcode, barcodes, cost_price, selling_price, current_stock, min_stock_level, units_per_box, track_expiration, shelf_life_days)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            INSERT INTO warehouse_products (club_id, category_id, name, price_tag_name, barcode, barcodes, cost_price, selling_price, current_stock, min_stock_level, low_stock_alert_enabled, units_per_box, track_expiration, shelf_life_days)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             RETURNING id
         `,
       [
@@ -225,6 +228,7 @@ export async function createProduct(
         data.selling_price,
         data.current_stock,
         data.min_stock_level || 0,
+        Boolean(data.low_stock_alert_enabled),
         data.units_per_box || 1,
         Boolean(data.track_expiration),
         data.shelf_life_days ? Number(data.shelf_life_days) : null,
@@ -341,6 +345,7 @@ export async function updateProduct(
     cost_price: number;
     selling_price: number;
     min_stock_level?: number;
+    low_stock_alert_enabled?: boolean;
     is_active: boolean;
     units_per_box?: number;
     track_expiration?: boolean;
@@ -351,6 +356,7 @@ export async function updateProduct(
   const client = await import("@/db").then((m) => m.getClient());
   try {
     await ensurePriceTagNameColumn(client);
+    await ensureLowStockAlertColumns(client);
     await client.query("BEGIN");
 
     const normalizedPriceTagName = data.price_tag_name?.trim() || null;
@@ -358,8 +364,8 @@ export async function updateProduct(
     await client.query(
       `
             UPDATE warehouse_products
-            SET name = $1, price_tag_name = $2, barcode = $3, barcodes = $4, category_id = $5, cost_price = $6, selling_price = $7, min_stock_level = $8, is_active = $9, units_per_box = $10, track_expiration = $11, shelf_life_days = $12
-            WHERE id = $13
+            SET name = $1, price_tag_name = $2, barcode = $3, barcodes = $4, category_id = $5, cost_price = $6, selling_price = $7, min_stock_level = $8, low_stock_alert_enabled = $9, is_active = $10, units_per_box = $11, track_expiration = $12, shelf_life_days = $13
+            WHERE id = $14
         `,
       [
         data.name,
@@ -370,6 +376,7 @@ export async function updateProduct(
         data.cost_price,
         data.selling_price,
         data.min_stock_level || 0,
+        Boolean(data.low_stock_alert_enabled),
         data.is_active,
         data.units_per_box || 1,
         Boolean(data.track_expiration),
@@ -408,6 +415,7 @@ export async function updateProduct(
   } finally {
     client.release();
   }
+  void checkLowStockAlerts(clubId, [id]);
   revalidatePath(`/clubs/${clubId}/inventory`);
 }
 

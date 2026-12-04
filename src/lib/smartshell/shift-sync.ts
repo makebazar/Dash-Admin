@@ -811,4 +811,7 @@ async function syncSmartShellPaymentsToReceipts(
       );
     }
   }
+
+  const { checkLowStockAlerts } = await import("@/lib/low-stock-alerts");
+  void checkLowStockAlerts(clubId);
 }

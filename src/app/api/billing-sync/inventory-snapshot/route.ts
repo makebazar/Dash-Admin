@@ -152,6 +152,8 @@ export async function POST(request: Request) {
 
             // Notify DashLock to pull correct stocks instantly in background
             notifyDashLockProductsUpdated(Number(targetClubId));
+            const { checkLowStockAlerts } = await import('@/lib/low-stock-alerts');
+            void checkLowStockAlerts(targetClubId);
 
             return NextResponse.json({
                 success: true,

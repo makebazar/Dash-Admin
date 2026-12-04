@@ -23,6 +23,7 @@ export type Product = {
   selling_price: number;
   current_stock: number;
   min_stock_level: number;
+  low_stock_alert_enabled?: boolean;
   deleted_at?: string | null;
   // Legacy fields (kept for type compatibility but deprecated)
   front_stock?: number;

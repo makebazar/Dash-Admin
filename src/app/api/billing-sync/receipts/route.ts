@@ -226,6 +226,8 @@ export async function POST(request: Request) {
             }
 
             await client.query('COMMIT');
+            const { checkLowStockAlerts } = await import('@/lib/low-stock-alerts');
+            void checkLowStockAlerts(targetClubId, processedItems.map((i: any) => i.productId));
             return NextResponse.json({
                 success: true,
                 message: 'Receipt synchronized successfully',

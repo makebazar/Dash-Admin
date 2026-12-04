@@ -1,5 +1,10 @@
 import { query } from "@/db";
 import { sendPushToUsers } from "@/lib/push-sender";
+import {
+  NON_METRIC_REPORT_KEYS,
+  normalizeFieldType,
+  parseMetricNumber,
+} from "@/lib/shift-metrics";
 
 export type ManagerPushEventKey =
   | "shift_opened"
@@ -7,7 +12,8 @@ export type ManagerPushEventKey =
   | "equipment_issue"
   | "recruitment_application"
   | "employee_task_done"
-  | "finance_expense";
+  | "finance_expense"
+  | "low_stock";
 
 export type EmployeePushEventKey =
   | "emp_schedule_changed"
@@ -31,6 +37,7 @@ export const DEFAULT_MANAGER_EVENTS: Record<ManagerPushEventKey, boolean> = {
   recruitment_application: true,
   employee_task_done: true,
   finance_expense: false,
+  low_stock: true,
 };
 
 export const DEFAULT_EMPLOYEE_EVENTS: ClubEmployeePushSettings = {
@@ -515,3 +522,129 @@ async function flushSchedulePushBuffer(key: string): Promise<void> {
     channelId: "dashadmin_work",
   });
 }
+
+const FALLBACK_SHIFT_FIELD_LABELS: Record<string, string> = {
+  cash_income: "Нал",
+  card_income: "Безнал",
+  expenses: "Расходы",
+  expenses_cash: "Расходы",
+};
+
+export interface ShiftClosePushField {
+  metric_key?: string;
+  key?: string;
+  custom_label?: string;
+  label?: string;
+  field_type?: string;
+  calculation_category?: string;
+}
+
+export function formatShiftClosePushBody(params: {
+  employeeName: string;
+  reportMode?: string | null;
+  fields?: ShiftClosePushField[];
+  reportData?: Record<string, unknown> | null;
+  cashIncomeFallback?: number;
+  cardIncomeFallback?: number;
+  expensesFallback?: number;
+}): string {
+  const name = params.employeeName?.trim() || "Сотрудник";
+  if (params.reportMode === "NO_REPORT") {
+    return `${name} закрыл(а) смену`;
+  }
+
+  const fmt = (n: number) => Math.round(n).toLocaleString("ru-RU");
+  const data = params.reportData && typeof params.reportData === "object" ? params.reportData : {};
+
+  const templateFields =
+    Array.isArray(params.fields) && params.fields.length > 0
+      ? params.fields
+      : [
+          { metric_key: "cash_income", custom_label: "Нал", field_type: "INCOME" },
+          { metric_key: "card_income", custom_label: "Безнал", field_type: "INCOME" },
+          { metric_key: "expenses_cash", custom_label: "Расходы", field_type: "EXPENSE" },
+        ];
+
+  const seenKeys = new Set<string>();
+  let hasIncomeField = false;
+  let totalIncome = 0;
+  const incomeDetails: string[] = [];
+  const expenseDetails: string[] = [];
+  const otherDetails: string[] = [];
+
+  for (const field of templateFields) {
+    const key = String(field.metric_key || field.key || "").trim();
+    if (!key || seenKeys.has(key) || NON_METRIC_REPORT_KEYS.has(key)) continue;
+    seenKeys.add(key);
+
+    const type = normalizeFieldType(field.field_type || field.calculation_category, key);
+    const label =
+      field.custom_label?.trim() ||
+      field.label?.trim() ||
+      FALLBACK_SHIFT_FIELD_LABELS[key] ||
+      key;
+
+    let raw = data[key];
+    if (raw === undefined || raw === null || raw === "") {
+      if (key === "cash_income" && params.cashIncomeFallback !== undefined) {
+        raw = params.cashIncomeFallback;
+      } else if (key === "card_income" && params.cardIncomeFallback !== undefined) {
+        raw = params.cardIncomeFallback;
+      } else if ((key === "expenses_cash" || key === "expenses") && params.expensesFallback) {
+        raw = params.expensesFallback;
+      }
+    }
+
+    if (type === "INCOME") {
+      hasIncomeField = true;
+      const num = Math.round(parseMetricNumber(raw));
+      totalIncome += num;
+      if (num !== 0) {
+        incomeDetails.push(`${label} ${fmt(num)}`);
+      }
+    } else if (type === "EXPENSE") {
+      const num = Math.round(parseMetricNumber(raw));
+      if (num > 0) {
+        expenseDetails.push(`${label} ${fmt(num)} ₽`);
+      }
+    } else {
+      if (raw === undefined || raw === null || raw === "") continue;
+      if (typeof raw === "string") {
+        const trimmed = raw.trim();
+        if (!trimmed) continue;
+        const asNum = Number(trimmed.replace(/\s+/g, "").replace(",", "."));
+        if (Number.isFinite(asNum)) {
+          if (Math.round(asNum) !== 0) {
+            otherDetails.push(`${label} ${fmt(asNum)}`);
+          }
+        } else {
+          otherDetails.push(`${label}: ${trimmed.slice(0, 40)}`);
+        }
+      } else {
+        const num = Math.round(parseMetricNumber(raw));
+        if (num !== 0) {
+          otherDetails.push(`${label} ${fmt(num)}`);
+        }
+      }
+    }
+  }
+
+  const parts: string[] = [name];
+  if (hasIncomeField) {
+    const incomeStr =
+      incomeDetails.length > 0
+        ? `Выручка ${fmt(totalIncome)} ₽ (${incomeDetails.join(", ")})`
+        : `Выручка ${fmt(totalIncome)} ₽`;
+    parts.push(incomeStr);
+  }
+  if (expenseDetails.length > 0) {
+    parts.push(expenseDetails.join(", "));
+  }
+  if (otherDetails.length > 0) {
+    parts.push(otherDetails.join(", "));
+  }
+
+  const joined = parts.length > 1 ? parts.join(" · ") : `${name} закрыл(а) смену`;
+  return joined.length > 300 ? `${joined.slice(0, 297)}…` : joined;
+}
+

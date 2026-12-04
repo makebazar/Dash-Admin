@@ -27,7 +27,7 @@ const MANAGER_EVENT_ITEMS: Array<{
   {
     key: "shift_closed",
     title: "Закрытие смены и отчёт",
-    description: "Итоговая выручка за смену (наличные и безнал)",
+    description: "Итоговая выручка и все настроенные показатели отчёта за смену",
   },
   {
     key: "equipment_issue",
@@ -48,6 +48,11 @@ const MANAGER_EVENT_ITEMS: Array<{
     key: "finance_expense",
     title: "Финансовые операции",
     description: "Добавлен расход или корректировка баланса кассы/счёта",
+  },
+  {
+    key: "low_stock",
+    title: "Заканчивается товар на складе",
+    description: "Общий остаток товара упал до заданного порога или до нуля",
   },
 ];
 

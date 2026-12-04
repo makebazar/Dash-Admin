@@ -6,6 +6,7 @@ import type { ProcurementCandidate, ProcurementMode, ReplenishmentRule } from ".
 import { applyWarehouseStockDelta, logStockMovement } from "./stock";
 import { assertUserCanAccessClub, requireClubAccess } from "./auth";
 import { calculateAnalytics } from "./analytics";
+import { checkLowStockAlerts } from "@/lib/low-stock-alerts";
 
 export async function getReplenishmentRulesForProduct(
   clubId: string,
@@ -219,6 +220,7 @@ export async function checkReplenishmentNeeds(clubId: string) {
   } finally {
     client.release();
   }
+  void checkLowStockAlerts(clubId);
 }
 
 // Override completeTask to handle warehouse transfers

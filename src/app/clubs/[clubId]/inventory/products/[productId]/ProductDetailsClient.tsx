@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Save, Trash2, Plus, Barcode, TrendingUp, ArrowUpDown, History, Package, Box, RefreshCw, Clock, Sparkles } from "lucide-react"
+import { ArrowLeft, Save, Trash2, Plus, Barcode, TrendingUp, ArrowUpDown, History, Package, Box, RefreshCw, Clock, Sparkles, Bell } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
 import { createProduct, updateProduct, deleteProduct, adjustWarehouseStock, createReplenishmentRule, deleteReplenishmentRule, archiveProduct, restoreProduct } from "../../actions"
 import type { Product, Category, Warehouse, ReplenishmentRule } from "../../types"
@@ -106,6 +106,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                         selling_price: Number(editingProduct.selling_price) || 0,
                         current_stock: Number(editingProduct.current_stock) || 0,
                         min_stock_level: Number(editingProduct.min_stock_level) || 0,
+                        low_stock_alert_enabled: Boolean(editingProduct.low_stock_alert_enabled),
                         units_per_box: Number(editingProduct.units_per_box) || 1,
                         track_expiration: Boolean(editingProduct.track_expiration),
                         shelf_life_days: editingProduct.shelf_life_days ? Number(editingProduct.shelf_life_days) : null,
@@ -121,6 +122,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                         cost_price: Number(editingProduct.cost_price) || 0,
                         selling_price: Number(editingProduct.selling_price) || 0,
                         min_stock_level: Number(editingProduct.min_stock_level) || 0,
+                        low_stock_alert_enabled: Boolean(editingProduct.low_stock_alert_enabled),
                         is_active: editingProduct.is_active ?? true,
                         units_per_box: Number(editingProduct.units_per_box) || 1,
                         track_expiration: Boolean(editingProduct.track_expiration),
@@ -573,6 +575,54 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                                     />
                                     <p className="text-[11px] text-slate-500">
                                         При оформлении поставки дата «Годен до» будет автоматически рассчитываться от текущего дня
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Low Stock Chat Alert */}
+                    <div className="bg-white rounded-2xl border border-slate-200 p-6">
+                        <div className="flex items-center justify-between mb-4">
+                            <div>
+                                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                    <Bell className="h-5 w-5 text-amber-500" /> Уведомление о низком остатке
+                                </h2>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Автоматическое сообщение в чат «Бар и закупки» и пуш, когда общий остаток товара падает до порога
+                                </p>
+                            </div>
+                            <Switch
+                                checked={Boolean(editingProduct.low_stock_alert_enabled)}
+                                onCheckedChange={v =>
+                                    setEditingProduct(p => ({
+                                        ...p,
+                                        low_stock_alert_enabled: v,
+                                        min_stock_level: v && (!p.min_stock_level || p.min_stock_level <= 0) ? 5 : p.min_stock_level,
+                                    }))
+                                }
+                            />
+                        </div>
+
+                        {Boolean(editingProduct.low_stock_alert_enabled) && (
+                            <div className="pt-4 border-t border-slate-100 grid sm:grid-cols-2 gap-4">
+                                <div className="space-y-1.5 sm:col-span-2">
+                                    <Label className="text-slate-500 font-medium text-xs">Сообщать при общем остатке не более (шт.)</Label>
+                                    <Input
+                                        type="number"
+                                        placeholder="Например: 5"
+                                        value={editingProduct.min_stock_level ?? ''}
+                                        onChange={e =>
+                                            setEditingProduct(p => ({
+                                                ...p,
+                                                min_stock_level: e.target.value === '' ? 0 : Math.max(0, Math.floor(Number(e.target.value))),
+                                            }))
+                                        }
+                                        min={1}
+                                        className="bg-slate-50 border-slate-200"
+                                    />
+                                    <p className="text-[11px] text-slate-500">
+                                        Без спама: напишем 1 раз при снижении до порога и 1 раз при 0 шт. Повторно — только после пополнения выше порога
                                     </p>
                                 </div>
                             </div>
