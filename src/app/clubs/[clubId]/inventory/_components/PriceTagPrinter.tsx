@@ -4,12 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import type { PriceTagSettings, PriceTagTemplate, Product } from "../types"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Printer, Info } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { Printer, Info, Eye, ListChecks, Search, Plus, RotateCcw, Trash2 } from "lucide-react"
 import {
   buildFontFaceCss,
   calculateA4SheetLayout,
   createDefaultPriceTagSettings,
+  getProductDisplayName,
   getTagCutBorders,
   paginateItems,
   resolveFontFamily,
@@ -24,6 +28,33 @@ interface PriceTagPrinterProps {
   settings?: PriceTagSettings
 }
 
+type PrintItem = {
+  key: string
+  product: Product
+  enabled: boolean
+  customName: string
+  customPrice: string
+  originalName: string
+  originalPrice: string
+  isCustom?: boolean
+}
+
+function buildInitialPrintItems(products: Product[]): PrintItem[] {
+  return products.map((product) => {
+    const displayName = getProductDisplayName(product)
+    const priceStr = String(product.selling_price ?? 0)
+    return {
+      key: `p-${product.id}`,
+      product,
+      enabled: true,
+      customName: displayName,
+      customPrice: priceStr,
+      originalName: displayName,
+      originalPrice: priceStr,
+    }
+  })
+}
+
 export function PriceTagPrinter({
   isOpen,
   onClose,
@@ -34,17 +65,32 @@ export function PriceTagPrinter({
   const printRef = useRef<HTMLDivElement>(null)
 
   const fallbackSettings = useMemo(() => createDefaultPriceTagSettings(), [])
-  const allTemplates = settings?.templates?.length ? settings.templates : template ? [template] : fallbackSettings.templates
+  const allTemplates = settings?.templates?.length
+    ? settings.templates
+    : template
+      ? [template]
+      : fallbackSettings.templates
   const customFonts = settings?.fonts || []
 
-  const initialTemplateId = template?.id || settings?.active_template_id || allTemplates[0]?.id || ""
+  const initialTemplateId =
+    template?.id || settings?.active_template_id || allTemplates[0]?.id || ""
   const [selectedTemplateId, setSelectedTemplateId] = useState(initialTemplateId)
+  const [activeTab, setActiveTab] = useState<"preview" | "list">("preview")
+  const [listSearch, setListSearch] = useState("")
+  const [printItems, setPrintItems] = useState<PrintItem[]>(() =>
+    buildInitialPrintItems(products),
+  )
 
   useEffect(() => {
     if (isOpen) {
-      setSelectedTemplateId(template?.id || settings?.active_template_id || allTemplates[0]?.id || "")
+      setSelectedTemplateId(
+        template?.id || settings?.active_template_id || allTemplates[0]?.id || "",
+      )
+      setPrintItems(buildInitialPrintItems(products))
+      setActiveTab("preview")
+      setListSearch("")
     }
-  }, [isOpen, template?.id, settings?.active_template_id, allTemplates])
+  }, [isOpen, products, template?.id, settings?.active_template_id, allTemplates])
 
   const activeTemplate = useMemo(
     () => allTemplates.find((t) => t.id === selectedTemplateId) || template || allTemplates[0],
@@ -77,6 +123,77 @@ export function PriceTagPrinter({
     styleEl.textContent = fontFaceCss
   }, [isOpen, fontFaceCss])
 
+  const activePrintEntries = useMemo(() => {
+    return printItems
+      .filter((item) => item.enabled)
+      .map((item) => {
+        const parsedPrice = Number(item.customPrice.replace(",", ".").trim())
+        const effectivePrice = Number.isFinite(parsedPrice)
+          ? parsedPrice
+          : item.product.selling_price
+        return {
+          key: item.key,
+          product: {
+            ...item.product,
+            price_tag_name: item.customName,
+            selling_price: effectivePrice,
+          } as Product,
+        }
+      })
+  }, [printItems])
+
+  const filteredListItems = useMemo(() => {
+    const q = listSearch.trim().toLowerCase()
+    if (!q) return printItems
+    return printItems.filter(
+      (item) =>
+        item.customName.toLowerCase().includes(q) ||
+        item.product.name.toLowerCase().includes(q),
+    )
+  }, [printItems, listSearch])
+
+  const updateItem = (key: string, patch: Partial<PrintItem>) => {
+    setPrintItems((prev) =>
+      prev.map((item) => (item.key === key ? { ...item, ...patch } : item)),
+    )
+  }
+
+  const addCustomTag = () => {
+    const id = Date.now()
+    const customProduct = {
+      id: -id,
+      club_id: 0,
+      category_id: null,
+      name: "Новый ценник",
+      price_tag_name: "Новый ценник",
+      cost_price: 0,
+      selling_price: 100,
+      current_stock: 0,
+      min_stock_level: 0,
+      is_active: true,
+      sales_velocity: 0,
+      ideal_stock_days: 0,
+      units_per_box: 1,
+    } as Product
+    setPrintItems((prev) => [
+      {
+        key: `custom-${id}`,
+        product: customProduct,
+        enabled: true,
+        customName: "Новый ценник",
+        customPrice: "100",
+        originalName: "Новый ценник",
+        originalPrice: "100",
+        isCustom: true,
+      },
+      ...prev,
+    ])
+  }
+
+  const removeCustomTag = (key: string) => {
+    setPrintItems((prev) => prev.filter((item) => item.key !== key))
+  }
+
   const layout = useMemo(
     () =>
       calculateA4SheetLayout(
@@ -87,7 +204,10 @@ export function PriceTagPrinter({
     [activeTemplate?.width_mm, activeTemplate?.height_mm, orientation],
   )
 
-  const pages = useMemo(() => paginateItems(products, layout.perPage), [products, layout.perPage])
+  const pages = useMemo(
+    () => paginateItems(activePrintEntries, layout.perPage),
+    [activePrintEntries, layout.perPage],
+  )
 
   const cutLineColor = activeTemplate?.cut_line_color || "#CBD5E1"
   const templateFontFamily = resolveFontFamily(
@@ -101,7 +221,7 @@ export function PriceTagPrinter({
 
   const handlePrint = () => {
     const printContents = printRef.current?.innerHTML
-    if (!printContents || !activeTemplate) return
+    if (!printContents || !activeTemplate || activePrintEntries.length === 0) return
 
     const printWindow = window.open("", "_blank")
     if (!printWindow) return
@@ -113,7 +233,7 @@ export function PriceTagPrinter({
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Печать ценников (${products.length})</title>
+  <title>Печать ценников (${activePrintEntries.length})</title>
   <style>
     ${fontFaceCss}
     @page {
@@ -174,14 +294,51 @@ export function PriceTagPrinter({
   if (!activeTemplate) return null
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose() }}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
       <DialogContent className="max-w-[96vw] w-[1120px] max-h-[95vh] flex flex-col p-0 overflow-hidden">
-        <DialogHeader className="px-6 py-4 border-b bg-card shrink-0">
+        <DialogHeader className="px-6 py-3.5 border-b bg-card shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <Printer className="h-5 w-5 text-blue-600" />
-              Печать ценников A4 ({products.length} шт.)
-            </DialogTitle>
+            <div className="flex flex-wrap items-center gap-3">
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <Printer className="h-5 w-5 text-blue-600" />
+                Печать ценников A4 ({activePrintEntries.length} шт.)
+              </DialogTitle>
+
+              {/* View Tabs: Preview vs Editable Print List */}
+              <div className="flex items-center bg-muted p-0.5 rounded-lg border">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("preview")}
+                  className={cn(
+                    "flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-colors",
+                    activeTab === "preview"
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  Предпросмотр A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("list")}
+                  className={cn(
+                    "flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-colors",
+                    activeTab === "list"
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <ListChecks className="h-3.5 w-3.5" />
+                  Список для печати ({activePrintEntries.length}/{printItems.length})
+                </button>
+              </div>
+            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {allTemplates.length > 1 && (
@@ -230,19 +387,176 @@ export function PriceTagPrinter({
         <div className="px-6 py-2 bg-blue-50/70 dark:bg-blue-950/30 border-b text-xs text-blue-900 dark:text-blue-200 flex items-center gap-2 shrink-0">
           <Info className="h-3.5 w-3.5 shrink-0 text-blue-600" />
           <span>
-            Для точного размера <b>1:1 на бумаге</b> в окне печати выберите <b>Масштаб: 100%</b> и <b>Поля: Нет</b> (без полей). Линия реза 1px рисуется только между ценниками, крайние прилегают вплотную к краю A4.
+            {activeTab === "list"
+              ? "Здесь можно переименовать любой ценник только для этой печати (например, сделать один общий на все вкусы) и снять галочки с лишних позиций."
+              : <>Для точного размера <b>1:1 на бумаге</b> в окне печати выберите <b>Масштаб: 100%</b> и <b>Поля: Нет</b> (без полей). Линия реза 1px рисуется только между ценниками, крайние прилегают вплотную к краю A4.</>}
           </span>
         </div>
 
-        {/* Visual A4 Sheets Preview */}
-        <div className="flex-1 overflow-auto bg-slate-200/70 dark:bg-slate-900/60 p-6 flex flex-col items-center gap-6">
-          {products.length === 0 ? (
+        {/* TAB 2: Editable Print List */}
+        {activeTab === "list" && (
+          <div className="flex-1 overflow-hidden flex flex-col bg-background">
+            <div className="px-6 py-3 border-b flex flex-wrap items-center justify-between gap-2 bg-muted/20 shrink-0">
+              <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+                <Input
+                  value={listSearch}
+                  onChange={(e) => setListSearch(e.target.value)}
+                  placeholder="Поиск по товарам..."
+                  className="pl-8 h-8 text-xs bg-card"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => {
+                    const keys = new Set(filteredListItems.map((i) => i.key))
+                    setPrintItems((prev) =>
+                      prev.map((i) => (keys.has(i.key) ? { ...i, enabled: true } : i)),
+                    )
+                  }}
+                >
+                  Включить все
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => {
+                    const keys = new Set(filteredListItems.map((i) => i.key))
+                    setPrintItems((prev) =>
+                      prev.map((i) => (keys.has(i.key) ? { ...i, enabled: false } : i)),
+                    )
+                  }}
+                >
+                  Снять все
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs font-semibold text-blue-600 border-blue-200 hover:bg-blue-50"
+                  onClick={addCustomTag}
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1" />
+                  Свой ценник
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-3">
+              {filteredListItems.length === 0 ? (
+                <div className="py-12 text-center text-xs text-muted-foreground">
+                  Ничего не найдено
+                </div>
+              ) : (
+                <div className="border rounded-xl divide-y bg-card">
+                  {filteredListItems.map((item) => {
+                    const isEdited =
+                      item.customName !== item.originalName ||
+                      item.customPrice !== item.originalPrice
+                    return (
+                      <div
+                        key={item.key}
+                        className={cn(
+                          "flex items-center gap-3 px-3.5 py-2.5 transition-colors",
+                          !item.enabled && "opacity-45 bg-muted/30",
+                        )}
+                      >
+                        <Checkbox
+                          checked={item.enabled}
+                          onCheckedChange={(val) =>
+                            updateItem(item.key, { enabled: Boolean(val) })
+                          }
+                        />
+
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <Input
+                            value={item.customName}
+                            onChange={(e) =>
+                              updateItem(item.key, { customName: e.target.value })
+                            }
+                            placeholder="Название на ценнике"
+                            className="h-8 text-xs font-medium"
+                          />
+                          {!item.isCustom && item.customName !== item.product.name && (
+                            <div className="text-[10px] text-muted-foreground truncate pl-1">
+                              В каталоге: {item.product.name}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="w-[100px] shrink-0">
+                          <Input
+                            type="text"
+                            inputMode="decimal"
+                            value={item.customPrice}
+                            onChange={(e) =>
+                              updateItem(item.key, { customPrice: e.target.value })
+                            }
+                            placeholder="Цена"
+                            className="h-8 text-xs font-mono text-right"
+                          />
+                        </div>
+
+                        <div className="w-8 flex justify-end shrink-0">
+                          {item.isCustom ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-rose-500"
+                              onClick={() => removeCustomTag(item.key)}
+                              title="Удалить"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : isEdited ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                              onClick={() =>
+                                updateItem(item.key, {
+                                  customName: item.originalName,
+                                  customPrice: item.originalPrice,
+                                })
+                              }
+                              title="Сбросить к исходному"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 1: Visual A4 Sheets Preview (kept mounted so Print works from both tabs) */}
+        <div
+          className={cn(
+            "flex-1 overflow-auto bg-slate-200/70 dark:bg-slate-900/60 p-6 flex flex-col items-center gap-6",
+            activeTab !== "preview" && "hidden",
+          )}
+        >
+          {activePrintEntries.length === 0 ? (
             <div className="my-auto text-sm text-muted-foreground">
-              Не выбрано ни одного товара для печати
+              Не выбрано ни одного ценника для печати
             </div>
           ) : (
             <div ref={printRef} className="flex flex-col items-center gap-6">
-              {pages.map((pageProducts, pageIdx) => (
+              {pages.map((pageEntries, pageIdx) => (
                 <div
                   key={pageIdx}
                   className="a4-page bg-white shadow-xl"
@@ -261,7 +575,7 @@ export function PriceTagPrinter({
                     boxSizing: "border-box",
                   }}
                 >
-                  {pageProducts.map((product, idxOnPage) => {
+                  {pageEntries.map(({ key, product }, idxOnPage) => {
                     const borders = getTagCutBorders(
                       idxOnPage,
                       layout,
@@ -270,7 +584,7 @@ export function PriceTagPrinter({
                     )
                     return (
                       <div
-                        key={`${product.id}-${pageIdx}-${idxOnPage}`}
+                        key={`${key}-${pageIdx}-${idxOnPage}`}
                         className="price-tag-cell"
                         style={{
                           width: `${activeTemplate.width_mm}mm`,
@@ -336,7 +650,7 @@ export function PriceTagPrinter({
             </Button>
             <Button
               onClick={handlePrint}
-              disabled={products.length === 0}
+              disabled={activePrintEntries.length === 0}
               className="gap-2 font-bold bg-blue-600 hover:bg-blue-700 text-white"
             >
               <Printer className="h-4 w-4" />

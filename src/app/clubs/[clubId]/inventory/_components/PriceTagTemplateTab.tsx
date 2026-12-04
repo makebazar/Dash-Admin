@@ -90,6 +90,95 @@ const FONT_WEIGHTS = [
   { value: "900", label: "Максимум (900)" },
 ]
 
+function NumberInput({
+  value,
+  onChange,
+  min,
+  max,
+  step = 0.5,
+  disabled,
+  className,
+}: {
+  value: number
+  onChange: (val: number) => void
+  min?: number
+  max?: number
+  step?: number
+  disabled?: boolean
+  className?: string
+}) {
+  const [draft, setDraft] = useState(String(value))
+  const [focused, setFocused] = useState(false)
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(String(value))
+    }
+  }, [value, focused])
+
+  const commit = (raw: string) => {
+    const normalized = raw.replace(",", ".").trim()
+    if (!normalized || normalized === "-" || normalized === ".") {
+      setDraft(String(value))
+      return
+    }
+    const parsed = Number(normalized)
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value))
+      return
+    }
+    let clamped = parsed
+    if (min !== undefined) clamped = Math.max(min, clamped)
+    if (max !== undefined) clamped = Math.min(max, clamped)
+    setDraft(String(clamped))
+    if (clamped !== value) {
+      onChange(clamped)
+    }
+  }
+
+  return (
+    <Input
+      type="text"
+      inputMode="decimal"
+      value={draft}
+      disabled={disabled}
+      className={className}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false)
+        commit(draft)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          commit(draft)
+          ;(e.target as HTMLInputElement).blur()
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault()
+          const next = Number(((Number(draft.replace(",", ".")) || 0) + step).toFixed(3))
+          commit(String(next))
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault()
+          const next = Number(((Number(draft.replace(",", ".")) || 0) - step).toFixed(3))
+          commit(String(next))
+        }
+      }}
+      onChange={(e) => {
+        const raw = e.target.value
+        setDraft(raw)
+        const normalized = raw.replace(",", ".").trim()
+        if (!normalized || normalized === "-" || normalized === "." || normalized.endsWith(".")) {
+          return
+        }
+        const parsed = Number(normalized)
+        if (!Number.isFinite(parsed)) return
+        if (min !== undefined && parsed < min) return
+        if (max !== undefined && parsed > max) return
+        onChange(parsed)
+      }}
+    />
+  )
+}
+
 function ColorHexInput({
   value,
   onChange,
@@ -1035,29 +1124,23 @@ export function PriceTagTemplateTab({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="space-y-1">
                       <Label className="text-[10px] text-muted-foreground">Ширина (мм)</Label>
-                      <Input
-                        type="number"
-                        step="0.5"
+                      <NumberInput
+                        step={0.5}
                         min={15}
                         max={210}
                         value={activeTemplate.width_mm}
-                        onChange={(e) =>
-                          updateDimensions(Number(e.target.value), activeTemplate.height_mm)
-                        }
+                        onChange={(val) => updateDimensions(val, activeTemplate.height_mm)}
                         className="h-8 text-xs font-mono"
                       />
                     </div>
                     <div className="space-y-1">
                       <Label className="text-[10px] text-muted-foreground">Высота (мм)</Label>
-                      <Input
-                        type="number"
-                        step="0.5"
+                      <NumberInput
+                        step={0.5}
                         min={10}
                         max={297}
                         value={activeTemplate.height_mm}
-                        onChange={(e) =>
-                          updateDimensions(activeTemplate.width_mm, Number(e.target.value))
-                        }
+                        onChange={(val) => updateDimensions(activeTemplate.width_mm, val)}
                         className="h-8 text-xs font-mono"
                       />
                     </div>
@@ -1430,22 +1513,23 @@ export function PriceTagTemplateTab({
                     <div className="grid grid-cols-4 gap-1.5">
                       {(
                         [
-                          { key: "x", label: "X мм" },
-                          { key: "y", label: "Y мм" },
-                          { key: "width", label: "Ш мм" },
-                          { key: "height", label: "В мм" },
+                          { key: "x", label: "X мм", min: -50, max: 300 },
+                          { key: "y", label: "Y мм", min: -50, max: 300 },
+                          { key: "width", label: "Ш мм", min: 4, max: 300 },
+                          { key: "height", label: "В мм", min: 4, max: 300 },
                         ] as const
                       ).map((f) => (
                         <div key={f.key} className="space-y-0.5">
                           <Label className="text-[9px] uppercase text-muted-foreground">{f.label}</Label>
-                          <Input
-                            type="number"
-                            step="0.5"
+                          <NumberInput
+                            step={0.5}
+                            min={f.min}
+                            max={f.max}
                             className="h-7 text-[11px] font-mono px-1.5"
                             value={selectedElement[f.key] ?? 0}
-                            onChange={(e) =>
+                            onChange={(val) =>
                               updateElement(selectedElement.id, {
-                                [f.key]: Number(e.target.value),
+                                [f.key]: val,
                               })
                             }
                           />
@@ -1584,33 +1668,31 @@ export function PriceTagTemplateTab({
                         <div className="grid grid-cols-3 gap-2">
                           <div className="space-y-1">
                             <Label className="text-[10px] text-muted-foreground">Размер (мм)</Label>
-                            <Input
-                              type="number"
-                              step="0.5"
+                            <NumberInput
+                              step={0.5}
                               min={1.5}
                               max={60}
                               className="h-8 text-xs font-mono"
                               value={selectedElement.fontSize ?? 6}
-                              onChange={(e) =>
+                              onChange={(val) =>
                                 updateElement(selectedElement.id, {
-                                  fontSize: Number(e.target.value),
+                                  fontSize: val,
                                 })
                               }
                             />
                           </div>
                           <div className="space-y-1">
                             <Label className="text-[10px] text-muted-foreground">Мин. (мм)</Label>
-                            <Input
-                              type="number"
-                              step="0.5"
+                            <NumberInput
+                              step={0.5}
                               min={1.5}
                               max={30}
                               disabled={!(selectedElement.auto_scale ?? true)}
                               className="h-8 text-xs font-mono"
                               value={selectedElement.minFontSize ?? (selectedElement.type === "price" ? 4 : 2.5)}
-                              onChange={(e) =>
+                              onChange={(val) =>
                                 updateElement(selectedElement.id, {
-                                  minFontSize: Number(e.target.value),
+                                  minFontSize: val,
                                 })
                               }
                             />
@@ -1743,32 +1825,30 @@ export function PriceTagTemplateTab({
                               </div>
                               <div className="space-y-1">
                                 <Label className="text-[10px] text-muted-foreground">Интервал строк</Label>
-                                <Input
-                                  type="number"
-                                  step="0.05"
+                                <NumberInput
+                                  step={0.05}
                                   min={0.8}
                                   max={2}
                                   className="h-7 text-xs font-mono"
                                   value={selectedElement.lineHeight ?? 1.15}
-                                  onChange={(e) =>
+                                  onChange={(val) =>
                                     updateElement(selectedElement.id, {
-                                      lineHeight: Number(e.target.value),
+                                      lineHeight: val,
                                     })
                                   }
                                 />
                               </div>
                               <div className="space-y-1">
                                 <Label className="text-[10px] text-muted-foreground">Трекинг (em)</Label>
-                                <Input
-                                  type="number"
-                                  step="0.02"
+                                <NumberInput
+                                  step={0.02}
                                   min={-0.1}
                                   max={0.5}
                                   className="h-7 text-xs font-mono"
                                   value={selectedElement.letterSpacing ?? 0}
-                                  onChange={(e) =>
+                                  onChange={(val) =>
                                     updateElement(selectedElement.id, {
-                                      letterSpacing: Number(e.target.value),
+                                      letterSpacing: val,
                                     })
                                   }
                                 />
@@ -1861,32 +1941,30 @@ export function PriceTagTemplateTab({
                                 <Label className="text-[10px] text-muted-foreground">
                                   Размер ({Math.round((selectedElement.currency_scale ?? 0.72) * 100)}%)
                                 </Label>
-                                <Input
-                                  type="number"
+                                <NumberInput
                                   step={5}
                                   min={30}
                                   max={140}
                                   className="h-7 text-xs font-mono"
                                   value={Math.round((selectedElement.currency_scale ?? 0.72) * 100)}
-                                  onChange={(e) =>
+                                  onChange={(val) =>
                                     updateElement(selectedElement.id, {
-                                      currency_scale: Math.max(0.3, Math.min(1.4, Number(e.target.value) / 100)),
+                                      currency_scale: val / 100,
                                     })
                                   }
                                 />
                               </div>
                               <div className="space-y-1">
                                 <Label className="text-[10px] text-muted-foreground">Отступ (мм)</Label>
-                                <Input
-                                  type="number"
+                                <NumberInput
                                   step={0.5}
                                   min={0}
                                   max={10}
                                   className="h-7 text-xs font-mono"
                                   value={selectedElement.currency_gap_mm ?? 1}
-                                  onChange={(e) =>
+                                  onChange={(val) =>
                                     updateElement(selectedElement.id, {
-                                      currency_gap_mm: Number(e.target.value),
+                                      currency_gap_mm: val,
                                     })
                                   }
                                 />
