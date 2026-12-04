@@ -203,7 +203,7 @@ export default function EmployeeKnowledgeBasePage() {
                                 </div>
                             </div>
                             <div className="flex-1 overflow-y-auto">
-                                <div className="px-4 md:px-8 py-6 md:py-8 max-w-4xl mx-auto prose prose-invert max-w-none">
+                                <div className="w-full px-4 md:px-8 py-6 md:py-8 prose prose-invert max-w-none">
                                     <div className="kb-content" dangerouslySetInnerHTML={{ __html: selectedArticle.content }} />
                                 </div>
                             </div>

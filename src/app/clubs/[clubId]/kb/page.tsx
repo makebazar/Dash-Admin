@@ -13,7 +13,12 @@ import {
     Pencil,
     Trash2,
     BookOpen,
+    PanelLeftClose,
+    PanelLeftOpen,
+    Sparkles,
     Loader2,
+    RotateCcw,
+    Globe,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -64,6 +69,7 @@ export default function KnowledgeBasePage() {
     const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null)
     const [selectedArticleId, setSelectedArticleId] = useState<number | null>(null)
     const [searchQuery, setSearchQuery] = useState("")
+    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
 
     // Category form
     const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false)
@@ -82,6 +88,61 @@ export default function KnowledgeBasePage() {
         content: "",
         category_id: null as number | null,
     })
+
+    // AI assistant
+    const [isAiPanelOpen, setIsAiPanelOpen] = useState(false)
+    const [aiPrompt, setAiPrompt] = useState("")
+    const [useWebSearch, setUseWebSearch] = useState(false)
+    const [isAiLoading, setIsAiLoading] = useState(false)
+    const [aiError, setAiError] = useState<string | null>(null)
+    const [aiPreviousState, setAiPreviousState] = useState<{ title: string; content: string } | null>(null)
+
+    useEffect(() => {
+        if (!isArticleDialogOpen) {
+            setAiError(null)
+            setAiPreviousState(null)
+            setAiPrompt("")
+        }
+    }, [isArticleDialogOpen])
+
+    const hasArticleContent = articleForm.content.replace(/<[^>]*>/g, " ").trim().length > 0
+
+    const handleAiAction = async (mode: "generate" | "structure" | "steps" | "simplify" | "custom") => {
+        setIsAiLoading(true)
+        setAiError(null)
+        try {
+            const catName = categories.find(c => c.id === articleForm.category_id)?.name || ""
+            const res = await fetch(`/api/clubs/${clubId}/kb/ai`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    mode,
+                    prompt: aiPrompt,
+                    title: articleForm.title,
+                    content: articleForm.content,
+                    categoryName: catName,
+                    webSearch: useWebSearch,
+                }),
+            })
+            const data = await res.json()
+            if (!res.ok) {
+                setAiError(data.error || "Не удалось сгенерировать текст")
+                return
+            }
+            setAiPreviousState({ title: articleForm.title, content: articleForm.content })
+            setArticleForm(prev => ({
+                ...prev,
+                title: data.title || prev.title,
+                content: data.content || prev.content,
+            }))
+            setAiPrompt("")
+        } catch (err) {
+            console.error("KB AI request error:", err)
+            setAiError("Ошибка соединения с сервером")
+        } finally {
+            setIsAiLoading(false)
+        }
+    }
 
     const articleTemplates = [
         {
@@ -354,8 +415,24 @@ export default function KnowledgeBasePage() {
 
     if (isLoading) {
         return (
-            <div className="flex h-screen items-center justify-center bg-slate-50/30">
-                <Loader2 className="h-8 w-8 animate-spin text-slate-900" />
+            <div className="flex min-h-[calc(100dvh-64px)] md:h-dvh overflow-hidden bg-[#FAFAFA] animate-pulse">
+                <div className="hidden md:flex w-80 border-r border-slate-200 bg-white shrink-0 p-4 flex-col gap-4">
+                    <div className="h-7 w-40 rounded-lg bg-slate-200/80" />
+                    <div className="h-11 w-full rounded-xl bg-slate-100" />
+                    <div className="space-y-2 pt-2">
+                        {Array.from({ length: 6 }).map((_, i) => (
+                            <div key={i} className="h-9 w-full rounded-xl bg-slate-100/80" />
+                        ))}
+                    </div>
+                </div>
+                <div className="flex-1 bg-white p-4 md:p-8 space-y-6">
+                    <div className="h-8 w-64 rounded-xl bg-slate-200/80" />
+                    <div className="space-y-3">
+                        <div className="h-4 w-full rounded bg-slate-100" />
+                        <div className="h-4 w-5/6 rounded bg-slate-100" />
+                        <div className="h-4 w-2/3 rounded bg-slate-100" />
+                    </div>
+                </div>
             </div>
         )
     }
@@ -442,17 +519,29 @@ export default function KnowledgeBasePage() {
     )
 
     return (
-        <div className="flex h-[calc(100vh-64px)] overflow-hidden bg-slate-50/30">
-            <div className="hidden md:flex w-80 border-r bg-white shrink-0 overflow-x-hidden">
-                {sidebarContent}
-            </div>
+        <div className="flex min-h-[calc(100dvh-64px)] md:h-dvh overflow-hidden bg-[#FAFAFA]">
+            {!isSidebarCollapsed && (
+                <div className="hidden md:flex w-80 border-r border-slate-200 bg-white shrink-0 overflow-x-hidden">
+                    {sidebarContent}
+                </div>
+            )}
 
             <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-white">
                     {isArticleDialogOpen ? (
                         <div className="flex-1 flex flex-col overflow-hidden">
-                            <div className="border-b px-4 md:px-8 py-4 bg-white shrink-0">
+                            <div className="border-b border-slate-200 px-4 md:px-8 py-4 bg-white shrink-0">
                                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                                     <div className="flex items-center gap-3 flex-1 min-w-0">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="icon"
+                                            onClick={() => setIsSidebarCollapsed(v => !v)}
+                                            title={isSidebarCollapsed ? "Показать разделы" : "Скрыть разделы"}
+                                            className="hidden md:inline-flex h-9 w-9 shrink-0 rounded-xl border-slate-200"
+                                        >
+                                            {isSidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+                                        </Button>
                                         <div className="flex-1 min-w-0">
                                             <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 md:hidden">
                                                 Заголовок статьи
@@ -465,26 +554,152 @@ export default function KnowledgeBasePage() {
                                             />
                                         </div>
                                     </div>
-                                    <div className="hidden gap-2 md:flex">
-                                        <Button variant="ghost" onClick={() => setIsArticleDialogOpen(false)}>
-                                            Отмена
-                                        </Button>
+                                    <div className="flex items-center gap-2">
                                         <Button
-                                            onClick={handleSaveArticle}
-                                            disabled={!articleForm.title || !articleForm.content}
-                                            className="bg-slate-900 hover:bg-slate-800 text-white"
+                                            type="button"
+                                            variant={isAiPanelOpen ? "secondary" : "outline"}
+                                            onClick={() => setIsAiPanelOpen(v => !v)}
+                                            className="rounded-xl border-slate-200 text-xs sm:text-sm"
                                         >
-                                            Сохранить
+                                            <Sparkles className="h-4 w-4 mr-1.5" />
+                                            AI-помощник
                                         </Button>
+                                        <div className="hidden gap-2 md:flex">
+                                            <Button variant="ghost" onClick={() => setIsArticleDialogOpen(false)}>
+                                                Отмена
+                                            </Button>
+                                            <Button
+                                                onClick={handleSaveArticle}
+                                                disabled={!articleForm.title || !articleForm.content}
+                                                className="bg-slate-900 hover:bg-slate-800 text-white rounded-xl"
+                                            >
+                                                Сохранить
+                                            </Button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
+
+                            {isAiPanelOpen && (
+                                <div className="border-b border-slate-200 bg-slate-50/80 px-4 md:px-8 py-3 space-y-2.5 shrink-0">
+                                    <div className="flex flex-col sm:flex-row gap-2">
+                                        <Input
+                                            value={aiPrompt}
+                                            onChange={(e) => setAiPrompt(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter" && !e.shiftKey && !isAiLoading) {
+                                                    e.preventDefault()
+                                                    handleAiAction(hasArticleContent ? "custom" : "generate")
+                                                }
+                                            }}
+                                            disabled={isAiLoading}
+                                            placeholder={
+                                                hasArticleContent
+                                                    ? "Что улучшить или добавить в текст? (напр.: добавь раздел про сбой сети)"
+                                                    : "Опишите инструкцию или вставьте заметки (напр.: регламент приёма кассы на смене)..."
+                                            }
+                                            className="flex-1 bg-white border-slate-200 rounded-xl h-10 text-sm shadow-none"
+                                        />
+                                        <Button
+                                            type="button"
+                                            disabled={isAiLoading || (!aiPrompt.trim() && !hasArticleContent)}
+                                            onClick={() => handleAiAction(hasArticleContent ? "custom" : "generate")}
+                                            className="bg-slate-900 hover:bg-slate-800 text-white rounded-xl h-10 px-4 shrink-0"
+                                        >
+                                            {isAiLoading ? (
+                                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                            ) : (
+                                                <Sparkles className="h-4 w-4 mr-2" />
+                                            )}
+                                            {isAiLoading ? "Пишу..." : hasArticleContent ? "Применить" : "Сгенерировать"}
+                                        </Button>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Button
+                                                type="button"
+                                                variant={useWebSearch ? "default" : "outline"}
+                                                size="sm"
+                                                disabled={isAiLoading}
+                                                onClick={() => setUseWebSearch(v => !v)}
+                                                className={cn(
+                                                    "h-7 rounded-lg text-xs font-medium",
+                                                    useWebSearch
+                                                        ? "bg-slate-900 text-white hover:bg-slate-800"
+                                                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                                                )}
+                                            >
+                                                <Globe className="h-3.5 w-3.5 mr-1.5" />
+                                                Поиск в интернете
+                                            </Button>
+                                            <span className="text-slate-300 mx-0.5">|</span>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={isAiLoading || !hasArticleContent}
+                                                onClick={() => handleAiAction("structure")}
+                                                className="h-7 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                            >
+                                                Структурировать
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={isAiLoading || !hasArticleContent}
+                                                onClick={() => handleAiAction("steps")}
+                                                className="h-7 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                            >
+                                                В пошаговую инструкцию
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={isAiLoading || !hasArticleContent}
+                                                onClick={() => handleAiAction("simplify")}
+                                                className="h-7 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                            >
+                                                Упростить и сократить
+                                            </Button>
+                                        </div>
+
+                                        {aiPreviousState && (
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                disabled={isAiLoading}
+                                                onClick={() => {
+                                                    setArticleForm(prev => ({
+                                                        ...prev,
+                                                        title: aiPreviousState.title,
+                                                        content: aiPreviousState.content,
+                                                    }))
+                                                    setAiPreviousState(null)
+                                                }}
+                                                className="h-7 rounded-lg text-xs text-slate-600 hover:text-slate-900"
+                                            >
+                                                <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                                                Отменить правку ИИ
+                                            </Button>
+                                        )}
+                                    </div>
+
+                                    {aiError && (
+                                        <p className="text-xs text-rose-600 font-medium">{aiError}</p>
+                                    )}
+                                </div>
+                            )}
+
                             <div className="flex-1 overflow-y-auto p-4 pb-28 md:p-8">
-                                <div className="max-w-4xl mx-auto">
+                                <div className="w-full">
                                     <RichTextEditor
                                         value={articleForm.content}
                                         onChange={(content) => setArticleForm({ ...articleForm, content })}
-                                        className="min-h-[420px] md:min-h-[500px]"
+                                        className="min-h-[420px] md:min-h-[calc(100dvh-220px)]"
                                         compactToolbar
                                     />
                                 </div>
@@ -492,8 +707,18 @@ export default function KnowledgeBasePage() {
                         </div>
                     ) : selectedArticle ? (
                         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-                            <div className="border-b px-4 md:px-8 py-4 flex items-start justify-between gap-3 bg-white shrink-0">
+                            <div className="border-b border-slate-200 px-4 md:px-8 py-4 flex items-start justify-between gap-3 bg-white shrink-0">
                                 <div className="flex items-start gap-3 min-w-0">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="icon"
+                                        onClick={() => setIsSidebarCollapsed(v => !v)}
+                                        title={isSidebarCollapsed ? "Показать разделы" : "Скрыть разделы"}
+                                        className="hidden md:inline-flex h-9 w-9 shrink-0 rounded-xl border-slate-200 mt-0.5"
+                                    >
+                                        {isSidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+                                    </Button>
                                     <div className="min-w-0">
                                         <h1 className="text-xl md:text-2xl font-bold text-slate-900 break-words">{selectedArticle.title}</h1>
                                         <p className="text-sm text-slate-500 flex flex-wrap items-center gap-2 mt-1">
@@ -509,7 +734,7 @@ export default function KnowledgeBasePage() {
                                 </div>
                                 {isFullAccess && (
                                     <div className="hidden gap-2 shrink-0 md:flex">
-                                        <Button variant="outline"  onClick={() => {
+                                        <Button variant="outline" className="rounded-xl border-slate-200" onClick={() => {
                                             setEditingArticle(selectedArticle)
                                             setArticleForm({
                                                 title: selectedArticle.title,
@@ -525,13 +750,13 @@ export default function KnowledgeBasePage() {
                                 )}
                             </div>
                             <div className="flex-1 overflow-y-auto">
-                                <div className="px-4 pb-28 pt-8 md:px-8 md:py-12 max-w-4xl mx-auto prose prose-slate max-w-none">
+                                <div className="w-full px-4 pb-28 pt-6 md:px-8 md:py-10 prose prose-slate max-w-none">
                                     <div
-                                        className="kb-content animate-in fade-in slide-in-from-bottom-2 duration-500"
+                                        className="kb-content"
                                         dangerouslySetInnerHTML={{ __html: selectedArticle.content }}
                                     />
 
-                                    <Separator className="my-8 md:my-12" />
+                                    <Separator className="my-8 md:my-10" />
                                     <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between text-xs text-slate-400">
                                         <span>Последнее обновление: {new Date(selectedArticle.updated_at).toLocaleString('ru-RU')}</span>
                                         <span>ID: {selectedArticle.id}</span>
@@ -541,8 +766,18 @@ export default function KnowledgeBasePage() {
                         </div>
                     ) : selectedCategory ? (
                         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-                            <div className="border-b px-4 md:px-8 py-4 flex items-start justify-between gap-3 bg-white shrink-0">
+                            <div className="border-b border-slate-200 px-4 md:px-8 py-4 flex items-start justify-between gap-3 bg-white shrink-0">
                                 <div className="flex items-start gap-3 min-w-0">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="icon"
+                                        onClick={() => setIsSidebarCollapsed(v => !v)}
+                                        title={isSidebarCollapsed ? "Показать разделы" : "Скрыть разделы"}
+                                        className="hidden md:inline-flex h-9 w-9 shrink-0 rounded-xl border-slate-200 mt-0.5"
+                                    >
+                                        {isSidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+                                    </Button>
                                     <div className="min-w-0">
                                         <h1 className="text-xl md:text-2xl font-bold text-slate-900 break-words">{selectedCategory.name}</h1>
                                         {selectedCategory.description && (
@@ -552,7 +787,7 @@ export default function KnowledgeBasePage() {
                                 </div>
                                 {isFullAccess && (
                                     <div className="hidden md:flex gap-2 shrink-0">
-                                        <Button variant="outline"  onClick={() => {
+                                        <Button variant="outline" className="rounded-xl border-slate-200" onClick={() => {
                                             setCategoryForm({ name: "", description: "", parent_id: selectedCategory.id })
                                             setEditingCategory(null)
                                             setIsCategoryDialogOpen(true)
@@ -560,7 +795,7 @@ export default function KnowledgeBasePage() {
                                             <FolderPlus className="h-4 w-4 mr-2" />
                                             Добавить подкатегорию
                                         </Button>
-                                        <Button  className="bg-slate-900 hover:bg-slate-800 text-white" onClick={() => {
+                                        <Button className="bg-slate-900 hover:bg-slate-800 text-white rounded-xl" onClick={() => {
                                             setArticleForm({ title: "", content: "", category_id: selectedCategory.id })
                                             setEditingArticle(null)
                                             setIsArticleDialogOpen(true)
@@ -570,7 +805,7 @@ export default function KnowledgeBasePage() {
                                         </Button>
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
-                                                <Button variant="outline" >
+                                                <Button variant="outline" className="rounded-xl border-slate-200">
                                                     Шаблоны
                                                 </Button>
                                             </DropdownMenuTrigger>
@@ -594,11 +829,11 @@ export default function KnowledgeBasePage() {
                                 )}
                             </div>
                             <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 md:py-8">
-                                <div className="max-w-4xl mx-auto pb-24 md:pb-0">
-                                    <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4">Статьи в категории</h3>
+                                <div className="w-full pb-24 md:pb-0">
+                                    <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4">Статьи в категории</h3>
                                     <div className="space-y-2">
                                         {articles.filter(a => a.category_id === selectedCategory.id).length === 0 ? (
-                                            <div className="rounded-3xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 text-center text-slate-500 font-medium">
+                                            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-10 text-center text-slate-500 text-sm font-medium">
                                                 В этой категории пока нет статей
                                             </div>
                                         ) : (
@@ -607,12 +842,12 @@ export default function KnowledgeBasePage() {
                                                 .map(article => (
                                                     <button
                                                         key={article.id}
-                                                        className="w-full text-left rounded-xl border border-slate-200 px-6 py-4 hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-sm"
+                                                        className="w-full text-left rounded-2xl border border-slate-200 bg-white px-5 py-4 hover:bg-slate-50 hover:border-slate-300 transition-colors"
                                                         onClick={() => {
                                                             setSelectedArticleId(article.id)
                                                         }}
                                                     >
-                                                        <div className="text-lg font-bold text-slate-900">{article.title}</div>
+                                                        <div className="text-base font-semibold text-slate-900">{article.title}</div>
                                                         <div className="text-xs text-slate-500 mt-1">
                                                             Обновлено: {new Date(article.updated_at).toLocaleDateString("ru-RU")}
                                                         </div>
@@ -665,7 +900,7 @@ export default function KnowledgeBasePage() {
                             {isFullAccess && (
                                 <Button
                                     type="button"
-                                    className="h-11 w-full justify-center bg-indigo-600 text-white hover:bg-indigo-700"
+                                    className="h-12 w-full justify-center rounded-xl bg-slate-900 text-white hover:bg-slate-800"
                                     onClick={() => {
                                         setEditingArticle(selectedArticle)
                                         setArticleForm({
@@ -686,7 +921,7 @@ export default function KnowledgeBasePage() {
 
                 {selectedCategory && !selectedArticle && (
                     <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-background/80 md:hidden">
-                        <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] items-stretch gap-2">
+                        <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_minmax(0,1fr)_48px] items-stretch gap-2">
                             <Button
                                 type="button"
                                 variant="outline"
@@ -703,7 +938,7 @@ export default function KnowledgeBasePage() {
                                 <>
                                     <Button
                                         type="button"
-                                        className="h-11 w-full justify-center bg-indigo-600 text-white hover:bg-indigo-700"
+                                        className="h-12 w-full justify-center rounded-xl bg-slate-900 text-white hover:bg-slate-800"
                                         onClick={() => {
                                             setArticleForm({ title: "", content: "", category_id: selectedCategory.id })
                                             setEditingArticle(null)
@@ -761,7 +996,7 @@ export default function KnowledgeBasePage() {
                             </Button>
                             <Button
                                 type="button"
-                                className="h-11 w-full justify-center bg-indigo-600 text-white hover:bg-indigo-700"
+                                className="h-12 w-full justify-center rounded-xl bg-slate-900 text-white hover:bg-slate-800"
                                 onClick={handleSaveArticle}
                                 disabled={!articleForm.title || !articleForm.content}
                             >

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { Loader2, Plus, Save, Trash2, GripVertical } from "lucide-react";
+import { Loader2, Plus, Save, Trash2, GripVertical, Sparkles, Globe, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,6 +56,7 @@ export function InstructionsTab() {
   const [interval, setInterval] = useState<number>(30);
   const [cleaningTime, setCleaningTime] = useState<number | "">("");
   const [localMetrics, setLocalMetrics] = useState<PerformanceMetric[]>([]);
+  const [aiOpenSection, setAiOpenSection] = useState<"cleaning" | "performance" | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -346,15 +347,41 @@ export function InstructionsTab() {
           <div className="space-y-8">
             {/* Общая инструкция */}
             <div className="space-y-3">
-              <div>
-                <div className="text-lg font-semibold text-slate-950">
-                  Общая инструкция для персонала
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <div className="text-lg font-semibold text-slate-950">
+                    Общая инструкция для персонала
+                  </div>
+                  <div className="mt-1 text-sm text-muted-foreground">
+                    Пошаговый регламент чистки и критерии проверки для{" "}
+                    {selectedTypeMeta?.name_ru || "выбранного типа"}.
+                  </div>
                 </div>
-                <div className="mt-1 text-sm text-muted-foreground">
-                  Пошаговый регламент чистки и критерии проверки для{" "}
-                  {selectedTypeMeta?.name_ru || "выбранного типа"}.
-                </div>
+                <Button
+                  type="button"
+                  variant={aiOpenSection === "cleaning" ? "secondary" : "outline"}
+                  size="sm"
+                  onClick={() => setAiOpenSection(aiOpenSection === "cleaning" ? null : "cleaning")}
+                  className="rounded-xl border-slate-200 h-9 px-3 text-xs font-medium shrink-0 self-start"
+                >
+                  <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                  AI-помощник
+                </Button>
               </div>
+
+              {aiOpenSection === "cleaning" && (
+                <EquipmentAiPanel
+                  clubId={String(clubId)}
+                  section="cleaning"
+                  typeName={selectedTypeMeta?.name_ru || ""}
+                  typeCode={selectedType}
+                  intervalDays={interval}
+                  cleaningTimeMinutes={cleaningTime === "" ? null : cleaningTime}
+                  metrics={localMetrics}
+                  value={content}
+                  onChange={setContent}
+                />
+              )}
 
               <RichTextEditor
                 value={content}
@@ -368,15 +395,41 @@ export function InstructionsTab() {
 
             {/* Инструкция по производительности */}
             <div className="space-y-3">
-              <div>
-                <div className="text-lg font-semibold text-slate-950">
-                  Проверка производительности
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <div className="text-lg font-semibold text-slate-950">
+                    Проверка производительности
+                  </div>
+                  <div className="mt-1 text-sm text-muted-foreground">
+                    Инструкция по проведению стресс-тестов или замеру FPS для{" "}
+                    {selectedTypeMeta?.name_ru || "выбранного типа"}.
+                  </div>
                 </div>
-                <div className="mt-1 text-sm text-muted-foreground">
-                  Инструкция по проведению стресс-тестов или замеру FPS для{" "}
-                  {selectedTypeMeta?.name_ru || "выбранного типа"}.
-                </div>
+                <Button
+                  type="button"
+                  variant={aiOpenSection === "performance" ? "secondary" : "outline"}
+                  size="sm"
+                  onClick={() => setAiOpenSection(aiOpenSection === "performance" ? null : "performance")}
+                  className="rounded-xl border-slate-200 h-9 px-3 text-xs font-medium shrink-0 self-start"
+                >
+                  <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                  AI-помощник
+                </Button>
               </div>
+
+              {aiOpenSection === "performance" && (
+                <EquipmentAiPanel
+                  clubId={String(clubId)}
+                  section="performance"
+                  typeName={selectedTypeMeta?.name_ru || ""}
+                  typeCode={selectedType}
+                  intervalDays={interval}
+                  cleaningTimeMinutes={cleaningTime === "" ? null : cleaningTime}
+                  metrics={localMetrics}
+                  value={perfContent}
+                  onChange={setPerfContent}
+                />
+              )}
 
               <RichTextEditor
                 value={perfContent}
@@ -504,5 +557,193 @@ export function InstructionsTab() {
         </div>
       </div>
     </>
+  );
+}
+
+function EquipmentAiPanel({
+  clubId,
+  section,
+  typeName,
+  typeCode,
+  intervalDays,
+  cleaningTimeMinutes,
+  metrics,
+  value,
+  onChange,
+}: {
+  clubId: string;
+  section: "cleaning" | "performance";
+  typeName: string;
+  typeCode: string;
+  intervalDays: number;
+  cleaningTimeMinutes: number | null;
+  metrics: PerformanceMetric[];
+  value: string;
+  onChange: (html: string) => void;
+}) {
+  const [prompt, setPrompt] = useState("");
+  const [useWebSearch, setUseWebSearch] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [prevValue, setPrevValue] = useState<string | null>(null);
+
+  const hasContent = value.replace(/<[^>]*>/g, " ").trim().length > 0;
+  const activeMetrics = metrics.filter((m) => m.name.trim().length > 0);
+
+  const runAi = async (mode: "generate" | "structure" | "steps" | "simplify" | "custom") => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/kb/ai`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode,
+          prompt,
+          content: value,
+          webSearch: useWebSearch,
+          equipmentContext: {
+            typeName,
+            typeCode,
+            section,
+            intervalDays,
+            cleaningTimeMinutes,
+            metrics: activeMetrics.map((m) => ({ name: m.name, unit: m.unit })),
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Не удалось сгенерировать инструкцию");
+        return;
+      }
+      setPrevValue(value);
+      onChange(data.content || value);
+      setPrompt("");
+    } catch (err) {
+      console.error("Equipment AI error:", err);
+      setError("Ошибка соединения с сервером");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <span>
+          Контекст: <strong className="text-slate-700">{typeName || "Оборудование"}</strong> ·{" "}
+          {section === "performance"
+            ? `Замеры${activeMetrics.length > 0 ? ` (${activeMetrics.length} метр.)` : ""}`
+            : `Чистка (раз в ${intervalDays} дн.${cleaningTimeMinutes ? `, ~${cleaningTimeMinutes} мин` : ""})`}
+        </span>
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-2">
+        <Input
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !isLoading) {
+              e.preventDefault();
+              runAi(hasContent && prompt.trim() ? "custom" : "generate");
+            }
+          }}
+          disabled={isLoading}
+          placeholder={
+            hasContent
+              ? "Что улучшить или добавить? (или нажмите быструю кнопку ниже)"
+              : section === "performance"
+                ? `Уточните тесты (или оставьте пустым — создам под «${typeName || "тип"}»)`
+                : `Уточните нюансы чистки (или оставьте пустым — создам под «${typeName || "тип"}»)`
+          }
+          className="flex-1 bg-white border-slate-200 rounded-xl h-10 text-sm shadow-none"
+        />
+        <Button
+          type="button"
+          disabled={isLoading || (!prompt.trim() && !typeName && !hasContent)}
+          onClick={() => runAi(hasContent && prompt.trim() ? "custom" : "generate")}
+          className="bg-slate-900 hover:bg-slate-800 text-white rounded-xl h-10 px-4 shrink-0"
+        >
+          {isLoading ? (
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+          ) : (
+            <Sparkles className="h-4 w-4 mr-2" />
+          )}
+          {isLoading ? "Пишу..." : hasContent && prompt.trim() ? "Применить" : "Сгенерировать"}
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant={useWebSearch ? "default" : "outline"}
+            size="sm"
+            disabled={isLoading}
+            onClick={() => setUseWebSearch((v) => !v)}
+            className={cn(
+              "h-7 rounded-lg text-xs font-medium",
+              useWebSearch
+                ? "bg-slate-900 text-white hover:bg-slate-800"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100",
+            )}
+          >
+            <Globe className="h-3.5 w-3.5 mr-1.5" />
+            Поиск в интернете
+          </Button>
+          <span className="text-slate-300 mx-0.5">|</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isLoading || !hasContent}
+            onClick={() => runAi("structure")}
+            className="h-7 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Структурировать
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isLoading || !hasContent}
+            onClick={() => runAi("steps")}
+            className="h-7 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            В пошаговую инструкцию
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isLoading || !hasContent}
+            onClick={() => runAi("simplify")}
+            className="h-7 rounded-lg border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Упростить
+          </Button>
+        </div>
+
+        {prevValue !== null && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isLoading}
+            onClick={() => {
+              onChange(prevValue);
+              setPrevValue(null);
+            }}
+            className="h-7 rounded-lg text-xs text-slate-600 hover:text-slate-900"
+          >
+            <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+            Отменить правку ИИ
+          </Button>
+        )}
+      </div>
+
+      {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
+    </div>
   );
 }
