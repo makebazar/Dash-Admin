@@ -56,6 +56,7 @@ export type AdminPerformanceItem = {
   previousReceiptsCount: number;
   assignedSpotsCount: number;
   overdueTasksCount: number;
+  graceTasksCount: number;
 };
 
 export type ZoneIssue = {

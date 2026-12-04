@@ -14,18 +14,21 @@ export function EmployeesSection({
   adminPerformance,
 }: EmployeesSectionProps) {
   return (
-    <section className="w-full">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+    <section className="w-full space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight text-slate-900">
           Сотрудники
         </h2>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Текущие и ближайшие смены, а также сравнительная эффективность за период
+        </p>
       </div>
 
-      <div className="space-y-8">
+      <div className="space-y-6">
         {/* Duty Employees (Compact Layout) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2.5">
               Сейчас на смене
             </p>
             {activeShifts.length > 0 ? (
@@ -33,13 +36,13 @@ export function EmployeesSection({
                 {activeShifts.slice(0, 2).map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-3.5"
+                    className="flex items-center justify-between bg-white rounded-2xl border border-slate-200 p-4"
                   >
                     <div>
                       <p className="font-semibold text-sm text-slate-900 leading-tight">
                         {item.userName}
                       </p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
+                      <p className="text-xs text-slate-500 mt-0.5">
                         {item.role}
                       </p>
                     </div>
@@ -47,7 +50,7 @@ export function EmployeesSection({
                       <p className="text-xs font-medium text-slate-700">
                         {formatShiftType(item.shiftType)}
                       </p>
-                      <p className="text-[10px] text-emerald-600 font-semibold mt-0.5 uppercase tracking-wide">
+                      <p className="text-[11px] text-emerald-700 font-medium mt-0.5">
                         В процессе
                       </p>
                     </div>
@@ -55,23 +58,23 @@ export function EmployeesSection({
                 ))}
               </div>
             ) : (
-              <div className="bg-slate-50 rounded-xl p-3.5 text-xs text-slate-500 border border-slate-200 border-dashed">
+              <div className="bg-white rounded-2xl p-4 text-xs text-slate-500 border border-slate-200 border-dashed">
                 Сейчас активных смен нет
               </div>
             )}
           </div>
 
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2.5">
               Следующая смена
             </p>
             {nextScheduledShift ? (
-              <div className="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-3.5">
+              <div className="flex items-center justify-between bg-white rounded-2xl border border-slate-200 p-4">
                 <div>
                   <p className="font-semibold text-sm text-slate-900 leading-tight">
                     {nextScheduledShift.userName}
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     Администратор
                   </p>
                 </div>
@@ -79,13 +82,13 @@ export function EmployeesSection({
                   <p className="text-xs font-medium text-slate-700">
                     {formatShiftType(nextScheduledShift.shiftType)}
                   </p>
-                  <p className="text-[10px] text-slate-400 font-semibold mt-0.5 uppercase tracking-wide">
+                  <p className="text-[11px] text-slate-400 font-medium mt-0.5">
                     Ожидается
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="bg-slate-50 rounded-xl p-3.5 text-xs text-slate-500 border border-slate-200 border-dashed">
+              <div className="bg-white rounded-2xl p-4 text-xs text-slate-500 border border-slate-200 border-dashed">
                 График не заполнен
               </div>
             )}
@@ -94,14 +97,11 @@ export function EmployeesSection({
 
         {/* Admin Performance Comparison List (2-column Grid) */}
         {adminPerformance.length > 0 && (
-          <div className="space-y-4 pt-4 border-t border-slate-200">
+          <div className="space-y-3 pt-4 border-t border-slate-200/80">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Эффективность администраторов (за период)
               </p>
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                сводная эффективность
-              </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {adminPerformance.map((admin) => (

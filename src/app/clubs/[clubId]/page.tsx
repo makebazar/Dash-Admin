@@ -1,19 +1,16 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { PageShell } from "@/components/layout/PageShell";
+import { PageShell, PageHeader } from "@/components/layout/PageShell";
 
 // Data layer
 import { getDashboardAccess } from "./_queries/access";
 import { getReportMetricMeta } from "./_queries/shiftStats";
 import { getClubTimezone, getRevenueTrendForDates } from "./_queries/revenueTrend";
-import { getRevenueInsights } from "./_queries/revenueInsights";
 import { getAdminPerformance } from "./_queries/adminPerformance";
 import { getActiveShiftsSnapshot, getNextScheduledShift } from "./_queries/shiftsSnapshot";
 import { getAttentionSnapshot } from "./_queries/attentionSnapshot";
 
 // UI components
-import { ClubPageHeader } from "./_components/ClubPageHeader";
-import { RevenueInsightsGrid } from "./_components/RevenueInsightsGrid";
 import { EmployeesSection } from "./_components/EmployeesSection";
 import { AttentionSection } from "./_components/AttentionSection";
 import RevenueTrendChart from "./RevenueTrendChart";
@@ -118,13 +115,11 @@ export default async function ClubDashboardPage({
   activePrevEnd.setHours(23, 59, 59, 999);
 
   const [
-    revenueInsights,
     attentionSnapshot,
     activeShifts,
     nextScheduledShift,
     adminPerformance,
   ] = await Promise.all([
-    getRevenueInsights(clubId, 84),
     getAttentionSnapshot(clubId),
     canViewShifts ? getActiveShiftsSnapshot(clubId) : Promise.resolve([]),
     canViewShifts ? getNextScheduledShift(clubId) : Promise.resolve(null),
@@ -134,26 +129,24 @@ export default async function ClubDashboardPage({
   ]);
 
   return (
-    <PageShell maxWidth="5xl">
-      <ClubPageHeader clubName={access.clubName} />
+    <PageShell maxWidth="6xl">
+      <PageHeader
+        title={access.clubName}
+        description="Обзор показателей клуба, смены и задачи, требующие внимания"
+      />
 
-      <div className="flex flex-col gap-12 mt-4">
-
-
+      <div className="flex flex-col gap-10">
         {/* 1. Revenue */}
-        <div>
-          <RevenueTrendChart
-            currentData={currentTrend}
-            previousData={previousTrend}
-            days={days}
-            clubId={clubId}
-            metricMeta={metricMeta}
-            todayKey={todayKey}
-          />
-          <RevenueInsightsGrid insights={revenueInsights.insights} />
-        </div>
+        <RevenueTrendChart
+          currentData={currentTrend}
+          previousData={previousTrend}
+          days={days}
+          clubId={clubId}
+          metricMeta={metricMeta}
+          todayKey={todayKey}
+        />
 
-        <hr className="border-slate-200" />
+        <hr className="border-slate-200/80" />
 
         {/* 2. Employees */}
         <EmployeesSection
@@ -162,7 +155,7 @@ export default async function ClubDashboardPage({
           adminPerformance={adminPerformance}
         />
 
-        <hr className="border-slate-200" />
+        <hr className="border-slate-200/80" />
 
         {/* 3. Attention Needed */}
         <AttentionSection snapshot={attentionSnapshot} clubId={clubId} />

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
+import { PillTabs } from "@/components/layout/PageShell"
 import { cn } from "@/lib/utils"
 
 type RawRevenuePoint = {
@@ -33,12 +34,12 @@ interface RevenueTrendChartProps {
     todayKey?: string
 }
 
-const chartWidth = 920
-const chartHeight = 280
-const chartPaddingTop = 16
-const chartPaddingRight = 72
+const chartWidth = 1080
+const chartHeight = 330
+const chartPaddingTop = 26
+const chartPaddingRight = 64
 const chartPaddingBottom = 36
-const chartPaddingLeft = 8
+const chartPaddingLeft = 14
 const chartPlotWidth = chartWidth - chartPaddingLeft - chartPaddingRight
 const chartPlotHeight = chartHeight - chartPaddingTop - chartPaddingBottom
 
@@ -210,6 +211,8 @@ export default function RevenueTrendChart({
     const [activeMetric, setActiveMetric] = useState<'revenue' | 'averageCheck' | 'receiptsCount'>('revenue')
     const [chartMode, setChartMode] = useState<'daily' | 'cumulative'>('daily')
     const [activeRevenueSubMetric, setActiveRevenueSubMetric] = useState<string>('total')
+    const [showForecast, setShowForecast] = useState(true)
+    const [showPrevious, setShowPrevious] = useState(true)
 
     // Whether average check makes sense for the current selection
     const showAverageCheck = activeRevenueSubMetric === 'total'
@@ -606,14 +609,17 @@ export default function RevenueTrendChart({
         })
     }, [previousData, activeMetric, chartMode, activeRevenueSubMetric])
 
-    // 7. Scale max bounds and axis ticks
+    // 7. Scale max bounds and axis ticks (with 15% top headroom so peaks never clip the ceiling)
     const maxRevenue = useMemo(() => {
-        return Math.max(
-            ...activeCurrentData.map(item => item.revenue),
-            ...activePreviousData.map(item => item.revenue),
-            1
-        )
-    }, [activeCurrentData, activePreviousData])
+        const currentValues = activeCurrentData
+            .filter((item) => showForecast || !item.isForecast)
+            .map((item) => item.revenue)
+        const previousValues = showPrevious
+            ? activePreviousData.map((item) => item.revenue)
+            : []
+        const rawMax = Math.max(...currentValues, ...previousValues, 1)
+        return Math.ceil(rawMax * 1.15)
+    }, [activeCurrentData, activePreviousData, showForecast, showPrevious])
 
     const revenueScaleTicks = useMemo(() => {
         return [1, 0.75, 0.5, 0.25, 0].map(multiplier => Math.round(maxRevenue * multiplier))
@@ -642,20 +648,80 @@ export default function RevenueTrendChart({
         [forecastPoints, days]
     )
 
+    // Group contiguous Fri–Sun (Пт–Вс) weekend bands for clean labeling
+    const dayStep = xAxisLength > 1 ? chartPlotWidth / (xAxisLength - 1) : chartPlotWidth
+
+    const weekendSpans = useMemo(() => {
+        const spans: Array<{ x1: number; x2: number; label: string }> = []
+        let startIdx: number | null = null
+
+        const flushSpan = (endIdx: number) => {
+            if (startIdx === null) return
+            const firstPt = currentRevenueChartPoints[startIdx]
+            const lastPt = currentRevenueChartPoints[endIdx]
+            if (!firstPt || !lastPt) return
+            const x1 = Math.max(chartPaddingLeft, firstPt.x - dayStep / 2)
+            const x2 = Math.min(chartPaddingLeft + chartPlotWidth, lastPt.x + dayStep / 2)
+            const count = endIdx - startIdx + 1
+            spans.push({
+                x1,
+                x2,
+                label: count >= 2 ? "Пт–Вс" : "Вых",
+            })
+            startIdx = null
+        }
+
+        currentRevenueChartPoints.forEach((point, index) => {
+            if (!point.date) {
+                flushSpan(index - 1)
+                return
+            }
+            const dow = parseDateParts(point.date).dayOfWeek
+            const isFriSun = dow === 5 || dow === 6 || dow === 0
+            if (isFriSun) {
+                if (startIdx === null) startIdx = index
+            } else {
+                flushSpan(index - 1)
+            }
+        })
+        flushSpan(currentRevenueChartPoints.length - 1)
+        return spans
+    }, [currentRevenueChartPoints, dayStep])
+
+    // Average of fact days (shown in daily mode)
+    const factDailyAverage = useMemo(() => {
+        if (chartMode !== 'daily' || actualPoints.length < 2) return null
+        const sum = actualPoints.reduce((acc, p) => acc + p.revenue, 0)
+        return sum / actualPoints.length
+    }, [chartMode, actualPoints])
+
+    // Divider X at the last fact day in 30-day view
+    const todayBoundaryX = useMemo(() => {
+        if (days !== 30) return null
+        if (currentData.length === 0 || currentData.length >= currentRevenueChartPoints.length) return null
+        const lastFact = currentRevenueChartPoints[currentData.length - 1]
+        return lastFact ? lastFact.x : null
+    }, [days, currentData.length, currentRevenueChartPoints])
+
     const activeIndex = hoveredIndex ?? pinnedIndex
     const activeCurrentPoint = activeIndex !== null ? currentRevenueChartPoints[activeIndex] : null
     const activePreviousPoint = activeIndex !== null ? previousRevenueChartPoints[activeIndex] : null
+    const activeRawCurrent = activeIndex !== null && activeIndex < currentData.length ? currentData[activeIndex] : null
     const isForecastPoint = activeIndex !== null && activeIndex >= currentData.length
 
     const tooltip = useMemo(() => {
         if (!activeCurrentPoint) return null
+        if (isForecastPoint && !showForecast) return null
 
-        const tooltipWidth = 195
-        const tooltipHeight = 62
-        const anchorY = Math.min(activeCurrentPoint.y, activePreviousPoint?.y ?? activeCurrentPoint.y)
+        const hasExtraRow = !isForecastPoint && activeMetric === 'revenue' && (activeRawCurrent?.receiptsCount ?? 0) > 0
+        const tooltipWidth = 268
+        const tooltipHeight = hasExtraRow ? 86 : 70
+        const anchorY = showPrevious && activePreviousPoint
+            ? Math.min(activeCurrentPoint.y, activePreviousPoint.y)
+            : activeCurrentPoint.y
         const x = Math.min(
             Math.max(activeCurrentPoint.x - tooltipWidth / 2, chartPaddingLeft + 4),
-            chartWidth - chartPaddingRight - tooltipWidth + 20
+            chartWidth - chartPaddingRight - tooltipWidth + 16
         )
         const y = Math.max(chartPaddingTop + 4, anchorY - tooltipHeight - 12)
 
@@ -664,8 +730,9 @@ export default function RevenueTrendChart({
             y,
             width: tooltipWidth,
             height: tooltipHeight,
+            hasExtraRow,
         }
-    }, [activeCurrentPoint, activePreviousPoint])
+    }, [activeCurrentPoint, activePreviousPoint, isForecastPoint, showForecast, showPrevious, activeMetric, activeRawCurrent])
 
     const interactionBands = useMemo(() => {
         return currentRevenueChartPoints.map((point, index) => {
@@ -701,49 +768,33 @@ export default function RevenueTrendChart({
     }
 
     return (
-        <section className="flex flex-col gap-6">
+        <section className="flex flex-col gap-5">
             {/* Header: Title + Period Selector */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-2">
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900">Финансы за период</h2>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <h2 className="text-lg font-semibold tracking-tight text-slate-900">Финансы за период</h2>
                 <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto">
-                    <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs font-semibold">
-                        <button
-                            onClick={() => handleDaysChange(7)}
-                            className={cn(
-                                "px-3 py-1.5 rounded-md transition-all cursor-pointer",
-                                days === 7
-                                    ? "bg-white text-slate-900 shadow-xs"
-                                    : "text-slate-500 hover:text-slate-900"
-                            )}
-                        >
-                            7 дней
-                        </button>
-                        <button
-                            onClick={() => handleDaysChange(30)}
-                            className={cn(
-                                "px-3 py-1.5 rounded-md transition-all cursor-pointer",
-                                days === 30
-                                    ? "bg-white text-slate-900 shadow-xs"
-                                    : "text-slate-500 hover:text-slate-900"
-                            )}
-                        >
-                            30 дней
-                        </button>
-                    </div>
+                    <PillTabs
+                        items={[
+                            { value: "7", label: "7 дней" },
+                            { value: "30", label: "30 дней" },
+                        ]}
+                        value={String(days)}
+                        onChange={(v) => handleDaysChange(Number(v))}
+                    />
                     <Link
                         href={`/clubs/${clubId}/shifts`}
-                        className="group flex items-center justify-center sm:justify-start text-sm font-medium text-slate-500 hover:text-black transition-colors"
+                        className="group flex items-center justify-center sm:justify-start text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors"
                     >
                         Все смены{" "}
-                        <ArrowRight className="ml-1 h-4 w-4 transition-transform group-hover:translate-x-1" />
+                        <ArrowRight className="ml-1 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                     </Link>
                 </div>
             </div>
 
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-5">
                 {/* Top Row: Horizontal KPI Cards Grid */}
                 <div className={cn(
-                    "grid gap-4 w-full",
+                    "grid gap-3 w-full",
                     days === 30 && showAverageCheck 
                         ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" 
                         : (days === 30 || showAverageCheck)
@@ -752,29 +803,30 @@ export default function RevenueTrendChart({
                 )}>
                     {/* Card 1: Revenue */}
                     <button
+                        type="button"
                         onClick={() => setActiveMetric('revenue')}
                         className={cn(
-                            "w-full text-left border-l-2 pl-6 py-2.5 transition-all cursor-pointer focus:outline-hidden rounded-r-xl",
+                            "w-full text-left rounded-2xl border bg-white p-4 transition-colors cursor-pointer focus:outline-hidden",
                             activeMetric === 'revenue' 
-                                ? "border-black bg-slate-50/70 shadow-xs" 
-                                : "border-slate-200 hover:border-slate-300 hover:bg-slate-50/30"
+                                ? "border-slate-900 ring-1 ring-slate-900" 
+                                : "border-slate-200 hover:border-slate-300"
                         )}
                     >
-                        <p className="text-xs uppercase font-semibold tracking-wider text-slate-400 mb-1">Выручка</p>
-                        <p className="text-[2.2rem] leading-none font-bold tracking-tighter text-slate-900 mb-1.5">
+                        <p className="text-[11px] uppercase font-semibold tracking-wider text-slate-500 mb-1.5">Выручка</p>
+                        <p className="text-2xl leading-none font-bold tracking-tight text-slate-900 tabular-nums mb-2">
                             {formatCurrency(currentRevenueTotal)}
                         </p>
-                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                             <span
                                 className={cn(
-                                    "text-sm font-semibold",
-                                    revenueChange >= 0 ? "text-emerald-600" : "text-rose-600"
+                                    "text-xs font-semibold tabular-nums",
+                                    revenueChange >= 0 ? "text-emerald-700" : "text-rose-600"
                                 )}
                             >
                                 {formatSignedPercent(revenueChange)}
                             </span>
-                            <span className="text-xs text-slate-400 font-medium">
-                                к прошлому периоду (было {formatCurrency(previousRevenueTotalMTD)})
+                            <span className="text-[11px] text-slate-400">
+                                было {formatCurrency(previousRevenueTotalMTD)}
                             </span>
                         </div>
                     </button>
@@ -782,29 +834,30 @@ export default function RevenueTrendChart({
                     {/* Card 2: Average Check (hidden when sub-metric selected) */}
                     {showAverageCheck && (
                     <button
+                        type="button"
                         onClick={() => setActiveMetric('averageCheck')}
                         className={cn(
-                            "w-full text-left border-l-2 pl-6 py-2.5 transition-all cursor-pointer focus:outline-hidden rounded-r-xl",
+                            "w-full text-left rounded-2xl border bg-white p-4 transition-colors cursor-pointer focus:outline-hidden",
                             activeMetric === 'averageCheck' 
-                                ? "border-black bg-slate-50/70 shadow-xs" 
-                                : "border-slate-200 hover:border-slate-300 hover:bg-slate-50/30"
+                                ? "border-slate-900 ring-1 ring-slate-900" 
+                                : "border-slate-200 hover:border-slate-300"
                         )}
                     >
-                        <p className="text-xs uppercase font-semibold tracking-wider text-slate-400 mb-1">Средний чек</p>
-                        <p className="text-[2.2rem] leading-none font-bold tracking-tighter text-slate-900 mb-1.5">
+                        <p className="text-[11px] uppercase font-semibold tracking-wider text-slate-500 mb-1.5">Средний чек</p>
+                        <p className="text-2xl leading-none font-bold tracking-tight text-slate-900 tabular-nums mb-2">
                             {formatCurrency(currentAverageCheck)}
                         </p>
-                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                             <span
                                 className={cn(
-                                    "text-sm font-semibold",
-                                    averageCheckChange >= 0 ? "text-emerald-600" : "text-rose-600"
+                                    "text-xs font-semibold tabular-nums",
+                                    averageCheckChange >= 0 ? "text-emerald-700" : "text-rose-600"
                                 )}
                             >
                                 {formatSignedPercent(averageCheckChange)}
                             </span>
-                            <span className="text-xs text-slate-400 font-medium">
-                                к прошлому периоду (было {formatCurrency(previousAverageCheckMTD)})
+                            <span className="text-[11px] text-slate-400">
+                                было {formatCurrency(previousAverageCheckMTD)}
                             </span>
                         </div>
                     </button>
@@ -812,29 +865,30 @@ export default function RevenueTrendChart({
 
                     {/* Card 3: Receipts Count */}
                     <button
+                        type="button"
                         onClick={() => setActiveMetric('receiptsCount')}
                         className={cn(
-                            "w-full text-left border-l-2 pl-6 py-2.5 transition-all cursor-pointer focus:outline-hidden rounded-r-xl",
+                            "w-full text-left rounded-2xl border bg-white p-4 transition-colors cursor-pointer focus:outline-hidden",
                             activeMetric === 'receiptsCount' 
-                                ? "border-black bg-slate-50/70 shadow-xs" 
-                                : "border-slate-200 hover:border-slate-300 hover:bg-slate-50/30"
+                                ? "border-slate-900 ring-1 ring-slate-900" 
+                                : "border-slate-200 hover:border-slate-300"
                         )}
                     >
-                        <p className="text-xs uppercase font-semibold tracking-wider text-slate-400 mb-1">Чеки</p>
-                        <p className="text-[2.2rem] leading-none font-bold tracking-tighter text-slate-900 mb-1.5">
+                        <p className="text-[11px] uppercase font-semibold tracking-wider text-slate-500 mb-1.5">Чеки</p>
+                        <p className="text-2xl leading-none font-bold tracking-tight text-slate-900 tabular-nums mb-2">
                             {Math.round(currentReceiptsTotal)} шт.
                         </p>
-                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                             <span
                                 className={cn(
-                                    "text-sm font-semibold",
-                                    receiptsChange >= 0 ? "text-emerald-600" : "text-rose-600"
+                                    "text-xs font-semibold tabular-nums",
+                                    receiptsChange >= 0 ? "text-emerald-700" : "text-rose-600"
                                 )}
                             >
                                 {formatSignedPercent(receiptsChange)}
                             </span>
-                            <span className="text-xs text-slate-400 font-medium">
-                                к прошлому периоду (было {Math.round(previousReceiptsTotalMTD)} шт.)
+                            <span className="text-[11px] text-slate-400">
+                                было {Math.round(previousReceiptsTotalMTD)} шт.
                             </span>
                         </div>
                     </button>
@@ -842,15 +896,15 @@ export default function RevenueTrendChart({
                     {/* Card 4: Forecast (only visible in Month view) */}
                     {days === 30 && (
                         <div
-                            className="w-full text-left border-l-2 pl-6 py-2.5 rounded-r-xl border-dashed border-blue-300 bg-blue-50/15"
+                            className="w-full text-left rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-4"
                         >
-                            <p className="text-xs uppercase font-semibold tracking-wider text-blue-500 mb-1">
+                            <p className="text-[11px] uppercase font-semibold tracking-wider text-slate-500 mb-1.5 truncate">
                                 {activeMetric === 'revenue' && activeRevenueSubMetric !== 'total'
                                     ? `Прогноз: ${availableSubMetrics.find(s => s.key === activeRevenueSubMetric)?.label || 'выручка'}`
-                                    : 'Прогноз на конец месяца'
+                                    : 'Прогноз на месяц'
                                 }
                             </p>
-                            <p className="text-[2.2rem] leading-none font-bold tracking-tighter text-blue-600 mb-1.5">
+                            <p className="text-2xl leading-none font-bold tracking-tight text-slate-900 tabular-nums mb-2">
                                 {activeMetric === 'revenue' 
                                     ? formatCurrency(forecastStats.forecastedRevenue)
                                     : activeMetric === 'averageCheck'
@@ -858,9 +912,9 @@ export default function RevenueTrendChart({
                                         : `${Math.round(forecastStats.forecastedReceiptsCount)} шт.`
                                 }
                             </p>
-                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                                <span className="text-xs text-slate-400 font-medium">
-                                    итог прошлого месяца: {activeMetric === 'revenue'
+                            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                <span className="text-[11px] text-slate-500">
+                                    прошлый мес.: {activeMetric === 'revenue'
                                         ? formatCurrency(previousRevenueTotal)
                                         : activeMetric === 'averageCheck'
                                             ? formatCurrency(previousAverageCheck)
@@ -873,9 +927,9 @@ export default function RevenueTrendChart({
                 </div>
 
                 {/* Bottom Row: Full-Width Chart */}
-                <div className="w-full min-w-0 bg-transparent md:bg-white md:rounded-2xl md:border md:border-slate-200 p-0 md:p-5">
+                <div className="w-full min-w-0 bg-white rounded-2xl border border-slate-200 p-4 md:p-5">
                     {/* Chart Header (Mode toggles) */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 px-0 md:px-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 px-0 md:px-1">
                         <div className="flex flex-col gap-2 min-w-0 w-full sm:w-auto">
                             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">
                                 {activeMetric === 'revenue' 
@@ -894,13 +948,14 @@ export default function RevenueTrendChart({
                                     className="flex items-center gap-1.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5 max-w-full select-none cursor-grab active:cursor-grabbing"
                                 >
                                     <button
+                                        type="button"
                                         onClick={() => {
                                             setActiveRevenueSubMetric('total')
                                         }}
                                         className={cn(
-                                            "px-2.5 py-1 text-[11px] font-bold rounded-lg whitespace-nowrap cursor-pointer transition-all",
+                                            "px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors",
                                             activeRevenueSubMetric === 'total'
-                                                ? "bg-slate-900 text-white shadow-xs"
+                                                ? "bg-slate-900 text-white"
                                                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                                         )}
                                     >
@@ -908,6 +963,7 @@ export default function RevenueTrendChart({
                                     </button>
                                     {availableSubMetrics.map(sub => (
                                         <button
+                                            type="button"
                                             key={sub.key}
                                             onClick={() => {
                                                 setActiveRevenueSubMetric(sub.key)
@@ -916,9 +972,9 @@ export default function RevenueTrendChart({
                                                 }
                                             }}
                                             className={cn(
-                                                "px-2.5 py-1 text-[11px] font-bold rounded-lg whitespace-nowrap cursor-pointer transition-all",
+                                                "px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors",
                                                 activeRevenueSubMetric === sub.key
-                                                    ? "bg-slate-900 text-white shadow-xs"
+                                                    ? "bg-slate-900 text-white"
                                                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                                             )}
                                         >
@@ -928,29 +984,67 @@ export default function RevenueTrendChart({
                                 </div>
                             )}
                         </div>
-                        <div className="flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 self-start sm:self-auto">
+                        <div className="flex bg-slate-100 p-0.5 rounded-lg text-[11px] font-medium shrink-0 self-start sm:self-auto">
                             <button
+                                type="button"
                                 onClick={() => setChartMode('daily')}
                                 className={cn(
-                                    "px-3 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap",
+                                    "px-3 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap",
                                     chartMode === 'daily'
-                                        ? "bg-white text-slate-900 shadow-xs"
+                                        ? "bg-white text-slate-900"
                                         : "text-slate-500 hover:text-slate-900"
                                 )}
                             >
                                 По дням
                             </button>
                             <button
+                                type="button"
                                 onClick={() => setChartMode('cumulative')}
                                 className={cn(
-                                    "px-3 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap",
+                                    "px-3 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap",
                                     chartMode === 'cumulative'
-                                        ? "bg-white text-slate-900 shadow-xs"
+                                        ? "bg-white text-slate-900"
                                         : "text-slate-500 hover:text-slate-900"
                                 )}
                             >
                                 Накопительно
                             </button>
+                        </div>
+                    </div>
+
+                    {/* Interactive Legend */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-3 px-0 md:px-1 text-xs text-slate-600">
+                        <div className="inline-flex items-center gap-1.5 font-medium text-slate-900">
+                            <span className="inline-block w-3.5 border-t-2 border-slate-900" />
+                            <span>Факт</span>
+                        </div>
+                        {days === 30 && currentData.length < currentRevenueChartPoints.length && (
+                            <button
+                                type="button"
+                                onClick={() => setShowForecast((v) => !v)}
+                                className={cn(
+                                    "inline-flex items-center gap-1.5 transition-opacity cursor-pointer",
+                                    showForecast ? "text-slate-700 font-medium" : "text-slate-400 opacity-75 hover:text-slate-700"
+                                )}
+                            >
+                                <span className="inline-block w-3.5 border-t-2 border-dashed border-slate-500" />
+                                <span>Прогноз</span>
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setShowPrevious((v) => !v)}
+                            className={cn(
+                                "inline-flex items-center gap-1.5 transition-opacity cursor-pointer",
+                                showPrevious ? "text-slate-700 font-medium" : "text-slate-400 line-through opacity-60"
+                            )}
+                        >
+                            <span className="inline-block w-3.5 border-t-2 border-slate-300" />
+                            <span>Прошлый период</span>
+                        </button>
+                        <div className="inline-flex items-center gap-1.5 text-slate-400">
+                            <span className="inline-block h-2.5 w-3.5 rounded-[2px] bg-slate-100 border border-slate-200/80" />
+                            <span>Пт–Вс</span>
                         </div>
                     </div>
 
@@ -964,35 +1058,41 @@ export default function RevenueTrendChart({
                     >
                         <svg
                             viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-                            className="block h-[280px] w-[920px] min-w-[920px] max-w-none sm:h-[260px] sm:min-w-0 sm:w-full lg:h-[300px]"
+                            className="block h-[260px] w-[960px] min-w-[960px] max-w-none sm:h-auto sm:min-w-0 sm:w-full"
                             role="img"
                             aria-label="График финансовой аналитики за выбранный период"
                         >
-                            {/* Weekend Highlights */}
-                            {currentRevenueChartPoints.map((point, index) => {
-                                if (!point.date) return null
-                                const dayOfWeek = parseDateParts(point.date).dayOfWeek
-                                const isWeekend = dayOfWeek === 0 || dayOfWeek === 6
-                                if (!isWeekend) return null
-
-                                const dayWidth = xAxisLength > 1 ? chartPlotWidth / (xAxisLength - 1) : chartPlotWidth
-                                const x1 = Math.max(chartPaddingLeft, point.x - dayWidth / 2)
-                                const x2 = Math.min(chartPaddingLeft + chartPlotWidth, point.x + dayWidth / 2)
-                                const width = Math.max(0, x2 - x1)
-
+                            {/* Fri–Sun Weekend Highlights */}
+                            {weekendSpans.map((span, idx) => {
+                                const width = Math.max(0, span.x2 - span.x1)
                                 return (
-                                    <rect
-                                        key={`weekend-${point.date}-${index}`}
-                                        x={x1}
-                                        y={chartPaddingTop}
-                                        width={width}
-                                        height={chartPlotHeight}
-                                        fill="#F1F5F9"
-                                        opacity="0.6"
-                                    />
+                                    <g key={`weekend-span-${idx}`}>
+                                        <rect
+                                            x={span.x1}
+                                            y={chartPaddingTop}
+                                            width={width}
+                                            height={chartPlotHeight}
+                                            rx="4"
+                                            fill="#F1F5F9"
+                                            opacity="0.85"
+                                        />
+                                        {width >= 26 && (
+                                            <text
+                                                x={span.x1 + width / 2}
+                                                y={chartPaddingTop + 11}
+                                                textAnchor="middle"
+                                                fontSize="9"
+                                                fontWeight="600"
+                                                className="fill-slate-400"
+                                            >
+                                                {span.label}
+                                            </text>
+                                        )}
+                                    </g>
                                 )
                             })}
 
+                            {/* Y-axis scale gridlines */}
                             {revenueScaleTicks.map((tick, index) => {
                                 const y = chartPaddingTop + chartPlotHeight - (tick / maxRevenue) * chartPlotHeight
 
@@ -1020,27 +1120,81 @@ export default function RevenueTrendChart({
                                 )
                             })}
 
-                            {activeCurrentPoint ? (
+                            {/* Fact Daily Average reference line */}
+                            {factDailyAverage !== null && factDailyAverage > 0 && (
+                                (() => {
+                                    const avgY = chartPaddingTop + chartPlotHeight - (factDailyAverage / maxRevenue) * chartPlotHeight
+                                    return (
+                                        <g>
+                                            <line
+                                                x1={chartPaddingLeft}
+                                                x2={chartPaddingLeft + chartPlotWidth}
+                                                y1={avgY}
+                                                y2={avgY}
+                                                stroke="#CBD5E1"
+                                                strokeWidth="1"
+                                                strokeDasharray="3 3"
+                                            />
+                                        </g>
+                                    )
+                                })()
+                            )}
+
+                            {/* Today / Fact-to-Forecast Vertical Divider */}
+                            {todayBoundaryX !== null && (
+                                <g>
+                                    <line
+                                        x1={todayBoundaryX}
+                                        x2={todayBoundaryX}
+                                        y1={chartPaddingTop - 4}
+                                        y2={chartPaddingTop + chartPlotHeight}
+                                        stroke="#94A3B8"
+                                        strokeWidth="1"
+                                        strokeDasharray="3 3"
+                                    />
+                                    <rect
+                                        x={todayBoundaryX - 24}
+                                        y={4}
+                                        width="48"
+                                        height="15"
+                                        rx="4"
+                                        fill="#0F172A"
+                                    />
+                                    <text
+                                        x={todayBoundaryX}
+                                        y={14.5}
+                                        textAnchor="middle"
+                                        fontSize="9"
+                                        fontWeight="600"
+                                        fill="#FFFFFF"
+                                    >
+                                        Сегодня
+                                    </text>
+                                </g>
+                            )}
+
+                            {/* Active hover vertical guide */}
+                            {activeCurrentPoint && (!isForecastPoint || showForecast) ? (
                                 <line
                                     x1={activeCurrentPoint.x}
                                     x2={activeCurrentPoint.x}
                                     y1={chartPaddingTop}
                                     y2={chartPaddingTop + chartPlotHeight}
-                                    className="stroke-slate-200"
-                                    strokeDasharray="4 4"
+                                    className="stroke-slate-300"
+                                    strokeWidth="1"
+                                    strokeDasharray="3 3"
                                 />
                             ) : null}
 
-                            {previousRevenueLinePath ? (
+                            {/* Clean Monochrome Line/Area Chart (Fact solid, Forecast dashed, Previous calm gray) */}
+                            {showPrevious && previousRevenueLinePath ? (
                                 <path
                                     d={previousRevenueLinePath}
                                     fill="none"
-                                    className="stroke-slate-300"
-                                    strokeWidth="2"
+                                    stroke="#CBD5E1"
+                                    strokeWidth="1.75"
                                     strokeLinecap="round"
                                     strokeLinejoin="round"
-                                    strokeDasharray="6 6"
-                                    opacity="0.85"
                                 />
                             ) : null}
 
@@ -1048,15 +1202,13 @@ export default function RevenueTrendChart({
                                 <path
                                     d={revenueAreaPath}
                                     fill="url(#revenueAreaGradient)"
-                                    opacity="0.85"
                                 />
                             ) : null}
 
-                            {forecastAreaPath ? (
+                            {showForecast && forecastAreaPath ? (
                                 <path
                                     d={forecastAreaPath}
                                     fill="url(#forecastAreaGradient)"
-                                    opacity="0.85"
                                 />
                             ) : null}
 
@@ -1064,111 +1216,206 @@ export default function RevenueTrendChart({
                                 <path
                                     d={revenueLinePath}
                                     fill="none"
-                                    className="stroke-blue-600"
-                                    strokeWidth="3.5"
+                                    stroke="#0F172A"
+                                    strokeWidth="2.5"
                                     strokeLinecap="round"
                                     strokeLinejoin="round"
                                 />
                             ) : null}
 
-                            {forecastLinePath ? (
+                            {showForecast && forecastLinePath ? (
                                 <path
                                     d={forecastLinePath}
                                     fill="none"
-                                    className="stroke-blue-500"
-                                    strokeWidth="3"
+                                    stroke="#64748B"
+                                    strokeWidth="2"
                                     strokeLinecap="round"
                                     strokeLinejoin="round"
-                                    strokeDasharray="4 4"
-                                    opacity="0.75"
+                                    strokeDasharray="5 5"
                                 />
                             ) : null}
 
-                            {previousRevenueChartPoints.map((point, index) => (
+                            {/* Last actual point anchor dot */}
+                            {actualPoints.length > 0 && (
                                 <circle
-                                    key={`prev-${point.date}-${index}`}
-                                    cx={point.x}
-                                    cy={point.y}
-                                    r={activeIndex === index ? 4 : 2}
-                                    className="fill-white stroke-slate-400"
-                                    strokeWidth="1.5"
-                                    opacity="0.7"
+                                    cx={actualPoints[actualPoints.length - 1].x}
+                                    cy={actualPoints[actualPoints.length - 1].y}
+                                    r={4}
+                                    className="fill-slate-900 stroke-white"
+                                    strokeWidth="2"
                                 />
-                            ))}
+                            )}
 
+                            {/* Active hover dots only (zero dot clutter) */}
+                            {showPrevious && activePreviousPoint && (
+                                <circle
+                                    cx={activePreviousPoint.x}
+                                    cy={activePreviousPoint.y}
+                                    r={3.5}
+                                    className="fill-white stroke-slate-400"
+                                    strokeWidth="2"
+                                />
+                            )}
+                            {activeCurrentPoint && (!isForecastPoint || showForecast) && (
+                                <circle
+                                    cx={activeCurrentPoint.x}
+                                    cy={activeCurrentPoint.y}
+                                    r={5}
+                                    className={cn(
+                                        isForecastPoint
+                                            ? "fill-white stroke-slate-600"
+                                            : "fill-slate-900 stroke-white"
+                                    )}
+                                    strokeWidth="2"
+                                />
+                            )}
+
+                            {/* X-Axis Date Labels (highlight Fri–Sun) */}
                             {currentRevenueChartPoints.map((point, index) => {
-                                const showLabel = days === 7 || index === currentRevenueChartPoints.length - 1 || (index % 5 === 0 && index < currentRevenueChartPoints.length - 3)
-                                const isForecast = point.isForecast
+                                const showLabel =
+                                    days === 7 ||
+                                    index === 0 ||
+                                    index === currentRevenueChartPoints.length - 1 ||
+                                    (index % 5 === 0 && index < currentRevenueChartPoints.length - 2)
+                                if (!showLabel || !point.date) return null
+
+                                const dow = parseDateParts(point.date).dayOfWeek
+                                const isFriSun = dow === 5 || dow === 6 || dow === 0
+                                const labelText =
+                                    days === 7
+                                        ? formatDateWithWeekday(point.date).replace(".", "")
+                                        : formatDate(point.date)
 
                                 return (
-                                    <g key={`${point.date}-${index}`}>
-                                        <circle
-                                            cx={point.x}
-                                            cy={point.y}
-                                            r={activeIndex === index ? 5.5 : index === currentData.length - 1 ? 4.5 : 2.5}
-                                            className={cn(
-                                                isForecast 
-                                                    ? "fill-white stroke-blue-500" 
-                                                    : point.revenue === 0 ? "fill-slate-400 stroke-white" : "fill-blue-600 stroke-white"
-                                            )}
-                                            strokeWidth="2"
-                                        />
-                                        {showLabel && point.date ? (
-                                            <text
-                                                x={point.x}
-                                                y={chartHeight - 10}
-                                                textAnchor="middle"
-                                                fontSize="11"
-                                                className="fill-slate-400 font-medium"
-                                            >
-                                                {formatDate(point.date)}
-                                            </text>
-                                        ) : null}
-                                    </g>
+                                    <text
+                                        key={`xlabel-${point.date}-${index}`}
+                                        x={index === 0 ? chartPaddingLeft : point.x}
+                                        y={chartHeight - 10}
+                                        textAnchor={index === 0 ? "start" : "middle"}
+                                        fontSize="11"
+                                        className={cn(
+                                            isFriSun
+                                                ? "fill-slate-700 font-semibold"
+                                                : "fill-slate-400 font-medium"
+                                        )}
+                                    >
+                                        {labelText}
+                                    </text>
                                 )
                             })}
 
-                            {tooltip && activeCurrentPoint ? (
-                                <g>
-                                    <rect
-                                        x={tooltip.x}
-                                        y={tooltip.y}
-                                        width={tooltip.width}
-                                        height={tooltip.height}
-                                        rx="10"
-                                        className="fill-white stroke-slate-200/90 shadow-md"
-                                        strokeWidth="1"
-                                    />
-                                    <text
-                                        x={tooltip.x + 12}
-                                        y={tooltip.y + 16}
-                                        fontSize="11"
-                                        fontWeight="600"
-                                        className="fill-slate-400"
-                                    >
-                                        {formatDateWithWeekday(activeCurrentPoint.date)} {isForecastPoint && "(Прогноз)"}
-                                    </text>
-                                    <text
-                                        x={tooltip.x + 12}
-                                        y={tooltip.y + 34}
-                                        fontSize="11"
-                                        fontWeight="700"
-                                        fill="#2563EB"
-                                    >
-                                        Текущий: {formatMetricValue(activeCurrentPoint.revenue)}
-                                    </text>
-                                    <text
-                                        x={tooltip.x + 12}
-                                        y={tooltip.y + 49}
-                                        fontSize="11"
-                                        fontWeight="600"
-                                        className="fill-slate-500"
-                                    >
-                                        Прошлый: {formatMetricValue(activePreviousPoint?.revenue ?? 0)}
-                                    </text>
-                                </g>
-                            ) : null}
+                            {/* Smart Tooltip */}
+                            {tooltip && activeCurrentPoint ? (() => {
+                                const prevVal = activePreviousPoint?.revenue ?? 0
+                                const diffPct = prevVal > 0 ? ((activeCurrentPoint.revenue - prevVal) / prevVal) * 100 : null
+                                const badgeLabel = isForecastPoint ? "Прогноз" : "Факт"
+                                const badgeWidth = isForecastPoint ? 54 : 38
+                                const receipts = activeRawCurrent?.receiptsCount ?? 0
+                                const dayAvgCheck = receipts > 0 ? activeCurrentPoint.revenue / receipts : 0
 
+                                return (
+                                    <g>
+                                        <rect
+                                            x={tooltip.x}
+                                            y={tooltip.y}
+                                            width={tooltip.width}
+                                            height={tooltip.height}
+                                            rx="10"
+                                            className="fill-white stroke-slate-200"
+                                            strokeWidth="1"
+                                        />
+                                        {/* Row 1: Date + Fact/Forecast Badge */}
+                                        <text
+                                            x={tooltip.x + 12}
+                                            y={tooltip.y + 18}
+                                            fontSize="11"
+                                            fontWeight="600"
+                                            className="fill-slate-500"
+                                        >
+                                            {formatDateWithWeekday(activeCurrentPoint.date)}
+                                        </text>
+                                        <rect
+                                            x={tooltip.x + tooltip.width - badgeWidth - 10}
+                                            y={tooltip.y + 7}
+                                            width={badgeWidth}
+                                            height="16"
+                                            rx="4"
+                                            fill={isForecastPoint ? "#F1F5F9" : "#0F172A"}
+                                        />
+                                        <text
+                                            x={tooltip.x + tooltip.width - badgeWidth / 2 - 10}
+                                            y={tooltip.y + 18}
+                                            textAnchor="middle"
+                                            fontSize="9.5"
+                                            fontWeight="600"
+                                            fill={isForecastPoint ? "#475569" : "#FFFFFF"}
+                                        >
+                                            {badgeLabel}
+                                        </text>
+
+                                        {/* Row 2: Main value + % delta */}
+                                        <text
+                                            x={tooltip.x + 12}
+                                            y={tooltip.y + 39}
+                                            fontSize="12"
+                                            fontWeight="700"
+                                            fill="#0F172A"
+                                        >
+                                            {isForecastPoint ? "Прогноз: " : "Факт: "}
+                                            {formatMetricValue(activeCurrentPoint.revenue)}
+                                        </text>
+                                        {showPrevious && diffPct !== null && (
+                                            <text
+                                                x={tooltip.x + tooltip.width - 10}
+                                                y={tooltip.y + 39}
+                                                textAnchor="end"
+                                                fontSize="11"
+                                                fontWeight="600"
+                                                fill={diffPct >= 0 ? "#047857" : "#E11D48"}
+                                            >
+                                                {formatSignedPercent(diffPct)}
+                                            </text>
+                                        )}
+
+                                        {/* Row 3: Previous period with weekday & weekend marker */}
+                                        {showPrevious && (() => {
+                                            const prevDateStr = activePreviousPoint?.date || ""
+                                            const prevDow = prevDateStr ? parseDateParts(prevDateStr).dayOfWeek : -1
+                                            const prevWasWeekend = prevDow === 5 || prevDow === 6 || prevDow === 0
+                                            return (
+                                                <text
+                                                    x={tooltip.x + 12}
+                                                    y={tooltip.y + 56}
+                                                    fontSize="11"
+                                                    fontWeight="500"
+                                                    className="fill-slate-500"
+                                                >
+                                                    Прошлый
+                                                    {prevDateStr
+                                                        ? ` (${formatDateWithWeekday(prevDateStr)}${prevWasWeekend ? ", вых." : ""})`
+                                                        : ""}:{" "}
+                                                    {formatMetricValue(prevVal)}
+                                                </text>
+                                            )
+                                        })()}
+
+                                        {/* Row 4: Receipts & Avg Check for fact days */}
+                                        {tooltip.hasExtraRow && (
+                                            <text
+                                                x={tooltip.x + 12}
+                                                y={tooltip.y + 73}
+                                                fontSize="10.5"
+                                                fontWeight="500"
+                                                className="fill-slate-400"
+                                            >
+                                                Чеков: {receipts} · Ср. чек: {formatCurrency(dayAvgCheck)}
+                                            </text>
+                                        )}
+                                    </g>
+                                )
+                            })() : null}
+
+                            {/* Hover interaction bands */}
                             {interactionBands.map(band => (
                                 <rect
                                     key={`band-${band.index}`}
@@ -1187,17 +1434,17 @@ export default function RevenueTrendChart({
 
                             <defs>
                                 <linearGradient id="revenueAreaGradient" x1="0" x2="0" y1="0" y2="1">
-                                    <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.25" />
-                                    <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.01" />
+                                    <stop offset="0%" stopColor="#0F172A" stopOpacity="0.12" />
+                                    <stop offset="100%" stopColor="#0F172A" stopOpacity="0.00" />
                                 </linearGradient>
                                 <linearGradient id="forecastAreaGradient" x1="0" x2="0" y1="0" y2="1">
-                                    <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.10" />
-                                    <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.00" />
+                                    <stop offset="0%" stopColor="#64748B" stopOpacity="0.08" />
+                                    <stop offset="100%" stopColor="#64748B" stopOpacity="0.00" />
                                 </linearGradient>
                             </defs>
                         </svg>
                     </div>
-                    <p className="mt-2 text-xs text-slate-400 sm:hidden">Нажми на точку, чтобы увидеть подробную информацию</p>
+                    <p className="mt-2 text-xs text-slate-400 sm:hidden">Нажми на столбец или точку, чтобы увидеть подробную информацию</p>
                 </div>
             </div>
         </section>

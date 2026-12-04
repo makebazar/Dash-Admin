@@ -78,14 +78,22 @@ export async function getAdminPerformance(
              ELSE COALESCE(w.assigned_user_id, z.assigned_user_id)
            END
          ) AS assigned_user_id,
-         COUNT(mt.id)::int as overdue_count
+         COUNT(mt.id) FILTER (
+           WHERE (CURRENT_DATE - mt.due_date::date) > COALESCE(mkc.overdue_tolerance_days, 3)
+         )::int as penalty_overdue_count,
+         COUNT(mt.id) FILTER (
+           WHERE mt.due_date::date <= CURRENT_DATE
+             AND (CURRENT_DATE - mt.due_date::date) <= COALESCE(mkc.overdue_tolerance_days, 3)
+         )::int as grace_due_count
        FROM equipment_maintenance_tasks mt
        JOIN equipment e ON mt.equipment_id = e.id
        LEFT JOIN club_workstations w ON e.workstation_id = w.id
        LEFT JOIN club_zones z ON z.club_id = e.club_id AND z.name = w.zone
+       LEFT JOIN maintenance_kpi_config mkc ON mkc.club_id = e.club_id
        WHERE e.club_id = $1
+         AND (e.maintenance_enabled IS NULL OR e.maintenance_enabled = TRUE)
          AND mt.status IN ('PENDING', 'IN_PROGRESS', 'REWORK')
-         AND mt.due_date < NOW()
+         AND mt.due_date::date <= CURRENT_DATE
        GROUP BY 1`,
       [clubId],
     ),
@@ -186,12 +194,12 @@ export async function getAdminPerformance(
   });
 
   const overdueTasksMap = new Map<string, number>();
+  const graceTasksMap = new Map<string, number>();
   overdueTasksResult.rows.forEach((row: any) => {
     if (row.assigned_user_id) {
-      overdueTasksMap.set(
-        String(row.assigned_user_id),
-        Number(row.overdue_count || 0),
-      );
+      const uid = String(row.assigned_user_id);
+      overdueTasksMap.set(uid, Number(row.penalty_overdue_count || 0));
+      graceTasksMap.set(uid, Number(row.grace_due_count || 0));
     }
   });
 
@@ -223,6 +231,7 @@ export async function getAdminPerformance(
       previousReceiptsCount: stats.previousReceiptsCount,
       assignedSpotsCount: assignedSpotsMap.get(userId) || 0,
       overdueTasksCount: overdueTasksMap.get(userId) || 0,
+      graceTasksCount: graceTasksMap.get(userId) || 0,
     }))
     .filter((admin) => admin.currentShiftsCount > 0)
     .sort((a, b) => b.currentRevenue - a.currentRevenue);

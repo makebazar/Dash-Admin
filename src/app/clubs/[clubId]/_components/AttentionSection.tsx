@@ -1,4 +1,3 @@
-import { ShieldAlert } from "lucide-react";
 import { WarehouseColumn } from "./WarehouseColumn";
 import { EquipmentIssuesColumn } from "./EquipmentIssuesColumn";
 import { MaintenanceColumn } from "./MaintenanceColumn";
@@ -11,17 +10,19 @@ interface AttentionSectionProps {
 
 export function AttentionSection({ snapshot, clubId }: AttentionSectionProps) {
   return (
-    <section className="w-full">
-      <div className="flex items-baseline justify-between mb-6">
-        <div className="flex items-center gap-2">
-          <ShieldAlert className="h-5 w-5 text-red-500 fill-red-50" />
-          <h2 className="text-xl font-bold tracking-tight text-slate-900">
+    <section className="w-full space-y-4">
+      <div className="flex items-baseline justify-between">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-slate-900">
             Обратить внимание
           </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Критичные остатки на складе, активные поломки и просроченное обслуживание
+          </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <WarehouseColumn
           snapshot={{
             criticalStockCount: snapshot.criticalStockCount,

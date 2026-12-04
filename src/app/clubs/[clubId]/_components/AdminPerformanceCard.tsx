@@ -44,18 +44,18 @@ export function AdminPerformanceCard({ admin }: AdminPerformanceCardProps) {
       : 0;
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-3">
-      <div className="flex justify-between items-start">
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3">
+      <div className="flex justify-between items-start gap-2">
         <div>
           <p className="font-semibold text-slate-900 text-sm">{admin.userName}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{admin.roleName}</p>
+          <p className="text-xs text-slate-500 mt-0.5">{admin.roleName}</p>
         </div>
         <div className="text-right">
-          <p className="font-bold text-slate-900 text-sm">
+          <p className="font-bold text-slate-900 text-sm tabular-nums">
             {formatCurrency(admin.currentRevenue)}
           </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            {admin.currentShiftsCount} смен •{" "}
+          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+            {admin.currentShiftsCount} смен ·{" "}
             {formatCurrency(Math.round(currentAvg))}/см.
           </p>
         </div>
@@ -145,13 +145,24 @@ export function AdminPerformanceCard({ admin }: AdminPerformanceCardProps) {
 
         {/* 5. Overdue Maintenance Tasks */}
         {admin.assignedSpotsCount > 0 && (
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-slate-400 font-medium">
               Обслуживание мест:
             </span>
             {admin.overdueTasksCount > 0 ? (
-              <span className="font-semibold text-rose-600">
-                {admin.overdueTasksCount} просрочено
+              <div className="flex items-center gap-1.5 font-semibold tabular-nums">
+                <span className="text-rose-600">
+                  {admin.overdueTasksCount} на штрафе
+                </span>
+                {admin.graceTasksCount > 0 && (
+                  <span className="text-amber-600 font-medium">
+                    · {admin.graceTasksCount} в сроке
+                  </span>
+                )}
+              </div>
+            ) : admin.graceTasksCount > 0 ? (
+              <span className="font-semibold text-amber-600 tabular-nums">
+                {admin.graceTasksCount} к выполнению (без штрафа)
               </span>
             ) : (
               <span className="font-semibold text-emerald-600">
