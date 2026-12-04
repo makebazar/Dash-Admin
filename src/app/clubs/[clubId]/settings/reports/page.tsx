@@ -2,17 +2,28 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
-import { Loader2, Plus, GripVertical, Save, Trash2, Minus } from "lucide-react"
+import {
+    Check,
+    ChevronDown,
+    ChevronUp,
+    GripVertical,
+    Loader2,
+    Minus,
+    Plus,
+    Save,
+    Search,
+    Trash2,
+} from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core"
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
+import { EmptyState, PageHeader, PageShell, PageSkeleton, PillTabs } from "@/components/layout/PageShell"
 
 import {
     SMARTSHELL_REPORT_SOURCES,
@@ -51,6 +62,19 @@ interface Account {
     account_type: string
 }
 
+const CATEGORY_LABELS: Record<string, string> = {
+    FINANCE: 'Финансы',
+    OPERATIONS: 'Операционка',
+    MARKETING: 'Маркетинг',
+}
+
+const FIELD_TYPE_LABELS: Record<string, string> = {
+    INCOME: 'Доход',
+    EXPENSE: 'Расход',
+    EXPENSE_LIST: 'Расход',
+    OTHER: 'Другое',
+}
+
 const normalizeTemplateFields = (fields: TemplateField[]) =>
     fields.map((field) => ({
         metric_key: field.metric_key,
@@ -65,18 +89,22 @@ const normalizeTemplateFields = (fields: TemplateField[]) =>
             : null,
     }))
 
-function SortableField({ 
-    field, 
-    index, 
-    metric, 
-    accounts, 
-    onUpdate, 
-    onRemove 
-}: { 
+function SortableField({
+    field,
+    index,
+    metric,
+    accounts,
+    isExpanded,
+    onToggleExpand,
+    onUpdate,
+    onRemove,
+}: {
     field: TemplateField
     index: number
     metric: SystemMetric | undefined
     accounts: Account[]
+    isExpanded: boolean
+    onToggleExpand: () => void
     onUpdate: (index: number, key: keyof TemplateField, value: any) => void
     onRemove: (index: number) => void
 }) {
@@ -86,199 +114,226 @@ function SortableField({
         setNodeRef,
         transform,
         transition,
-        isDragging
-    } = useSortable({ id: field.id });
+        isDragging,
+    } = useSortable({ id: field.id })
 
     const style = {
         transform: CSS.Transform.toString(transform),
         transition,
-        zIndex: isDragging ? 10 : 0,
-        opacity: isDragging ? 0.5 : 1,
-    };
+        zIndex: isDragging ? 20 : 0,
+        opacity: isDragging ? 0.6 : 1,
+    }
 
-    if (!metric) return null;
+    if (!metric) return null
+
+    const linkedAccount = accounts.find((acc) => acc.id === field.account_id)
+    const isMoneyFlow = field.field_type === 'INCOME' || field.field_type === 'EXPENSE' || field.field_type === 'EXPENSE_LIST'
+    const hasSmartShell = Boolean(field.smartshell_source && field.smartshell_source !== 'none')
+    const displayTitle = field.custom_label?.trim() || metric.label
 
     return (
-        <div 
-            ref={setNodeRef} 
-            style={style} 
-            className={`group relative flex flex-col gap-4 rounded-3xl border bg-white p-6 md:p-8 transition-all shadow-sm ${
-                isDragging ? 'border-slate-300 shadow-lg' : 'hover:border-slate-200 hover:shadow-md'
-            }`}
+        <div
+            ref={setNodeRef}
+            style={style}
+            className={cn(
+                "rounded-2xl border bg-white transition-colors",
+                isDragging ? "border-slate-400" : isExpanded ? "border-slate-300" : "border-slate-200 hover:border-slate-300"
+            )}
         >
-            <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3">
-                    <div 
-                        {...attributes} 
-                        {...listeners} 
-                        className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-600 transition-colors p-2 -ml-3 rounded-xl hover:bg-slate-50"
-                    >
-                        <GripVertical className="h-5 w-5" />
-                    </div>
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{metric.category}</span>
-                            {field.is_required && (
-                                <Badge variant="secondary" className="bg-rose-50 text-rose-600 border-rose-100 text-[10px] h-5 px-2 rounded-lg font-semibold">
-                                    Обязательно
-                                </Badge>
+            {/* Compact Header Row */}
+            <div className="flex items-center gap-2.5 p-3.5 sm:px-4 sm:py-3.5">
+                <button
+                    type="button"
+                    {...attributes}
+                    {...listeners}
+                    className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-600 p-1.5 -ml-1 rounded-lg hover:bg-slate-50 shrink-0 touch-none"
+                    title="Перетащить для изменения порядка"
+                >
+                    <GripVertical className="h-4 w-4" />
+                </button>
+
+                <button
+                    type="button"
+                    onClick={onToggleExpand}
+                    className="flex flex-1 min-w-0 items-center justify-between gap-3 text-left"
+                >
+                    <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-sm text-slate-900 truncate">
+                                {displayTitle}
+                            </span>
+                            {displayTitle !== metric.label && (
+                                <span className="text-xs text-slate-400 truncate">
+                                    ({metric.label})
+                                </span>
                             )}
                         </div>
-                        <h3 className="font-semibold text-slate-900 text-lg tracking-tight">{metric.label}</h3>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span
+                                className={cn(
+                                    "inline-flex items-center rounded-md px-1.5 py-0.5 font-medium border",
+                                    field.field_type === 'INCOME'
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200/70"
+                                        : field.field_type === 'EXPENSE' || field.field_type === 'EXPENSE_LIST'
+                                            ? "bg-amber-50 text-amber-700 border-amber-200/70"
+                                            : "bg-slate-50 text-slate-600 border-slate-200"
+                                )}
+                            >
+                                {FIELD_TYPE_LABELS[field.field_type] || 'Другое'}
+                            </span>
+
+                            {isMoneyFlow && (
+                                <span
+                                    className={cn(
+                                        "inline-flex items-center rounded-md px-1.5 py-0.5 border",
+                                        linkedAccount
+                                            ? "bg-slate-50 text-slate-600 border-slate-200"
+                                            : "bg-rose-50 text-rose-600 border-rose-200/70"
+                                    )}
+                                >
+                                    {linkedAccount ? `→ ${linkedAccount.name}` : "Счёт не выбран"}
+                                </span>
+                            )}
+
+                            {hasSmartShell && (
+                                <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700 font-medium">
+                                    SmartShell
+                                </span>
+                            )}
+
+                            {field.is_required && (
+                                <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-600">
+                                    Обязательно
+                                </span>
+                            )}
+
+                            {field.show_for_employee === false && (
+                                <span className="inline-flex items-center rounded-md bg-slate-50 px-1.5 py-0.5 text-slate-400 border border-slate-200">
+                                    Скрыто от сотрудника
+                                </span>
+                            )}
+                        </div>
                     </div>
-                </div>
+
+                    <div className="flex items-center gap-1 shrink-0 text-slate-400">
+                        {isExpanded ? (
+                            <ChevronUp className="h-4 w-4" />
+                        ) : (
+                            <ChevronDown className="h-4 w-4" />
+                        )}
+                    </div>
+                </button>
+
                 <Button
+                    type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-10 w-10 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl"
+                    className="h-8 w-8 shrink-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
                     onClick={() => onRemove(index)}
+                    title="Убрать поле из отчёта"
                 >
-                    <Trash2 className="h-5 w-5" />
+                    <Trash2 className="h-4 w-4" />
                 </Button>
             </div>
 
-            <div className="grid gap-8 md:grid-cols-2 mt-2">
-                <div className="space-y-6">
-                    <div className="space-y-3">
-                        <Label className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
-                            Название в отчете <span className="text-muted-foreground font-normal">(как видит сотрудник)</span>
-                        </Label>
-                        <Input
-                            value={field.custom_label}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => onUpdate(index, 'custom_label', e.target.value)}
-                            className="bg-slate-50/50 border-slate-200 h-11 rounded-xl focus:border-slate-300 transition-colors"
-                            placeholder="Напр: Касса бар"
-                        />
-                    </div>
-
-                    <div className="space-y-3">
-                        <Label className="text-sm font-medium text-slate-700">Тип операции</Label>
-                        <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-100/50 p-1.5 h-12">
-                            <button
-                                onClick={() => onUpdate(index, 'field_type', 'INCOME')}
-                                className={`flex items-center justify-center gap-2 py-2 text-xs font-medium rounded-lg transition-all ${
-                                    field.field_type === 'INCOME'
-                                        ? 'bg-white text-emerald-600 shadow-sm'
-                                        : 'text-slate-500 hover:text-slate-700'
-                                }`}
-                            >
-                                <Plus className="h-3.5 w-3.5" /> Доход
-                            </button>
-                            <button
-                                onClick={() => onUpdate(index, 'field_type', 'EXPENSE')}
-                                className={`flex items-center justify-center gap-2 py-2 text-xs font-medium rounded-lg transition-all ${
-                                    field.field_type === 'EXPENSE' || field.field_type === 'EXPENSE_LIST'
-                                        ? 'bg-white text-orange-600 shadow-sm'
-                                        : 'text-slate-500 hover:text-slate-700'
-                                }`}
-                            >
-                                <Minus className="h-3.5 w-3.5" /> Расход
-                            </button>
-                            <button
-                                onClick={() => onUpdate(index, 'field_type', 'OTHER')}
-                                className={`flex items-center justify-center gap-2 py-2 text-xs font-medium rounded-lg transition-all ${
-                                    field.field_type === 'OTHER' || !field.field_type
-                                        ? 'bg-white text-slate-900 shadow-sm'
-                                        : 'text-slate-500 hover:text-slate-700'
-                                }`}
-                            >
-                                Другое
-                            </button>
+            {/* Expanded Settings Panel */}
+            {isExpanded && (
+                <div className="border-t border-slate-100 px-4 py-4 sm:px-5 sm:py-5 grid gap-5 md:grid-cols-2">
+                    {/* Left: Primary settings */}
+                    <div className="space-y-4">
+                        <div className="space-y-1.5">
+                            <Label className="text-xs font-medium text-slate-600">
+                                Название в отчёте <span className="text-slate-400 font-normal">(видит сотрудник)</span>
+                            </Label>
+                            <Input
+                                value={field.custom_label}
+                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => onUpdate(index, 'custom_label', e.target.value)}
+                                className="h-10 rounded-xl border-slate-200 bg-white text-sm"
+                                placeholder="Например: Касса бар"
+                            />
                         </div>
-                    </div>
 
-                    {(field.field_type === 'INCOME' || field.field_type === 'EXPENSE' || field.field_type === 'EXPENSE_LIST') && (
-                        <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-                            <div className={cn(
-                                "p-5 rounded-2xl border space-y-4",
-                                field.field_type === 'INCOME' ? "bg-emerald-50/30 border-emerald-100" : "bg-orange-50/30 border-orange-100"
-                            )}>
-                                <div className={cn(
-                                    "flex items-center gap-2",
-                                    field.field_type === 'INCOME' ? "text-emerald-700" : "text-orange-700"
-                                )}>
-                                    <Label className="text-xs font-semibold uppercase tracking-wider">
-                                        {field.field_type === 'INCOME' ? "Куда зачислять деньги?" : "Откуда списывать деньги?"}
-                                    </Label>
-                                </div>
+                        <div className="space-y-1.5">
+                            <Label className="text-xs font-medium text-slate-600">Тип операции</Label>
+                            <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 h-10">
+                                <button
+                                    type="button"
+                                    onClick={() => onUpdate(index, 'field_type', 'INCOME')}
+                                    className={cn(
+                                        "flex items-center justify-center gap-1.5 h-8 text-xs font-medium rounded-lg transition-colors",
+                                        field.field_type === 'INCOME'
+                                            ? "bg-white text-slate-900"
+                                            : "text-slate-500 hover:text-slate-900"
+                                    )}
+                                >
+                                    <Plus className="h-3.5 w-3.5" /> Доход
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => onUpdate(index, 'field_type', 'EXPENSE')}
+                                    className={cn(
+                                        "flex items-center justify-center gap-1.5 h-8 text-xs font-medium rounded-lg transition-colors",
+                                        field.field_type === 'EXPENSE' || field.field_type === 'EXPENSE_LIST'
+                                            ? "bg-white text-slate-900"
+                                            : "text-slate-500 hover:text-slate-900"
+                                    )}
+                                >
+                                    <Minus className="h-3.5 w-3.5" /> Расход
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => onUpdate(index, 'field_type', 'OTHER')}
+                                    className={cn(
+                                        "flex items-center justify-center h-8 text-xs font-medium rounded-lg transition-colors",
+                                        field.field_type === 'OTHER' || !field.field_type
+                                            ? "bg-white text-slate-900"
+                                            : "text-slate-500 hover:text-slate-900"
+                                    )}
+                                >
+                                    Другое
+                                </button>
+                            </div>
+                        </div>
+
+                        {isMoneyFlow && (
+                            <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                                <Label className="text-xs font-medium text-slate-700">
+                                    {field.field_type === 'INCOME' ? "Куда зачислять деньги" : "Откуда списывать деньги"}
+                                </Label>
                                 <Select
                                     value={field.account_id?.toString()}
                                     onValueChange={(value: string) => onUpdate(index, 'account_id', parseInt(value))}
                                 >
-                                    <SelectTrigger className={cn(
-                                        "bg-white h-11 rounded-xl font-medium transition-colors shadow-sm",
-                                        field.field_type === 'INCOME' ? "border-emerald-200 hover:border-emerald-300 focus:ring-emerald-500/20" : "border-orange-200 hover:border-orange-300 focus:ring-orange-500/20"
-                                    )}>
+                                    <SelectTrigger className="bg-white h-10 rounded-xl border-slate-200 text-sm">
                                         <SelectValue placeholder="Выберите счёт" />
                                     </SelectTrigger>
                                     <SelectContent className="rounded-xl border-slate-200">
                                         {accounts.map(acc => (
                                             <SelectItem key={acc.id} value={acc.id.toString()} className="rounded-lg">
                                                 <span className="flex items-center gap-2">
-                                                    <span className="text-base leading-none">{acc.icon}</span>
+                                                    <span className="text-sm leading-none">{acc.icon}</span>
                                                     <span>{acc.name}</span>
                                                 </span>
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
-                                <p className={cn(
-                                    "text-xs leading-relaxed",
-                                    field.field_type === 'INCOME' ? "text-emerald-600/80" : "text-orange-600/80"
-                                )}>
-                                    {field.field_type === 'INCOME' 
-                                        ? "Сумма из этого поля будет автоматически добавлена на выбранный баланс."
-                                        : "Суммы расходов будут автоматически вычитаться с выбранного баланса."}
+                                <p className="text-[11px] text-slate-500 leading-relaxed">
+                                    {field.field_type === 'INCOME'
+                                        ? "Сумма из поля будет автоматически зачисляться на выбранный счёт."
+                                        : "Суммы расходов будут вычитаться с выбранного счёта."}
                                 </p>
                             </div>
-                        </div>
-                    )}
-                </div>
+                        )}
 
-                <div className="space-y-4 flex flex-col justify-center">
-                    <div className="space-y-4 rounded-2xl bg-slate-50/50 p-5 border border-slate-100">
-                        <div className="flex items-center justify-between group/switch">
-                            <div className="space-y-1">
-                                <Label className="text-sm font-medium cursor-pointer text-slate-700" htmlFor={`emp-${field.id}`}>
-                                    Видно сотруднику
-                                </Label>
-                                <p className="text-xs text-slate-500">Показывать в истории смен</p>
-                            </div>
-                            <Switch
-                                id={`emp-${field.id}`}
-                                checked={field.show_for_employee !== false}
-                                onCheckedChange={(checked) => onUpdate(index, 'show_for_employee', checked)}
-                                className="data-[state=checked]:bg-slate-900"
-                            />
-                        </div>
-
-                        <div className="h-px bg-slate-200" />
-
-                        <div className="flex items-center justify-between group/switch">
-                            <div className="space-y-1">
-                                <Label className="text-sm font-medium cursor-pointer text-slate-700" htmlFor={`stats-${field.id}`}>
-                                    В общую статистику
-                                </Label>
-                                <p className="text-xs text-slate-500">Использовать в дашборде</p>
-                            </div>
-                            <Switch
-                                id={`stats-${field.id}`}
-                                checked={field.show_in_stats}
-                                onCheckedChange={(checked) => onUpdate(index, 'show_in_stats', checked)}
-                                className="data-[state=checked]:bg-slate-900"
-                            />
-                        </div>
-
-                        <div className="h-px bg-slate-200" />
-
-                        <div className="space-y-2">
-                            <Label className="text-xs font-semibold text-slate-500">Источник в SmartShell API</Label>
+                        <div className="space-y-1.5">
+                            <Label className="text-xs font-medium text-slate-600">Источник в SmartShell API</Label>
                             <Select
                                 value={field.smartshell_source || 'none'}
                                 onValueChange={(val) => onUpdate(index, 'smartshell_source', val === 'none' ? undefined : val)}
                             >
-                                <SelectTrigger className="h-10 rounded-xl bg-white border-slate-200">
-                                    <SelectValue placeholder="Выберите источник" />
+                                <SelectTrigger className="h-10 rounded-xl bg-white border-slate-200 text-sm">
+                                    <SelectValue placeholder="Ввод вручную" />
                                 </SelectTrigger>
                                 <SelectContent className="rounded-xl border-slate-200">
                                     {SMARTSHELL_REPORT_SOURCES.map((src) => (
@@ -288,18 +343,19 @@ function SortableField({
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <p className="text-[11px] text-slate-400">
-                                {field.smartshell_source && field.smartshell_source !== 'none'
-                                    ? "Значение поля будет автоматически загружаться из SmartShell API."
-                                    : "Поле заносят сотрудники вручную."}
+                            <p className="text-[11px] text-slate-500">
+                                {hasSmartShell
+                                    ? "Значение подтягивается автоматически из SmartShell API."
+                                    : "Сотрудники заполняют поле вручную при закрытии смены."}
                             </p>
                         </div>
+                    </div>
 
-                        <div className="h-px bg-slate-200" />
-
-                        <div className="flex items-center justify-between group/switch">
-                            <div className="space-y-1">
-                                <Label className="text-sm font-medium cursor-pointer text-slate-700" htmlFor={`req-${field.id}`}>
+                    {/* Right: Visibility & Rules */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 divide-y divide-slate-200/80 h-fit">
+                        <div className="flex items-center justify-between gap-3 pb-3.5">
+                            <div className="space-y-0.5">
+                                <Label className="text-sm font-medium cursor-pointer text-slate-800" htmlFor={`req-${field.id}`}>
                                     Обязательное поле
                                 </Label>
                                 <p className="text-xs text-slate-500">Нельзя закрыть смену без заполнения</p>
@@ -311,11 +367,41 @@ function SortableField({
                                 className="data-[state=checked]:bg-slate-900"
                             />
                         </div>
+
+                        <div className="flex items-center justify-between gap-3 py-3.5">
+                            <div className="space-y-0.5">
+                                <Label className="text-sm font-medium cursor-pointer text-slate-800" htmlFor={`emp-${field.id}`}>
+                                    Видно сотруднику
+                                </Label>
+                                <p className="text-xs text-slate-500">Показывать в истории его смен</p>
+                            </div>
+                            <Switch
+                                id={`emp-${field.id}`}
+                                checked={field.show_for_employee !== false}
+                                onCheckedChange={(checked) => onUpdate(index, 'show_for_employee', checked)}
+                                className="data-[state=checked]:bg-slate-900"
+                            />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 pt-3.5">
+                            <div className="space-y-0.5">
+                                <Label className="text-sm font-medium cursor-pointer text-slate-800" htmlFor={`stats-${field.id}`}>
+                                    В общую статистику
+                                </Label>
+                                <p className="text-xs text-slate-500">Учитывать на дашборде и в сводках</p>
+                            </div>
+                            <Switch
+                                id={`stats-${field.id}`}
+                                checked={field.show_in_stats}
+                                onCheckedChange={(checked) => onUpdate(index, 'show_in_stats', checked)}
+                                className="data-[state=checked]:bg-slate-900"
+                            />
+                        </div>
                     </div>
                 </div>
-            </div>
+            )}
         </div>
-    );
+    )
 }
 
 export default function ReportBuilderPage({ params }: { params: Promise<{ clubId: string }> }) {
@@ -326,6 +412,12 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
     const [accounts, setAccounts] = useState<Account[]>([])
     const [isLoading, setIsLoading] = useState(true)
     const [isSaving, setIsSaving] = useState(false)
+    const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+    const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
+    const [libraryCategory, setLibraryCategory] = useState<'ALL' | 'FINANCE' | 'OPERATIONS' | 'MARKETING'>('ALL')
+    const [librarySearch, setLibrarySearch] = useState('')
+
     const [isCreatingMetric, setIsCreatingMetric] = useState(false)
     const [isCustomMetricFormOpen, setIsCustomMetricFormOpen] = useState(false)
     const [customMetricLabel, setCustomMetricLabel] = useState('')
@@ -342,7 +434,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
         useSensor(KeyboardSensor, {
             coordinateGetter: sortableKeyboardCoordinates,
         })
-    );
+    )
 
     useEffect(() => {
         params.then(p => {
@@ -365,7 +457,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
                     const schema = data.currentTemplate.schema.map((f: any) => ({
                         ...f,
                         id: f.id || `${f.metric_key}-${Math.random().toString(36).slice(2, 11)}`,
-                        field_type: f.field_type === 'EXPENSE_LIST' ? 'EXPENSE' : f.field_type
+                        field_type: f.field_type === 'EXPENSE_LIST' ? 'EXPENSE' : f.field_type,
                     }))
                     setSelectedFields(schema)
                     setSavedFieldsSnapshot(JSON.stringify(normalizeTemplateFields(schema)))
@@ -379,7 +471,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
                             is_required: true,
                             field_type: inferDefaultFieldType(m.key),
                             show_in_stats: true,
-                            id: `${m.key}-${Math.random().toString(36).slice(2, 11)}`
+                            id: `${m.key}-${Math.random().toString(36).slice(2, 11)}`,
                         }))
                     setSelectedFields(defaults)
                     setSavedFieldsSnapshot(JSON.stringify(normalizeTemplateFields(defaults)))
@@ -395,6 +487,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
     const handleAddField = (metric: SystemMetric) => {
         if (selectedFields.find(f => f.metric_key === metric.key)) return
 
+        const newId = `${metric.key}-${Math.random().toString(36).slice(2, 11)}`
         setSelectedFields([
             ...selectedFields,
             {
@@ -403,9 +496,11 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
                 is_required: metric.is_required,
                 field_type: inferDefaultFieldType(metric.key),
                 show_in_stats: true,
-                id: `${metric.key}-${Math.random().toString(36).slice(2, 11)}`
-            }
+                id: newId,
+            },
         ])
+        setExpandedIds((prev) => ({ ...prev, [newId]: true }))
+        setSaveMessage(null)
     }
 
     const handleCreateCustomMetric = async () => {
@@ -474,6 +569,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
             }
 
             setSystemMetrics((prev) => prev.filter((item) => String(item.id) !== String(metric.id)))
+            setSelectedFields((prev) => prev.filter((f) => f.metric_key !== metric.key))
         } catch (error) {
             console.error(error)
             alert('Ошибка удаления метрики')
@@ -482,31 +578,42 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
 
     const handleRemoveField = (index: number) => {
         const newFields = [...selectedFields]
-        newFields.splice(index, 1)
+        const [removed] = newFields.splice(index, 1)
         setSelectedFields(newFields)
+        if (removed) {
+            setExpandedIds((prev) => {
+                const next = { ...prev }
+                delete next[removed.id]
+                return next
+            })
+        }
+        setSaveMessage(null)
     }
 
     const handleUpdateField = (index: number, key: keyof TemplateField, value: any) => {
         const newFields = [...selectedFields]
         newFields[index] = { ...newFields[index], [key]: value }
         setSelectedFields(newFields)
+        setSaveMessage(null)
     }
 
     const handleDragEnd = (event: DragEndEvent) => {
-        const { active, over } = event;
+        const { active, over } = event
 
         if (over && active.id !== over.id) {
             setSelectedFields((items) => {
-                const oldIndex = items.findIndex((item) => item.id === active.id);
-                const newIndex = items.findIndex((item) => item.id === over.id);
+                const oldIndex = items.findIndex((item) => item.id === active.id)
+                const newIndex = items.findIndex((item) => item.id === over.id)
 
-                return arrayMove(items, oldIndex, newIndex);
-            });
+                return arrayMove(items, oldIndex, newIndex)
+            })
+            setSaveMessage(null)
         }
-    };
+    }
 
     const handleSave = async () => {
         setIsSaving(true)
+        setSaveMessage(null)
         try {
             const normalized = normalizeTemplateFields(selectedFields)
             const res = await fetch(`/api/clubs/${clubId}/settings/reports`, {
@@ -517,312 +624,404 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
 
             if (res.ok) {
                 setSavedFieldsSnapshot(JSON.stringify(normalized))
-                // We could use a toast here, but since the project doesn't have one, 
-                // we'll use a more professional message.
-                alert('✅ Шаблон отчета успешно обновлен! Все изменения вступят в силу немедленно.')
+                setSaveMessage({ type: 'success', text: 'Шаблон отчёта сохранён — изменения вступили в силу.' })
             } else {
-                alert('❌ Ошибка при сохранении. Пожалуйста, попробуйте еще раз или обратитесь в поддержку.')
+                setSaveMessage({ type: 'error', text: 'Не удалось сохранить шаблон. Попробуйте ещё раз.' })
             }
         } catch (error) {
             console.error(error)
-            alert('Ошибка сохранения')
+            setSaveMessage({ type: 'error', text: 'Ошибка сети при сохранении.' })
         } finally {
             setIsSaving(false)
         }
     }
 
     const getMetricInfo = (key: string) => systemMetrics.find(m => m.key === key)
+
     const hasUnsavedChanges = useMemo(
         () => JSON.stringify(normalizeTemplateFields(selectedFields)) !== savedFieldsSnapshot,
         [selectedFields, savedFieldsSnapshot]
     )
 
-    if (isLoading) return <div className="flex h-screen items-center justify-center bg-background"><Loader2 className="animate-spin text-purple-600" /></div>
+    const allExpanded = selectedFields.length > 0 && selectedFields.every((f) => expandedIds[f.id])
+
+    const toggleExpandAll = () => {
+        if (allExpanded) {
+            setExpandedIds({})
+        } else {
+            const next: Record<string, boolean> = {}
+            selectedFields.forEach((f) => {
+                next[f.id] = true
+            })
+            setExpandedIds(next)
+        }
+    }
+
+    const filteredLibraryMetrics = useMemo(() => {
+        const q = librarySearch.trim().toLowerCase()
+        return systemMetrics.filter((m) => {
+            if (libraryCategory !== 'ALL' && m.category !== libraryCategory) return false
+            if (!q) return true
+            return (
+                m.label.toLowerCase().includes(q) ||
+                (m.description || '').toLowerCase().includes(q) ||
+                m.key.toLowerCase().includes(q)
+            )
+        })
+    }, [systemMetrics, libraryCategory, librarySearch])
+
+    const groupedCategories = useMemo(() => {
+        const order = ['FINANCE', 'OPERATIONS', 'MARKETING']
+        const extra = Array.from(new Set(filteredLibraryMetrics.map((m) => m.category))).filter(
+            (c) => !order.includes(c)
+        )
+        return [...order, ...extra]
+            .map((category) => ({
+                category,
+                label: CATEGORY_LABELS[category] || category,
+                metrics: filteredLibraryMetrics.filter((m) => m.category === category),
+            }))
+            .filter((g) => g.metrics.length > 0)
+    }, [filteredLibraryMetrics])
+
+    if (isLoading) {
+        return (
+            <PageShell maxWidth="6xl">
+                <PageSkeleton />
+            </PageShell>
+        )
+    }
 
     return (
-        <div className="min-h-screen bg-slate-50/30 pb-24 md:pb-0">
-            <div className="border-b bg-white">
-                <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 md:flex-row md:items-start md:justify-between md:px-6 md:py-6">
-                    <div className="min-w-0">
-                        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Настройка отчета</h1>
-                        <p className="mt-1 text-sm text-muted-foreground">Конструктор полей для открытия и закрытия смены</p>
-                    </div>
-                    <div className="hidden items-center gap-3 md:flex">
-                        <Button onClick={handleSave} disabled={isSaving || !hasUnsavedChanges} className="bg-slate-900 px-6 h-11 rounded-xl text-white hover:bg-slate-800">
-                            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                            Сохранить
-                        </Button>
-                    </div>
+        <PageShell maxWidth="6xl" className={hasUnsavedChanges ? "pb-24 md:pb-12" : undefined}>
+            <PageHeader
+                title="Настройка отчёта"
+                description="Конструктор полей для открытия и закрытия смены: порядок, счета и синхронизация"
+            >
+                {hasUnsavedChanges && (
+                    <Badge variant="outline" className="hidden sm:inline-flex bg-amber-50 text-amber-700 border-amber-200 rounded-lg px-2.5 py-1 text-xs font-medium">
+                        Есть изменения
+                    </Badge>
+                )}
+                <Button
+                    onClick={handleSave}
+                    disabled={isSaving || !hasUnsavedChanges}
+                    className="h-10 rounded-xl px-5 bg-slate-900 text-white hover:bg-slate-800 font-medium"
+                >
+                    {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Сохранить
+                </Button>
+            </PageHeader>
+
+            {saveMessage && (
+                <div
+                    className={cn(
+                        "mb-6 rounded-xl border px-4 py-3 text-sm font-medium",
+                        saveMessage.type === 'success'
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                            : "border-rose-200 bg-rose-50 text-rose-800"
+                    )}
+                >
+                    {saveMessage.text}
                 </div>
-            </div>
+            )}
 
-            <div className="mx-auto max-w-6xl px-4 py-6 md:px-6 md:py-8 lg:py-10">
-                <div className="grid gap-6 md:gap-8 lg:grid-cols-12 lg:gap-10">
-
-                    {/* Left: Current Template */}
-                    <div className="space-y-4 lg:col-span-7 lg:space-y-6">
-                        <div className="flex items-center justify-between">
-                            <h2 className="flex items-center gap-3 text-lg font-semibold">
-                                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-purple-50 text-purple-600 text-sm font-bold">1</span>
-                                Структура отчета
+            <div className="grid gap-6 lg:grid-cols-12 items-start">
+                {/* Left: Report Structure */}
+                <div className="space-y-4 lg:col-span-7">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 className="text-base font-bold text-slate-900">
+                                Структура отчёта
                             </h2>
-                            <Badge variant="outline" className="bg-white border-slate-200 text-xs text-muted-foreground rounded-lg px-2.5 py-0.5">
-                                {selectedFields.length} полей добавлено
-                            </Badge>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                Перетаскивайте строки за левый край, нажмите на поле для настройки
+                            </p>
                         </div>
-
-                        <DndContext 
-                            sensors={sensors}
-                            collisionDetection={closestCenter}
-                            onDragEnd={handleDragEnd}
-                        >
-                            <SortableContext 
-                                items={selectedFields.map(f => f.id)}
-                                strategy={verticalListSortingStrategy}
-                            >
-                                <div className="space-y-3 md:space-y-4">
-                                    {selectedFields.length === 0 ? (
-                                        <div className="animate-in zoom-in-95 flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50/50 py-16 text-center fade-in duration-500">
-                                            <div className="h-12 w-12 rounded-xl bg-purple-50 flex items-center justify-center mb-4">
-                                                <Plus className="h-5 w-5 text-purple-600" />
-                                            </div>
-                                            <h3 className="text-sm font-medium text-slate-900">Отчет пока пуст</h3>
-                                            <p className="mt-1.5 text-xs text-slate-500 max-w-50 leading-relaxed">
-                                                Добавьте метрики из библиотеки справа, чтобы начать
-                                            </p>
-                                        </div>
-                                    ) : (
-                                        selectedFields.map((field, index) => (
-                                            <SortableField 
-                                                key={field.id}
-                                                field={field}
-                                                index={index}
-                                                metric={getMetricInfo(field.metric_key)}
-                                                accounts={accounts}
-                                                onUpdate={handleUpdateField}
-                                                onRemove={handleRemoveField}
-                                            />
-                                        ))
-                                    )}
-                                </div>
-                            </SortableContext>
-                        </DndContext>
+                        <div className="flex items-center gap-2">
+                            <Badge variant="outline" className="bg-white border-slate-200 text-xs text-slate-600 rounded-lg px-2.5 py-0.5">
+                                {selectedFields.length} полей
+                            </Badge>
+                            {selectedFields.length > 0 && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={toggleExpandAll}
+                                    className="h-8 rounded-lg px-2.5 text-xs text-slate-600 hover:bg-slate-100"
+                                >
+                                    {allExpanded ? "Свернуть все" : "Развернуть все"}
+                                </Button>
+                            )}
+                        </div>
                     </div>
 
-                    {/* Right: Available Metrics */}
-                    <div className="space-y-4 lg:col-span-5 lg:space-y-6">
-                        <div className="space-y-4 lg:sticky lg:top-24 lg:space-y-6">
-                            <h2 className="flex items-center gap-3 text-lg font-semibold">
-                                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-purple-50 text-purple-600 text-sm font-bold">2</span>
-                                Библиотека метрик
-                            </h2>
-
-                            <div className="space-y-3">
-                                <Button
-                                    variant={isCustomMetricFormOpen ? "outline" : "default"}
-                                    onClick={() => setIsCustomMetricFormOpen((prev) => !prev)}
-                                    className={cn(
-                                        "w-full h-11 rounded-xl font-medium",
-                                        !isCustomMetricFormOpen && "bg-slate-900 text-white hover:bg-slate-800"
-                                    )}
-                                >
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    {isCustomMetricFormOpen ? "Скрыть форму своей метрики" : "Добавить свою метрику"}
-                                </Button>
-
-                                {isCustomMetricFormOpen && (
-                                    <div className="rounded-3xl border border-slate-100 bg-white p-6 shadow-sm">
-                                        <div className="pb-4">
-                                            <h3 className="text-base font-semibold">Своя метрика клуба</h3>
-                                            <p className="text-sm text-slate-500 mt-1">Создайте свою метрику и сразу добавьте её в текущий отчет</p>
-                                        </div>
-                                        <div className="space-y-4">
-                                            <div className="space-y-2">
-                                                <Label htmlFor="custom-metric-label" className="text-sm font-medium">Название</Label>
-                                                <Input
-                                                    id="custom-metric-label"
-                                                    value={customMetricLabel}
-                                                    onChange={(e) => setCustomMetricLabel(e.target.value)}
-                                                    placeholder="Например, Выручка кальяны"
-                                                    className="h-11 rounded-xl bg-slate-50/50"
-                                                />
-                                            </div>
-                                            <div className="grid gap-4 sm:grid-cols-2">
-                                                <div className="space-y-2">
-                                                    <Label className="text-sm font-medium">Категория</Label>
-                                                    <Select value={customMetricCategory} onValueChange={setCustomMetricCategory}>
-                                                        <SelectTrigger className="h-11 rounded-xl bg-slate-50/50">
-                                                            <SelectValue />
-                                                        </SelectTrigger>
-                                                        <SelectContent className="rounded-xl">
-                                                            <SelectItem value="FINANCE">Финансы</SelectItem>
-                                                            <SelectItem value="OPERATIONS">Операционка</SelectItem>
-                                                            <SelectItem value="MARKETING">Маркетинг</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                </div>
-                                                <div className="space-y-2">
-                                                    <Label className="text-sm font-medium">Тип данных</Label>
-                                                    <Select value={customMetricType} onValueChange={setCustomMetricType}>
-                                                        <SelectTrigger className="h-11 rounded-xl bg-slate-50/50">
-                                                            <SelectValue />
-                                                        </SelectTrigger>
-                                                        <SelectContent className="rounded-xl">
-                                                            <SelectItem value="MONEY">Деньги</SelectItem>
-                                                            <SelectItem value="NUMBER">Число</SelectItem>
-                                                            <SelectItem value="TEXT">Текст</SelectItem>
-                                                            <SelectItem value="BOOLEAN">Да / Нет</SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                </div>
-                                            </div>
-                                            <div className="space-y-2">
-                                                <Label htmlFor="custom-metric-description" className="text-sm font-medium">Описание</Label>
-                                                <Input
-                                                    id="custom-metric-description"
-                                                    value={customMetricDescription}
-                                                    onChange={(e) => setCustomMetricDescription(e.target.value)}
-                                                    placeholder="Необязательно"
-                                                    className="h-11 rounded-xl bg-slate-50/50"
-                                                />
-                                            </div>
-                                            <div className="flex gap-3 pt-2">
-                                                <Button
-                                                    variant="outline"
-                                                    className="flex-1 h-11 rounded-xl border-slate-200"
-                                                    onClick={() => setIsCustomMetricFormOpen(false)}
-                                                >
-                                                    Отмена
-                                                </Button>
-                                                <Button
-                                                    onClick={handleCreateCustomMetric}
-                                                    disabled={isCreatingMetric || !customMetricLabel.trim()}
-                                                    className="flex-1 h-11 rounded-xl bg-slate-900 text-white hover:bg-slate-800"
-                                                >
-                                                    {isCreatingMetric ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-                                                    Создать
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    </div>
+                    <DndContext
+                        sensors={sensors}
+                        collisionDetection={closestCenter}
+                        onDragEnd={handleDragEnd}
+                    >
+                        <SortableContext
+                            items={selectedFields.map(f => f.id)}
+                            strategy={verticalListSortingStrategy}
+                        >
+                            <div className="space-y-2.5">
+                                {selectedFields.length === 0 ? (
+                                    <EmptyState
+                                        title="Отчёт пока пуст"
+                                        description="Выберите нужные показатели из библиотеки справа, чтобы собрать форму закрытия смены."
+                                    />
+                                ) : (
+                                    selectedFields.map((field, index) => (
+                                        <SortableField
+                                            key={field.id}
+                                            field={field}
+                                            index={index}
+                                            metric={getMetricInfo(field.metric_key)}
+                                            accounts={accounts}
+                                            isExpanded={!!expandedIds[field.id]}
+                                            onToggleExpand={() =>
+                                                setExpandedIds((prev) => ({
+                                                    ...prev,
+                                                    [field.id]: !prev[field.id],
+                                                }))
+                                            }
+                                            onUpdate={handleUpdateField}
+                                            onRemove={handleRemoveField}
+                                        />
+                                    ))
                                 )}
                             </div>
+                        </SortableContext>
+                    </DndContext>
+                </div>
 
-                            <div className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm">
-                                <div className="p-6 md:p-8 pb-4">
-                                    <h3 className="text-base font-semibold">Доступные показатели</h3>
-                                    <p className="text-sm text-slate-500 mt-1">Нажмите на метрику, чтобы добавить её в отчет</p>
+                {/* Right: Metric Library */}
+                <div className="space-y-4 lg:col-span-5 lg:sticky lg:top-6">
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <h2 className="text-base font-bold text-slate-900">
+                                Библиотека метрик
+                            </h2>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                Нажмите на показатель, чтобы добавить в отчёт
+                            </p>
+                        </div>
+                        <Button
+                            type="button"
+                            variant={isCustomMetricFormOpen ? "outline" : "default"}
+                            size="sm"
+                            onClick={() => setIsCustomMetricFormOpen((prev) => !prev)}
+                            className={cn(
+                                "h-9 rounded-xl px-3.5 text-xs font-medium shrink-0",
+                                !isCustomMetricFormOpen && "bg-slate-900 text-white hover:bg-slate-800"
+                            )}
+                        >
+                            <Plus className="mr-1.5 h-3.5 w-3.5" />
+                            {isCustomMetricFormOpen ? "Скрыть" : "Своя метрика"}
+                        </Button>
+                    </div>
+
+                    {isCustomMetricFormOpen && (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+                            <div>
+                                <h3 className="text-sm font-bold text-slate-900">Новая метрика клуба</h3>
+                                <p className="text-xs text-slate-500 mt-0.5">Создастся и сразу добавится в текущий отчёт</p>
+                            </div>
+                            <div className="space-y-3">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="custom-metric-label" className="text-xs font-medium text-slate-600">Название</Label>
+                                    <Input
+                                        id="custom-metric-label"
+                                        value={customMetricLabel}
+                                        onChange={(e) => setCustomMetricLabel(e.target.value)}
+                                        placeholder="Например: Выручка кальяны"
+                                        className="h-10 rounded-xl border-slate-200 text-sm"
+                                    />
                                 </div>
-                                <div className="space-y-6 px-6 md:px-8 pb-6 lg:max-h-[calc(100vh-300px)] lg:overflow-y-auto custom-scrollbar">
-                                    {['FINANCE', 'OPERATIONS', 'MARKETING'].map(category => {
-                                        const metrics = systemMetrics.filter(m => m.category === category)
-                                        if (metrics.length === 0) return null
-
-                                        const categoryIcons: Record<string, string> = {
-                                            'FINANCE': '💰',
-                                            'OPERATIONS': '⚙️',
-                                            'MARKETING': '📣'
-                                        }
-
-                                        const categoryNames: Record<string, string> = {
-                                            'FINANCE': 'Финансы',
-                                            'OPERATIONS': 'Операционка',
-                                            'MARKETING': 'Маркетинг'
-                                        }
-
-                                        return (
-                                            <div key={category} className="space-y-4">
-                                                <h4 className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-400">
-                                                    <span>{categoryIcons[category]}</span>
-                                                    {categoryNames[category]}
-                                                </h4>
-                                                <div className="grid gap-3">
-                                                    {metrics.map(metric => {
-                                                        const isAdded = selectedFields.some(f => f.metric_key === metric.key)
-                                                        return (
-                                                            <div
-                                                                key={metric.id}
-                                                                className={`group flex items-center gap-3 rounded-2xl border p-4 transition-all duration-200 ${isAdded
-                                                                    ? 'bg-slate-50/50 border-slate-100 opacity-60'
-                                                                    : 'bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm'
-                                                                    }`}
-                                                            >
-                                                                <button
-                                                                    onClick={() => handleAddField(metric)}
-                                                                    disabled={isAdded}
-                                                                    className="flex min-w-0 flex-1 items-center justify-between text-left"
-                                                                >
-                                                                    <div className="space-y-1">
-                                                                        <div className="flex items-center gap-2">
-                                                                            <div className="font-medium text-sm text-slate-900 group-hover:text-slate-700 transition-colors">{metric.label}</div>
-                                                                            {metric.is_custom && (
-                                                                                <Badge variant="outline" className="h-5 px-2 text-[10px] bg-slate-50 border-slate-200 text-slate-600 rounded-lg">
-                                                                                    Своя
-                                                                                </Badge>
-                                                                            )}
-                                                                        </div>
-                                                                        <div className="text-xs text-slate-500 line-clamp-1">{metric.description}</div>
-                                                                    </div>
-                                                                    <div className={`ml-4 h-8 w-8 shrink-0 rounded-xl flex items-center justify-center transition-all ${
-                                                                        isAdded ? 'bg-slate-100' : 'bg-slate-50 group-hover:bg-slate-100'
-                                                                    }`}>
-                                                                        {isAdded ? (
-                                                                            <div className="h-2 w-2 rounded-full bg-slate-300" />
-                                                                        ) : (
-                                                                            <Plus className="h-4 w-4 text-slate-600" />
-                                                                        )}
-                                                                    </div>
-                                                                </button>
-                                                                {metric.is_custom && (
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        size="icon"
-                                                                        className="h-10 w-10 shrink-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl ml-1"
-                                                                        onClick={() => handleDeleteCustomMetric(metric)}
-                                                                        title="Удалить метрику"
-                                                                    >
-                                                                        <Trash2 className="h-5 w-5" />
-                                                                    </Button>
-                                                                )}
-                                                            </div>
-                                                        )
-                                                    })}
-                                                </div>
-                                            </div>
-                                        )
-                                    })}
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label className="text-xs font-medium text-slate-600">Категория</Label>
+                                        <Select value={customMetricCategory} onValueChange={setCustomMetricCategory}>
+                                            <SelectTrigger className="h-10 rounded-xl border-slate-200 text-sm">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent className="rounded-xl">
+                                                <SelectItem value="FINANCE">Финансы</SelectItem>
+                                                <SelectItem value="OPERATIONS">Операционка</SelectItem>
+                                                <SelectItem value="MARKETING">Маркетинг</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label className="text-xs font-medium text-slate-600">Тип данных</Label>
+                                        <Select value={customMetricType} onValueChange={setCustomMetricType}>
+                                            <SelectTrigger className="h-10 rounded-xl border-slate-200 text-sm">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent className="rounded-xl">
+                                                <SelectItem value="MONEY">Деньги</SelectItem>
+                                                <SelectItem value="NUMBER">Число</SelectItem>
+                                                <SelectItem value="TEXT">Текст</SelectItem>
+                                                <SelectItem value="BOOLEAN">Да / Нет</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="custom-metric-description" className="text-xs font-medium text-slate-600">Описание</Label>
+                                    <Input
+                                        id="custom-metric-description"
+                                        value={customMetricDescription}
+                                        onChange={(e) => setCustomMetricDescription(e.target.value)}
+                                        placeholder="Необязательно"
+                                        className="h-10 rounded-xl border-slate-200 text-sm"
+                                    />
+                                </div>
+                                <div className="flex gap-2 pt-1">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="flex-1 h-10 rounded-xl border-slate-200 text-sm"
+                                        onClick={() => setIsCustomMetricFormOpen(false)}
+                                    >
+                                        Отмена
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        onClick={handleCreateCustomMetric}
+                                        disabled={isCreatingMetric || !customMetricLabel.trim()}
+                                        className="flex-1 h-10 rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-sm"
+                                    >
+                                        {isCreatingMetric ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+                                        Создать
+                                    </Button>
                                 </div>
                             </div>
+                        </div>
+                    )}
+
+                    <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                        <div className="p-4 border-b border-slate-100 space-y-3">
+                            <div className="relative">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                                <Input
+                                    value={librarySearch}
+                                    onChange={(e) => setLibrarySearch(e.target.value)}
+                                    placeholder="Поиск метрики..."
+                                    className="h-9 pl-9 rounded-xl border-slate-200 bg-slate-50/70 text-sm"
+                                />
+                            </div>
+                            <PillTabs
+                                items={[
+                                    { value: 'ALL', label: 'Все' },
+                                    { value: 'FINANCE', label: 'Финансы' },
+                                    { value: 'OPERATIONS', label: 'Операционка' },
+                                    { value: 'MARKETING', label: 'Маркетинг' },
+                                ]}
+                                value={libraryCategory}
+                                onChange={(v) => setLibraryCategory(v as 'ALL' | 'FINANCE' | 'OPERATIONS' | 'MARKETING')}
+                                className="w-full"
+                            />
+                        </div>
+
+                        <div className="p-4 space-y-5 lg:max-h-[calc(100vh-280px)] lg:overflow-y-auto">
+                            {groupedCategories.length === 0 ? (
+                                <div className="py-8 text-center text-xs text-slate-400">
+                                    Метрики не найдены
+                                </div>
+                            ) : (
+                                groupedCategories.map(({ category, label, metrics }) => (
+                                    <div key={category} className="space-y-2">
+                                        <h4 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                            {label}
+                                        </h4>
+                                        <div className="space-y-1.5">
+                                            {metrics.map(metric => {
+                                                const isAdded = selectedFields.some(f => f.metric_key === metric.key)
+                                                return (
+                                                    <div
+                                                        key={metric.id}
+                                                        className={cn(
+                                                            "flex items-center gap-2 rounded-xl border p-3 transition-colors",
+                                                            isAdded
+                                                                ? "bg-slate-50/70 border-slate-100"
+                                                                : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50"
+                                                        )}
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleAddField(metric)}
+                                                            disabled={isAdded}
+                                                            className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
+                                                        >
+                                                            <div className="min-w-0 space-y-0.5">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <span className={cn("font-medium text-sm truncate", isAdded ? "text-slate-500" : "text-slate-900")}>
+                                                                        {metric.label}
+                                                                    </span>
+                                                                    {metric.is_custom && (
+                                                                        <Badge variant="outline" className="h-4 px-1.5 text-[10px] bg-slate-50 border-slate-200 text-slate-500 rounded-md">
+                                                                            Своя
+                                                                        </Badge>
+                                                                    )}
+                                                                </div>
+                                                                {metric.description && (
+                                                                    <p className="text-xs text-slate-500 line-clamp-1">{metric.description}</p>
+                                                                )}
+                                                            </div>
+                                                            <div
+                                                                className={cn(
+                                                                    "h-7 w-7 shrink-0 rounded-lg flex items-center justify-center",
+                                                                    isAdded
+                                                                        ? "bg-slate-100 text-slate-400"
+                                                                        : "bg-slate-100 text-slate-700"
+                                                                )}
+                                                            >
+                                                                {isAdded ? (
+                                                                    <Check className="h-3.5 w-3.5" />
+                                                                ) : (
+                                                                    <Plus className="h-3.5 w-3.5" />
+                                                                )}
+                                                            </div>
+                                                        </button>
+                                                        {metric.is_custom && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                className="h-8 w-8 shrink-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                                                                onClick={() => handleDeleteCustomMetric(metric)}
+                                                                title="Удалить метрику"
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5" />
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                )
+                                            })}
+                                        </div>
+                                    </div>
+                                ))
+                            )}
                         </div>
                     </div>
                 </div>
             </div>
-            
-            <style jsx global>{`
-                .custom-scrollbar::-webkit-scrollbar {
-                    width: 4px;
-                }
-                .custom-scrollbar::-webkit-scrollbar-track {
-                    background: transparent;
-                }
-                .custom-scrollbar::-webkit-scrollbar-thumb {
-                    background: #e2e8f0;
-                    border-radius: 10px;
-                }
-                .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-                    background: #cbd5e1;
-                }
-            `}</style>
 
-            <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-white/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-white/80 md:hidden">
-                <div className="mx-auto flex max-w-6xl gap-2">
-                    <Button onClick={handleSave} disabled={isSaving || !hasUnsavedChanges} className="h-12 flex-1 rounded-xl bg-slate-900 text-white hover:bg-slate-800 font-medium">
+            {hasUnsavedChanges && (
+                <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
+                    <Button
+                        onClick={handleSave}
+                        disabled={isSaving}
+                        className="h-11 w-full rounded-xl bg-slate-900 text-white hover:bg-slate-800 font-medium"
+                    >
                         {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                        Сохранить
+                        Сохранить изменения
                     </Button>
                 </div>
-            </div>
-        </div>
+            )}
+        </PageShell>
     )
 }
+

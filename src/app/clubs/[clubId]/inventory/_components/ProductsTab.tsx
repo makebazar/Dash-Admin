@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react"
-import { Plus, Search, MoreVertical, Pencil, Trash2, LayoutGrid, Box, RefreshCw, Layers, Barcode, History, TrendingUp, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, ChevronDown, Printer, X } from "lucide-react"
+import { Plus, Search, MoreVertical, Pencil, Trash2, LayoutGrid, Box, RefreshCw, Layers, Barcode, History, TrendingUp, TrendingDown, ArrowUpDown, ArrowUp, ArrowDown, ChevronDown, Printer, X, ClipboardList } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -21,6 +21,7 @@ import { ru } from "date-fns/locale"
 import { cn } from "@/lib/utils"
 import { useUiDialogs } from "./useUiDialogs"
 import { PriceTagPrinter } from "./PriceTagPrinter"
+import { ProcurementModeView } from "./ProcurementModeView"
 
 interface ProductsTabProps {
     products: Product[]
@@ -138,6 +139,7 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
     const [productsView, setProductsView] = useState<"active" | "archived">("active")
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
     const [isPrintDialogOpen, setIsPrintDialogOpen] = useState(false)
+    const [isProcurementMode, setIsProcurementMode] = useState(false)
 
     type SortKey = "name" | "category" | "cost_price" | "selling_price" | "markup" | "margin" | "stock" | "sum"
     const [sortKey, setSortKey] = useState<SortKey | null>(null)
@@ -840,14 +842,32 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                             </DropdownMenuContent>
                         </DropdownMenu>
                         )}
-                        <Button onClick={() => openProductPage(`/clubs/${clubId}/inventory/products/new`)} className="flex-1 md:flex-none">
-                            <Plus className="mr-2 h-4 w-4" />
-                            Добавить товар
+                        <Button
+                            type="button"
+                            variant={isProcurementMode ? "default" : "outline"}
+                            onClick={() => setIsProcurementMode((prev) => !prev)}
+                            className={cn(
+                                "flex-1 md:flex-none",
+                                isProcurementMode && "bg-slate-900 text-white hover:bg-slate-800"
+                            )}
+                        >
+                            <ClipboardList className="mr-2 h-4 w-4" />
+                            {isProcurementMode ? "Выйти из закупа" : "Режим закупа"}
                         </Button>
+                        {!isProcurementMode && (
+                            <Button onClick={() => openProductPage(`/clubs/${clubId}/inventory/products/new`)} className="flex-1 md:flex-none">
+                                <Plus className="mr-2 h-4 w-4" />
+                                Добавить товар
+                            </Button>
+                        )}
                     </div>
                 </div>
             </FilterBar>
 
+            {isProcurementMode ? (
+                <ProcurementModeView clubId={clubId} products={filteredProducts} />
+            ) : (
+                <>
             {/* Desktop Table */}
             <div className="hidden md:block rounded-2xl border border-slate-200 bg-white overflow-hidden">
                 <Table>
@@ -1166,6 +1186,8 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                     </div>
                 )}
             </div>
+                </>
+            )}
 
             {/* Edit Dialog */}
             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

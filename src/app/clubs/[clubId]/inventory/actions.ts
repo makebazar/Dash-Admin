@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 
 
 
-import { calculateAnalytics as _calculateAnalytics, getAbcAnalysisData as _getAbcAnalysisData, getClubSettings as _getClubSettings, getInventoryPeriodSummary as _getInventoryPeriodSummary, getMetrics as _getMetrics, getSalesAnalytics as _getSalesAnalytics } from "./actions/analytics";
+import { calculateAnalytics as _calculateAnalytics, getAbcAnalysisData as _getAbcAnalysisData, getClubSettings as _getClubSettings, getInventoryPeriodSummary as _getInventoryPeriodSummary, getMetrics as _getMetrics, getProcurementForecast as _getProcurementForecast, getSalesAnalytics as _getSalesAnalytics } from "./actions/analytics";
 import { assertSessionUserCanAccessClub as _assertSessionUserCanAccessClub, assertUserCanAccessClub as _assertUserCanAccessClub, assertUserCanUseWarehouses as _assertUserCanUseWarehouses, getInventoryAccessScope as _getInventoryAccessScope, getInventoryPageAccess as _getInventoryPageAccess, getUserRoleInClub as _getUserRoleInClub, normalizeAllowedWarehouseIds as _normalizeAllowedWarehouseIds, requireClubAccess as _requireClubAccess, requireSessionUserId as _requireSessionUserId, resolveEffectiveEmployeeWarehouseIds as _resolveEffectiveEmployeeWarehouseIds } from "./actions/auth";
 import { createCategory as _createCategory, deleteCategory as _deleteCategory, getCategories as _getCategories, updateCategory as _updateCategory } from "./actions/categories";
 import { getCombos as _getCombos, getCombo as _getCombo, createCombo as _createCombo, updateCombo as _updateCombo, deleteCombo as _deleteCombo, importCombosFromSmartShell as _importCombosFromSmartShell, exportSingleComboToSmartShell as _exportSingleComboToSmartShell, exportCombosToSmartShell as _exportCombosToSmartShell } from "./actions/combos";
@@ -29,6 +29,10 @@ export async function getAbcAnalysisData(...args: Parameters<typeof _getAbcAnaly
 
 export async function getInventoryPeriodSummary(...args: Parameters<typeof _getInventoryPeriodSummary>): Promise<Awaited<ReturnType<typeof _getInventoryPeriodSummary>>> {
   return (_getInventoryPeriodSummary as any)(...args);
+}
+
+export async function getProcurementForecast(...args: Parameters<typeof _getProcurementForecast>): Promise<Awaited<ReturnType<typeof _getProcurementForecast>>> {
+  return (_getProcurementForecast as any)(...args);
 }
 
 export async function getClubSettings(...args: Parameters<typeof _getClubSettings>): Promise<Awaited<ReturnType<typeof _getClubSettings>>> {

@@ -516,3 +516,187 @@ export async function getAbcAnalysisData(
     client.release();
   }
 }
+
+export interface ProductProcurementForecast {
+  product_id: number;
+  sold_units: number;
+  in_stock_days: number;
+  daily_rate: number;
+  last_supply_qty: number | null;
+  last_supply_at: string | null;
+  sellout_days: number | null;
+}
+
+export async function getProcurementForecast(
+  clubId: string,
+  periodDays: number = 14,
+): Promise<Record<number, ProductProcurementForecast>> {
+  await requireClubAccess(clubId);
+  const safeDays = [7, 14, 30].includes(Number(periodDays)) ? Number(periodDays) : 14;
+  const client = await getClient();
+  try {
+    const res = await client.query(
+      `
+      WITH Bounds AS (
+        SELECT NOW() - ($2::int * INTERVAL '1 day') AS start_ts, NOW() AS end_ts
+      ),
+      ActiveProducts AS (
+        SELECT id, COALESCE(current_stock, 0)::numeric AS current_stock
+        FROM warehouse_products
+        WHERE club_id = $1 AND deleted_at IS NULL
+      ),
+      PeriodSales AS (
+        SELECT
+          m.product_id,
+          GREATEST(0, COALESCE(SUM(
+            CASE
+              WHEN m.type = 'SALE' AND COALESCE(m.related_entity_type, '') = 'SHIFT_RECEIPT_VOID' THEN -ABS(m.change_amount)
+              WHEN m.type = 'RETURN' THEN -ABS(m.change_amount)
+              WHEN m.type = 'SALE' THEN ABS(m.change_amount)
+              ELSE 0
+            END
+          ), 0))::numeric AS sold_units
+        FROM warehouse_stock_movements m
+        JOIN ActiveProducts ap ON ap.id = m.product_id
+        CROSS JOIN Bounds b
+        LEFT JOIN shift_receipts sr ON m.related_entity_type = 'SHIFT_RECEIPT' AND m.related_entity_id = sr.id
+        WHERE m.created_at >= b.start_ts
+          AND m.type IN ('SALE', 'RETURN')
+          AND COALESCE(sr.counts_in_revenue, true) = true
+        GROUP BY m.product_id
+      ),
+      PeriodDelta AS (
+        SELECT
+          m.product_id,
+          COALESCE(SUM(m.change_amount), 0)::numeric AS delta_units
+        FROM warehouse_stock_movements m
+        JOIN ActiveProducts ap ON ap.id = m.product_id
+        CROSS JOIN Bounds b
+        WHERE m.created_at >= b.start_ts
+        GROUP BY m.product_id
+      ),
+      TimelinePoints AS (
+        SELECT
+          ap.id AS product_id,
+          b.start_ts AS ts,
+          0::bigint AS seq_id,
+          GREATEST(0, ap.current_stock - COALESCE(pd.delta_units, 0)) AS stock_after
+        FROM ActiveProducts ap
+        CROSS JOIN Bounds b
+        LEFT JOIN PeriodDelta pd ON pd.product_id = ap.id
+
+        UNION ALL
+
+        SELECT
+          m.product_id,
+          m.created_at AS ts,
+          m.id::bigint AS seq_id,
+          GREATEST(0, COALESCE(m.new_stock, 0))::numeric AS stock_after
+        FROM warehouse_stock_movements m
+        JOIN ActiveProducts ap ON ap.id = m.product_id
+        CROSS JOIN Bounds b
+        WHERE m.created_at >= b.start_ts
+      ),
+      TimelineSegments AS (
+        SELECT
+          product_id,
+          ts,
+          stock_after,
+          COALESCE(
+            LEAD(ts) OVER (PARTITION BY product_id ORDER BY ts ASC, seq_id ASC),
+            (SELECT end_ts FROM Bounds)
+          ) AS next_ts
+        FROM TimelinePoints
+      ),
+      InStockCalc AS (
+        SELECT
+          product_id,
+          LEAST(
+            $2::numeric,
+            GREATEST(
+              0,
+              COALESCE(SUM(
+                CASE
+                  WHEN stock_after > 0 THEN GREATEST(0, EXTRACT(EPOCH FROM (next_ts - ts)) / 86400.0)
+                  ELSE 0
+                END
+              ), 0)
+            )
+          ) AS in_stock_days
+        FROM TimelineSegments
+        GROUP BY product_id
+      ),
+      LastSupply AS (
+        SELECT DISTINCT ON (wsi.product_id)
+          wsi.product_id,
+          ws.id AS supply_id,
+          ws.created_at AS last_supply_at,
+          (
+            SELECT COALESCE(SUM(wsi2.quantity), 0)
+            FROM warehouse_supply_items wsi2
+            WHERE wsi2.supply_id = ws.id AND wsi2.product_id = wsi.product_id
+          )::numeric AS last_supply_qty
+        FROM warehouse_supply_items wsi
+        JOIN warehouse_supplies ws ON ws.id = wsi.supply_id
+        JOIN ActiveProducts ap ON ap.id = wsi.product_id
+        WHERE ws.club_id = $1
+          AND COALESCE(ws.status, 'COMPLETED') != 'CANCELLED'
+          AND ws.created_at >= NOW() - INTERVAL '90 days'
+        ORDER BY wsi.product_id, ws.created_at DESC, ws.id DESC
+      ),
+      SelloutCalc AS (
+        SELECT
+          ls.product_id,
+          MIN(m.created_at) AS sold_out_at
+        FROM LastSupply ls
+        JOIN warehouse_stock_movements m ON m.product_id = ls.product_id
+        WHERE m.created_at > ls.last_supply_at
+          AND m.new_stock <= 0
+          AND m.previous_stock > 0
+        GROUP BY ls.product_id
+      )
+      SELECT
+        ap.id AS product_id,
+        COALESCE(ps.sold_units, 0)::numeric AS sold_units,
+        ROUND(COALESCE(isc.in_stock_days, 0)::numeric, 2) AS in_stock_days,
+        CASE
+          WHEN COALESCE(ps.sold_units, 0) <= 0 THEN 0
+          ELSE ROUND((ps.sold_units / GREATEST(1.0, COALESCE(isc.in_stock_days, 1.0)))::numeric, 3)
+        END AS daily_rate,
+        ls.last_supply_qty,
+        ls.last_supply_at,
+        CASE
+          WHEN ls.last_supply_at IS NOT NULL AND sc.sold_out_at IS NOT NULL AND sc.sold_out_at > ls.last_supply_at
+            THEN ROUND((EXTRACT(EPOCH FROM (sc.sold_out_at - ls.last_supply_at)) / 86400.0)::numeric, 1)
+          ELSE NULL
+        END AS sellout_days
+      FROM ActiveProducts ap
+      LEFT JOIN PeriodSales ps ON ps.product_id = ap.id
+      LEFT JOIN InStockCalc isc ON isc.product_id = ap.id
+      LEFT JOIN LastSupply ls ON ls.product_id = ap.id
+      LEFT JOIN SelloutCalc sc ON sc.product_id = ap.id
+      `,
+      [clubId, safeDays],
+    );
+
+    const map: Record<number, ProductProcurementForecast> = {};
+    for (const row of res.rows) {
+      const pid = Number(row.product_id);
+      map[pid] = {
+        product_id: pid,
+        sold_units: Number(row.sold_units || 0),
+        in_stock_days: Number(row.in_stock_days || 0),
+        daily_rate: Number(row.daily_rate || 0),
+        last_supply_qty: row.last_supply_qty !== null && row.last_supply_qty !== undefined ? Number(row.last_supply_qty) : null,
+        last_supply_at: row.last_supply_at ? new Date(row.last_supply_at).toISOString() : null,
+        sellout_days: row.sellout_days !== null && row.sellout_days !== undefined ? Number(row.sellout_days) : null,
+      };
+    }
+    return map;
+  } catch (err) {
+    console.error("getProcurementForecast error:", err);
+    return {};
+  } finally {
+    client.release();
+  }
+}
