@@ -36,7 +36,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PillTabs } from "@/components/layout/PageShell";
 import { UseChecklistsReturn } from "../_hooks/useChecklists";
 import { ImageViewer } from "@/components/ui/image-viewer";
 
@@ -49,13 +49,19 @@ function getStatusBadge(status?: string) {
   switch (status) {
     case "approved":
       return (
-        <Badge className="bg-green-100 text-green-700 hover:bg-green-100 border-green-200">
+        <Badge
+          variant="outline"
+          className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium"
+        >
           Принят
         </Badge>
       );
     case "rejected":
       return (
-        <Badge className="bg-red-100 text-red-700 hover:bg-red-100 border-red-200">
+        <Badge
+          variant="outline"
+          className="bg-rose-50 text-rose-700 border-rose-200 font-medium"
+        >
           Замечания
         </Badge>
       );
@@ -63,7 +69,7 @@ function getStatusBadge(status?: string) {
       return (
         <Badge
           variant="outline"
-          className="text-yellow-600 border-yellow-200 bg-yellow-50"
+          className="text-slate-700 border-slate-200 bg-slate-50 font-medium"
         >
           На проверке
         </Badge>
@@ -112,34 +118,21 @@ export function ChecklistsTab({
 }: ChecklistsTabProps) {
   return (
     <div className="space-y-6">
-      {/* Sub-tabs */}
-      <Tabs
+      <PillTabs
+        items={[
+          { value: "active", label: "Ожидают проверки" },
+          { value: "history", label: "История" },
+        ]}
         value={checklistsTab}
-        onValueChange={(v) => setChecklistsTab(v as "active" | "history")}
-        className="w-full"
-      >
-        <TabsList className="flex h-auto w-full justify-start gap-6 overflow-x-auto rounded-none bg-transparent p-0 mb-6">
-          <TabsTrigger
-            value="active"
-            className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-2 pt-1 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent transition-all"
-          >
-            Ожидают проверки
-          </TabsTrigger>
-          <TabsTrigger
-            value="history"
-            className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-2 pt-1 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent transition-all"
-          >
-            История
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+        onChange={(v) => setChecklistsTab(v as "active" | "history")}
+      />
 
       {/* Filters */}
       <div className="mb-6 flex flex-col gap-4 border-b border-slate-100 pb-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             {checklistsTab === "history" && (
-              <div className="flex items-center justify-between rounded-xl bg-white border border-slate-200 shadow-sm px-3 h-10 w-[240px]">
+              <div className="flex items-center justify-between rounded-xl bg-white border border-slate-200 px-3 h-10 w-[240px]">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -196,9 +189,9 @@ export function ChecklistsTab({
             <Loader2 className="animate-spin text-muted-foreground" />
           </div>
         ) : filteredChecklists.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground bg-muted/10 rounded-xl border border-dashed mx-4">
-            <History className="mx-auto h-12 w-12 opacity-20 mb-4" />
-            <p>
+          <div className="text-center py-12 text-slate-500 bg-white rounded-2xl border border-dashed border-slate-200 mx-4">
+            <History className="mx-auto h-10 w-10 text-slate-300 mb-3" />
+            <p className="text-sm font-medium text-slate-700">
               {checklistsTab === "active"
                 ? "Нет проверок на рассмотрении"
                 : "История проверок пуста"}
@@ -231,7 +224,7 @@ export function ChecklistsTab({
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-7 w-7 text-blue-500 hover:text-blue-600"
+                          className="h-7 w-7 text-slate-500 hover:text-slate-900"
                           onClick={(e) => handleRestoreChecklist(evaluation, e)}
                           disabled={restoringChecklistId === evaluation.id}
                         >
@@ -241,14 +234,14 @@ export function ChecklistsTab({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7 text-red-500 hover:text-red-600"
+                        className="h-7 w-7 text-slate-400 hover:text-rose-600"
                         onClick={(e) => handleDeleteChecklist(evaluation, e)}
                         disabled={deletingChecklistId === evaluation.id}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-xs text-slate-400">
                       {new Date(
                         evaluation.evaluation_date || evaluation.created_at,
                       ).toLocaleDateString("ru-RU", {
@@ -259,8 +252,8 @@ export function ChecklistsTab({
                   </div>
                 </div>
 
-                <div className="flex justify-between items-center mt-3 pt-2 border-t border-border/50">
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <div className="flex justify-between items-center mt-3 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
                     <User className="h-3.5 w-3.5" />
                     <span>
                       {evaluation.reviewer_name ||
@@ -269,7 +262,7 @@ export function ChecklistsTab({
                     </span>
                   </div>
                   <div
-                    className={`font-bold text-lg ${percent >= 80 ? "text-green-600" : percent >= 50 ? "text-amber-600" : "text-red-600"}`}
+                    className={`font-bold text-base tabular-nums ${percent >= 80 ? "text-slate-900" : percent >= 50 ? "text-amber-600" : "text-rose-600"}`}
                   >
                     {percent}%
                   </div>
@@ -281,16 +274,16 @@ export function ChecklistsTab({
       </div>
 
       {/* Desktop Table */}
-      <Card className="hidden sm:block">
+      <Card className="hidden sm:block rounded-2xl border-slate-200 shadow-none overflow-hidden bg-white">
         <CardContent className="p-0">
           {isLoading ? (
             <div className="flex justify-center py-12">
-              <Loader2 className="animate-spin text-muted-foreground" />
+              <Loader2 className="animate-spin text-slate-400" />
             </div>
           ) : filteredChecklists.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <History className="mx-auto h-12 w-12 opacity-20 mb-4" />
-              <p>
+            <div className="text-center py-12 text-slate-500">
+              <History className="mx-auto h-10 w-10 text-slate-300 mb-3" />
+              <p className="text-sm font-medium text-slate-700">
                 {checklistsTab === "active"
                   ? "Нет проверок на рассмотрении"
                   : "История проверок пуста"}
@@ -298,22 +291,22 @@ export function ChecklistsTab({
             </div>
           ) : (
             <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Статус</TableHead>
-                  <TableHead>Дата</TableHead>
-                  <TableHead>Шаблон</TableHead>
-                  <TableHead>Кого проверяли</TableHead>
-                  <TableHead>Кто проверял</TableHead>
-                  <TableHead className="text-right">Баллы</TableHead>
-                  <TableHead className="text-right">Действия</TableHead>
+              <TableHeader className="bg-slate-50/70">
+                <TableRow className="border-slate-100 hover:bg-transparent">
+                  <TableHead className="text-xs font-semibold uppercase tracking-wider text-slate-500">Статус</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase tracking-wider text-slate-500">Дата</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase tracking-wider text-slate-500">Шаблон</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase tracking-wider text-slate-500">Кого проверяли</TableHead>
+                  <TableHead className="text-xs font-semibold uppercase tracking-wider text-slate-500">Кто проверял</TableHead>
+                  <TableHead className="text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Баллы</TableHead>
+                  <TableHead className="text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Действия</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredChecklists.map((evaluation) => (
                   <TableRow
                     key={evaluation.id}
-                    className="cursor-pointer hover:bg-muted/50"
+                    className="cursor-pointer border-slate-100 hover:bg-slate-50/70"
                     onClick={() => onViewEvaluation(evaluation.id)}
                   >
                     <TableCell>{getStatusBadge(evaluation.status)}</TableCell>

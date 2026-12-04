@@ -164,7 +164,7 @@ export function ZoneSection({
                       type="button"
                       onClick={handleVerifySelectedInZone}
                       disabled={isSubmittingBatch}
-                      className="flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white h-8 px-2 text-xs font-semibold transition-colors shadow-sm"
+                      className="flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white h-8 px-2.5 text-xs font-semibold transition-colors"
                     >
                       {isSubmittingBatch ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />

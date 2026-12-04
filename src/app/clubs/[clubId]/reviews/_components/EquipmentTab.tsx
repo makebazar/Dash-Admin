@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PillTabs } from "@/components/layout/PageShell";
 import { cn } from "@/lib/utils";
 import { UseEquipmentTasksReturn } from "../_hooks/useEquipmentTasks";
 import { ZoneSection } from "./ZoneSection";
@@ -72,27 +72,14 @@ export function EquipmentTab({
 }: EquipmentTabProps) {
   return (
     <div className="space-y-6">
-      {/* Inner sub-tabs: active / history */}
-      <Tabs
+      <PillTabs
+        items={[
+          { value: "active", label: "Ожидают проверки" },
+          { value: "history", label: "История" },
+        ]}
         value={equipmentTab}
-        onValueChange={(v) => setEquipmentTab(v as "active" | "history")}
-        className="w-full"
-      >
-        <TabsList className="flex h-auto w-full justify-start gap-6 overflow-x-auto rounded-none bg-transparent p-0 mb-6">
-          <TabsTrigger
-            value="active"
-            className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-2 pt-1 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent transition-all"
-          >
-            Ожидают проверки
-          </TabsTrigger>
-          <TabsTrigger
-            value="history"
-            className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-2 pt-1 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent transition-all"
-          >
-            История
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+        onChange={(v) => setEquipmentTab(v as "active" | "history")}
+      />
 
       {/* Filters */}
       {tasks.length > 0 && (
@@ -100,13 +87,13 @@ export function EquipmentTab({
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               <Select value={filterStatus} onValueChange={setFilterStatus}>
-                <SelectTrigger className="h-10 w-[180px] rounded-xl border-slate-200 bg-white font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:ring-0">
+                <SelectTrigger className="h-10 w-[180px] rounded-xl border-slate-200 bg-white font-medium text-slate-700 shadow-none transition-colors hover:bg-slate-50 focus:ring-0">
                   <div className="flex items-center truncate">
                     <Filter className="mr-2 h-4 w-4 text-slate-400 shrink-0" />
                     <SelectValue placeholder="Статус" />
                   </div>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-slate-200 shadow-lg">
+                <SelectContent className="rounded-xl border-slate-200">
                   <SelectItem value="all">Все статусы</SelectItem>
                   {equipmentTab === "active" ? (
                     <>
@@ -123,13 +110,13 @@ export function EquipmentTab({
 
               {equipmentTab === "active" && (
                 <Select value={filterZone} onValueChange={setFilterZone}>
-                  <SelectTrigger className="h-10 w-[180px] rounded-xl border-slate-200 bg-white font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:ring-0">
+                  <SelectTrigger className="h-10 w-[180px] rounded-xl border-slate-200 bg-white font-medium text-slate-700 shadow-none transition-colors hover:bg-slate-50 focus:ring-0">
                     <div className="flex items-center truncate">
                       <Layers className="mr-2 h-4 w-4 text-slate-400 shrink-0" />
                       <SelectValue placeholder="Зона" />
                     </div>
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-200 shadow-lg">
+                  <SelectContent className="rounded-xl border-slate-200">
                     <SelectItem value="all">Все зоны</SelectItem>
                     {zones.map((z) => (
                       <SelectItem key={z} value={z}>
@@ -141,13 +128,13 @@ export function EquipmentTab({
               )}
 
               <Select value={filterEmployee} onValueChange={setFilterEmployee}>
-                <SelectTrigger className="h-10 w-[180px] rounded-xl border-slate-200 bg-white font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:ring-0">
+                <SelectTrigger className="h-10 w-[180px] rounded-xl border-slate-200 bg-white font-medium text-slate-700 shadow-none transition-colors hover:bg-slate-50 focus:ring-0">
                   <div className="flex items-center truncate">
                     <User className="mr-2 h-4 w-4 text-slate-400 shrink-0" />
                     <SelectValue placeholder="Сотрудник" />
                   </div>
                 </SelectTrigger>
-                <SelectContent className="rounded-xl border-slate-200 shadow-lg">
+                <SelectContent className="rounded-xl border-slate-200">
                   <SelectItem value="all">Все сотрудники</SelectItem>
                   {employees.map((e) => (
                     <SelectItem key={e} value={e}>
@@ -158,7 +145,7 @@ export function EquipmentTab({
               </Select>
 
               {equipmentTab === "history" && (
-                <div className="flex items-center justify-between rounded-xl bg-white border border-slate-200 shadow-sm px-3 h-10 w-[240px]">
+                <div className="flex items-center justify-between rounded-xl bg-white border border-slate-200 shadow-none px-3 h-10 w-[240px]">
                   <Button
                     variant="ghost"
                     size="icon"
@@ -236,10 +223,10 @@ export function EquipmentTab({
           <Loader2 className="animate-spin text-muted-foreground" />
         </div>
       ) : tasks.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground bg-muted/10 rounded-xl border border-dashed">
-          <CheckCircle2 className="mx-auto h-12 w-12 text-green-500 mb-4 opacity-50" />
-          <h3 className="text-lg font-medium text-foreground">Все проверено!</h3>
-          <p>Нет задач по оборудованию, ожидающих проверки.</p>
+        <div className="text-center py-12 text-slate-500 bg-white rounded-2xl border border-dashed border-slate-200">
+          <CheckCircle2 className="mx-auto h-10 w-10 text-slate-300 mb-3" />
+          <h3 className="text-base font-semibold text-slate-900">Все проверено!</h3>
+          <p className="text-sm text-slate-500 mt-1">Нет задач по оборудованию, ожидающих проверки.</p>
         </div>
       ) : (
         <div className="space-y-8">

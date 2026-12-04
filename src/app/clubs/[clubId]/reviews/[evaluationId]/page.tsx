@@ -379,9 +379,9 @@ export default function EvaluationDetailPage({ params }: { params: Promise<{ clu
 
     const getStatusBadge = (status?: string) => {
         switch (status) {
-            case 'approved': return <Badge className="bg-green-100 text-green-700 hover:bg-green-100 border-0"><CheckCircle2 className="w-3 h-3 mr-1" /> Одобрено</Badge>
-            case 'rejected': return <Badge variant="outline" className="bg-red-100 text-red-700 hover:bg-red-100 border-0"><XCircle className="w-3 h-3 mr-1" /> Отклонено</Badge>
-            default: return <Badge variant="secondary" className="bg-yellow-100 text-yellow-700 hover:bg-yellow-100 border-0"><Clock className="w-3 h-3 mr-1" /> На проверке</Badge>
+            case 'approved': return <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium"><CheckCircle2 className="w-3 h-3 mr-1" /> Одобрено</Badge>
+            case 'rejected': return <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 font-medium"><XCircle className="w-3 h-3 mr-1" /> Отклонено</Badge>
+            default: return <Badge variant="outline" className="bg-slate-50 text-slate-700 border-slate-200 font-medium"><Clock className="w-3 h-3 mr-1" /> На проверке</Badge>
         }
     }
 
@@ -398,9 +398,9 @@ export default function EvaluationDetailPage({ params }: { params: Promise<{ clu
     const isCompleted = evaluation.status === 'approved' || evaluation.status === 'rejected'
 
     return (
-        <div className="min-h-screen bg-slate-50/50 pb-20">
+        <div className="min-h-screen bg-[#FAFAFA] pb-20">
             {/* Mobile Header - Sticky */}
-            <div className="sticky top-0 left-0 right-0 z-40 bg-white border-b px-4 py-3 flex items-center gap-3 md:hidden shadow-sm">
+            <div className="sticky top-0 left-0 right-0 z-40 bg-white border-b border-slate-200 px-4 py-3 flex items-center gap-3 md:hidden">
                 <Button variant="ghost" size="icon" className="-ml-2 h-9 w-9 shrink-0" onClick={() => router.push(`/clubs/${clubId}/reviews?tab=checklists`)}>
                     <ArrowLeft className="h-5 w-5" />
                 </Button>
@@ -497,8 +497,8 @@ export default function EvaluationDetailPage({ params }: { params: Promise<{ clu
                     
                     return (
                         <div id={`item-${response.id}`} key={response.id} className={cn(
-                            "bg-white sm:rounded-xl sm:border sm:shadow-sm overflow-hidden transition-all py-5 px-4 sm:p-6 space-y-5 border-b sm:border-b-0 last:border-b-0",
-                            (!isAccepted || isScoreAdjusted) && "sm:border-amber-200 sm:ring-1 sm:ring-amber-100 bg-amber-50/30 sm:bg-white"
+                            "bg-white sm:rounded-2xl sm:border sm:border-slate-200 overflow-hidden transition-colors py-5 px-4 sm:p-6 space-y-5 border-b sm:border-b-0 last:border-b-0",
+                            (!isAccepted || isScoreAdjusted) && "sm:border-amber-200 bg-amber-50/30 sm:bg-white"
                         )}>
                             {/* Header: Question & Description */}
                             <div>

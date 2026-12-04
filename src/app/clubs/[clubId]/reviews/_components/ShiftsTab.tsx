@@ -15,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PillTabs } from "@/components/layout/PageShell";
 import { cn } from "@/lib/utils";
 import { UseShiftsReturn } from "../_hooks/useShifts";
 import {
@@ -47,34 +47,21 @@ export function ShiftsTab({
 }: ShiftsTabProps) {
   return (
     <div className="space-y-6">
-      {/* Sub-tabs */}
-      <Tabs
+      <PillTabs
+        items={[
+          { value: "active", label: "Ожидают проверки" },
+          { value: "history", label: "История" },
+        ]}
         value={shiftsTab}
-        onValueChange={(v) => setShiftsTab(v as "active" | "history")}
-        className="w-full"
-      >
-        <TabsList className="flex h-auto w-full justify-start gap-6 overflow-x-auto rounded-none bg-transparent p-0 mb-6">
-          <TabsTrigger
-            value="active"
-            className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-2 pt-1 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent transition-all"
-          >
-            Ожидают проверки
-          </TabsTrigger>
-          <TabsTrigger
-            value="history"
-            className="relative shrink-0 rounded-none border-b-2 border-transparent px-0 pb-2 pt-1 font-medium text-slate-500 hover:text-slate-700 data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 data-[state=active]:shadow-none data-[state=active]:bg-transparent transition-all"
-          >
-            История
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+        onChange={(v) => setShiftsTab(v as "active" | "history")}
+      />
 
       {/* Filters */}
       <div className="mb-6 flex flex-col gap-4 border-b border-slate-100 pb-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             {shiftsTab === "history" && (
-              <div className="flex items-center justify-between rounded-xl bg-white border border-slate-200 shadow-sm px-3 h-10 w-[240px]">
+              <div className="flex items-center justify-between rounded-xl bg-white border border-slate-200 px-3 h-10 w-[240px]">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -146,14 +133,14 @@ export function ShiftsTab({
           <Loader2 className="animate-spin text-muted-foreground" />
         </div>
       ) : filteredShifts.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground bg-muted/10 rounded-xl border border-dashed">
-          <CheckCircle2 className="mx-auto h-12 w-12 text-green-500 mb-4 opacity-50" />
-          <h3 className="text-lg font-medium text-foreground">
+        <div className="text-center py-12 text-slate-500 bg-white rounded-2xl border border-dashed border-slate-200">
+          <CheckCircle2 className="mx-auto h-10 w-10 text-slate-300 mb-3" />
+          <h3 className="text-base font-semibold text-slate-900">
             {shiftsTab === "active"
               ? "Нет смен на подтверждение"
               : "Нет подтвержденных смен"}
           </h3>
-          <p>
+          <p className="text-sm text-slate-500 mt-1">
             {shiftsTab === "active"
               ? "Все закрытые смены уже подтверждены или еще не завершены."
               : "В выбранном месяце пока нет подтвержденных смен."}
@@ -175,7 +162,7 @@ export function ShiftsTab({
             const totalIncome = cashIncome + cardIncome + customIncome;
 
             return (
-              <Card key={shift.id} className="shadow-sm">
+              <Card key={shift.id} className="rounded-2xl border-slate-200 shadow-none">
                 <CardContent className="p-4 sm:p-5">
                   <div className="space-y-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -188,24 +175,30 @@ export function ShiftsTab({
                             {shift.shift_type === "NIGHT" ? "Ночная" : "Дневная"}
                           </Badge>
                           {shift.status === "VERIFIED" ? (
-                            <Badge className="bg-green-100 text-green-700 hover:bg-green-100 border-0">
+                            <Badge
+                              variant="outline"
+                              className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium"
+                            >
                               Подтверждена
                             </Badge>
                           ) : (
                             <Badge
                               variant="outline"
-                              className="text-blue-600 border-blue-200 bg-blue-50"
+                              className="text-slate-700 border-slate-200 bg-slate-50 font-medium"
                             >
                               Ожидает подтверждения
                             </Badge>
                           )}
                           {shift.has_owner_corrections && (
-                            <Badge className="bg-orange-100 text-orange-700 hover:bg-orange-100 border-0">
+                            <Badge
+                              variant="outline"
+                              className="bg-amber-50 text-amber-700 border-amber-200 font-medium"
+                            >
                               Есть правки владельца
                             </Badge>
                           )}
                         </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+                        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
                           <span>
                             {format(
                               new Date(shift.check_in),
@@ -225,46 +218,46 @@ export function ShiftsTab({
                           </span>
                         </div>
                       </div>
-                      <div className="shrink-0 rounded-lg border bg-muted/20 px-3 py-2 text-right">
-                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <div className="shrink-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-right">
+                        <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
                           Итого
                         </div>
-                        <div className="text-lg font-bold text-green-600 tabular-nums">
+                        <div className="text-lg font-bold text-slate-900 tabular-nums">
                           {formatShiftMoney(totalIncome)}
                         </div>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                      <div className="rounded-md bg-muted/20 p-2">
-                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <div className="rounded-xl bg-slate-50/70 border border-slate-100 p-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
                           Наличные
                         </div>
-                        <div className="text-sm font-medium tabular-nums">
+                        <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
                           {formatShiftMoney(cashIncome)}
                         </div>
                       </div>
-                      <div className="rounded-md bg-muted/20 p-2">
-                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <div className="rounded-xl bg-slate-50/70 border border-slate-100 p-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
                           Безнал
                         </div>
-                        <div className="text-sm font-medium tabular-nums">
+                        <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
                           {formatShiftMoney(cardIncome)}
                         </div>
                       </div>
-                      <div className="rounded-md bg-muted/20 p-2">
-                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <div className="rounded-xl bg-slate-50/70 border border-slate-100 p-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
                           Расходы
                         </div>
-                        <div className="text-sm font-medium text-orange-600 tabular-nums">
+                        <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
                           {formatShiftMoney(expenses)}
                         </div>
                       </div>
-                      <div className="rounded-md bg-muted/20 p-2">
-                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <div className="rounded-xl bg-slate-50/70 border border-slate-100 p-2.5">
+                        <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
                           Часы
                         </div>
-                        <div className="text-sm font-medium tabular-nums">
+                        <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
                           {shift.total_hours &&
                           !Number.isNaN(Number(shift.total_hours))
                             ? `${Number(shift.total_hours).toFixed(1)}ч`
@@ -283,12 +276,12 @@ export function ShiftsTab({
                         return (
                           <div
                             key={field.metric_key}
-                            className="rounded-md bg-muted/20 p-2"
+                            className="rounded-xl bg-slate-50/70 border border-slate-100 p-2.5"
                           >
-                            <div className="text-[10px] uppercase tracking-wide text-muted-foreground truncate">
+                            <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500 truncate">
                               {field.custom_label}
                             </div>
-                            <div className="text-sm font-medium tabular-nums">
+                            <div className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
                               {value}
                             </div>
                           </div>
@@ -297,12 +290,12 @@ export function ShiftsTab({
                     </div>
 
                     {shift.report_comment && (
-                      <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 border">
+                      <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600 border border-slate-200/80">
                         {shift.report_comment}
                       </div>
                     )}
                     {shift.owner_notes && (
-                      <div className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-800">
+                      <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 px-3 py-2 text-sm text-amber-900">
                         <span className="font-medium">Заметка владельца:</span>{" "}
                         {shift.owner_notes}
                       </div>
@@ -310,7 +303,7 @@ export function ShiftsTab({
                     {shift.has_owner_corrections &&
                       (shift.owner_correction_changes &&
                       shift.owner_correction_changes.length > 0 ? (
-                        <div className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-3 text-sm text-orange-900">
+                        <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 px-3 py-3 text-sm text-amber-950">
                           <div className="mb-2 font-medium">Правки владельца</div>
                           <div className="space-y-2">
                             {shift.owner_correction_changes
@@ -318,9 +311,9 @@ export function ShiftsTab({
                               .map((change, index) => (
                                 <div
                                   key={`${change.field}-${index}`}
-                                  className="rounded-md bg-white/80 px-2.5 py-2"
+                                  className="rounded-lg bg-white border border-amber-200/60 px-2.5 py-2"
                                 >
-                                  <div className="text-xs font-medium uppercase tracking-wide text-orange-700">
+                                  <div className="text-xs font-medium uppercase tracking-wide text-amber-800">
                                     {change.label}
                                   </div>
                                   <div className="mt-1 text-xs text-muted-foreground">
@@ -370,7 +363,7 @@ export function ShiftsTab({
                       </Button>
                       {shift.status !== "VERIFIED" && (
                         <Button
-                          className="w-full bg-green-600 text-white hover:bg-green-700 sm:w-auto sm:min-w-[170px]"
+                          className="w-full bg-slate-900 text-white hover:bg-slate-800 sm:w-auto sm:min-w-[170px]"
                           onClick={() => handleVerifyShiftForReview(shift)}
                           disabled={isSubmittingShift === shift.id}
                         >

@@ -2,9 +2,10 @@
 
 import { use, useEffect, useState } from "react";
 import { Bell, Check, Loader2, Moon, Send, Smartphone, Users } from "lucide-react";
-import { PageShell } from "@/components/layout/PageShell";
+import { PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import type {
   ClubEmployeePushSettings,
@@ -71,38 +72,6 @@ const EMPLOYEE_EVENT_ITEMS: Array<{
     description: "Фиксация выплаты или корректировки баланса сотрудника",
   },
 ];
-
-function Toggle({
-  checked,
-  disabled,
-  onChange,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none",
-        checked ? "bg-foreground" : "bg-muted-foreground/25",
-        disabled && "opacity-45 cursor-not-allowed"
-      )}
-    >
-      <span
-        className={cn(
-          "inline-block h-4.5 w-4.5 rounded-full bg-background shadow-sm transition-transform",
-          checked ? "translate-x-5.5" : "translate-x-0.5"
-        )}
-      />
-    </button>
-  );
-}
 
 export default function ClubNotificationsSettingsPage({
   params,
@@ -226,18 +195,16 @@ export default function ClubNotificationsSettingsPage({
 
   if (loading) {
     return (
-      <PageShell maxWidth="4xl">
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-        </div>
+      <PageShell maxWidth="6xl">
+        <PageSkeleton />
       </PageShell>
     );
   }
 
   if (error || !managerPrefs || !employeeSettings) {
     return (
-      <PageShell maxWidth="4xl">
-        <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+      <PageShell maxWidth="6xl">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
           {error || "Настройки недоступны"}
         </div>
       </PageShell>
@@ -245,56 +212,48 @@ export default function ClubNotificationsSettingsPage({
   }
 
   return (
-    <PageShell maxWidth="4xl">
-      <div className="space-y-6 pb-12">
-        {/* Header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              Push-уведомления
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {clubName ? `${clubName} · ` : ""}Рабочие уведомления в мобильном приложении
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {savedNotice && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
-                <Check className="h-3.5 w-3.5" />
-                Сохранено
-              </span>
-            )}
-            {saving && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={testingPush}
-              onClick={handleTestPush}
-            >
-              {testingPush ? (
-                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Send className="mr-2 h-3.5 w-3.5" />
-              )}
-              Тестовый пуш
-            </Button>
-          </div>
-        </div>
+    <PageShell maxWidth="6xl">
+      <PageHeader
+        title="Push-уведомления"
+        description={`${clubName ? `${clubName} · ` : ""}Рабочие уведомления в мобильном приложении`}
+      >
+        {savedNotice && (
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
+            <Check className="h-3.5 w-3.5" />
+            Сохранено
+          </span>
+        )}
+        {saving && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={testingPush}
+          onClick={handleTestPush}
+          className="h-10 rounded-xl px-4 border-slate-200 text-slate-700 hover:bg-slate-50 font-medium"
+        >
+          {testingPush ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : (
+            <Send className="mr-2 h-4 w-4" />
+          )}
+          Тестовый пуш
+        </Button>
+      </PageHeader>
 
+      <div className="space-y-6">
         {/* Device status */}
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted">
-              <Smartphone className="h-4 w-4 text-foreground" />
+        <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+              <Smartphone className="h-4 w-4" />
             </div>
-            <div>
-              <p className="text-sm font-medium text-foreground">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900">
                 {devicesCount > 0
                   ? `Подключено устройств: ${devicesCount}`
                   : "Мобильное устройство не подключено"}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-slate-500 mt-0.5">
                 {testResult ||
                   (devicesCount > 0
                     ? "Уведомления приходят в приложение «DashAdmin Владелец»"
@@ -305,137 +264,144 @@ export default function ClubNotificationsSettingsPage({
           <span
             className={cn(
               "h-2.5 w-2.5 shrink-0 rounded-full",
-              devicesCount > 0 ? "bg-emerald-500" : "bg-muted-foreground/40"
+              devicesCount > 0 ? "bg-emerald-500" : "bg-slate-300"
             )}
           />
         </div>
 
-        {/* Manager personal notifications */}
-        <section className="rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
-            <div className="flex items-center gap-3">
-              <Bell className="h-4 w-4 text-foreground" />
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                  Мои уведомления (владелец / управляющий)
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Персональные настройки для вашего аккаунта
-                </p>
-              </div>
-            </div>
-            <Toggle
-              checked={managerPrefs.enabled}
-              onChange={(enabled) => updateManager({ enabled })}
-            />
-          </div>
-
-          <div className="divide-y divide-border">
-            {MANAGER_EVENT_ITEMS.map((item) => (
-              <div
-                key={item.key}
-                className={cn(
-                  "flex items-center justify-between gap-4 px-5 py-3.5 transition-opacity",
-                  !managerPrefs.enabled && "opacity-50"
-                )}
-              >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Manager personal notifications */}
+          <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Bell className="h-4 w-4 text-slate-500 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">{item.title}</p>
-                  <p className="text-xs text-muted-foreground">{item.description}</p>
-                </div>
-                <Toggle
-                  checked={managerPrefs.events[item.key]}
-                  disabled={!managerPrefs.enabled}
-                  onChange={(val) => toggleManagerEvent(item.key, val)}
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* Quiet hours */}
-          <div
-            className={cn(
-              "border-t border-border px-5 py-4 transition-opacity",
-              !managerPrefs.enabled && "opacity-50"
-            )}
-          >
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2.5">
-                <Moon className="h-4 w-4 text-muted-foreground" />
-                <div>
-                  <p className="text-sm font-medium text-foreground">Тихие часы</p>
-                  <p className="text-xs text-muted-foreground">
-                    Не беспокоить рабочими пушами в выбранное время (по времени клуба)
+                  <h2 className="text-base font-bold text-slate-900">
+                    Мои уведомления
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Персональные настройки владельца / управляющего
                   </p>
                 </div>
               </div>
-              <Toggle
-                checked={managerPrefs.quietHoursEnabled}
-                disabled={!managerPrefs.enabled}
-                onChange={(quietHoursEnabled) => updateManager({ quietHoursEnabled })}
+              <Switch
+                checked={managerPrefs.enabled}
+                onCheckedChange={(enabled) => updateManager({ enabled })}
+                className="data-[state=checked]:bg-slate-900"
               />
             </div>
 
-            {managerPrefs.quietHoursEnabled && (
-              <div className="mt-3 flex items-center gap-3 pl-6">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">С</span>
-                  <Input
-                    type="time"
-                    value={managerPrefs.quietStart}
+            <div className="divide-y divide-slate-100">
+              {MANAGER_EVENT_ITEMS.map((item) => (
+                <div
+                  key={item.key}
+                  className={cn(
+                    "flex items-center justify-between gap-4 px-5 py-3.5 transition-opacity",
+                    !managerPrefs.enabled && "opacity-50"
+                  )}
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900">{item.title}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">{item.description}</p>
+                  </div>
+                  <Switch
+                    checked={managerPrefs.events[item.key]}
                     disabled={!managerPrefs.enabled}
-                    onChange={(e) => updateManager({ quietStart: e.target.value })}
-                    className="h-8 w-28 text-xs"
+                    onCheckedChange={(val) => toggleManagerEvent(item.key, val)}
+                    className="data-[state=checked]:bg-slate-900 shrink-0"
                   />
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">До</span>
-                  <Input
-                    type="time"
-                    value={managerPrefs.quietEnd}
-                    disabled={!managerPrefs.enabled}
-                    onChange={(e) => updateManager({ quietEnd: e.target.value })}
-                    className="h-8 w-28 text-xs"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Employee notifications (controlled by manager for the club) */}
-        <section className="rounded-xl border border-border bg-card">
-          <div className="flex items-center gap-3 border-b border-border px-5 py-4">
-            <Users className="h-4 w-4 text-foreground" />
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">
-                Уведомления сотрудникам клуба
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Что отправлять в приложение «DashAdmin Сотрудник» (настраивается для всего клуба)
-              </p>
+              ))}
             </div>
-          </div>
 
-          <div className="divide-y divide-border">
-            {EMPLOYEE_EVENT_ITEMS.map((item) => (
-              <div
-                key={item.key}
-                className="flex items-center justify-between gap-4 px-5 py-3.5"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">{item.title}</p>
-                  <p className="text-xs text-muted-foreground">{item.description}</p>
+            {/* Quiet hours */}
+            <div
+              className={cn(
+                "border-t border-slate-100 bg-slate-50/50 px-5 py-4 transition-opacity",
+                !managerPrefs.enabled && "opacity-50"
+              )}
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Moon className="h-4 w-4 text-slate-500 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900">Тихие часы</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Не беспокоить рабочими пушами в выбранное время (по времени клуба)
+                    </p>
+                  </div>
                 </div>
-                <Toggle
-                  checked={employeeSettings[item.key]}
-                  onChange={(val) => toggleEmployeeEvent(item.key, val)}
+                <Switch
+                  checked={managerPrefs.quietHoursEnabled}
+                  disabled={!managerPrefs.enabled}
+                  onCheckedChange={(quietHoursEnabled) => updateManager({ quietHoursEnabled })}
+                  className="data-[state=checked]:bg-slate-900 shrink-0"
                 />
               </div>
-            ))}
-          </div>
-        </section>
+
+              {managerPrefs.quietHoursEnabled && (
+                <div className="mt-3.5 flex flex-wrap items-center gap-3 pl-6">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500">С</span>
+                    <Input
+                      type="time"
+                      value={managerPrefs.quietStart}
+                      disabled={!managerPrefs.enabled}
+                      onChange={(e) => updateManager({ quietStart: e.target.value })}
+                      className="h-9 w-28 rounded-xl border-slate-200 bg-white text-xs"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500">До</span>
+                    <Input
+                      type="time"
+                      value={managerPrefs.quietEnd}
+                      disabled={!managerPrefs.enabled}
+                      onChange={(e) => updateManager({ quietEnd: e.target.value })}
+                      className="h-9 w-28 rounded-xl border-slate-200 bg-white text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Employee notifications */}
+          <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="flex items-center gap-2.5 border-b border-slate-100 px-5 py-4">
+              <Users className="h-4 w-4 text-slate-500 shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-slate-900">
+                  Уведомления сотрудникам
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Приложение «DashAdmin Сотрудник» (для всего клуба)
+                </p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {EMPLOYEE_EVENT_ITEMS.map((item) => (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between gap-4 px-5 py-3.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900">{item.title}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">{item.description}</p>
+                  </div>
+                  <Switch
+                    checked={employeeSettings[item.key]}
+                    onCheckedChange={(val) => toggleEmployeeEvent(item.key, val)}
+                    className="data-[state=checked]:bg-slate-900 shrink-0"
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
       </div>
     </PageShell>
   );
 }
+

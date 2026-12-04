@@ -94,6 +94,7 @@ function SortableField({
     index,
     metric,
     accounts,
+    smartshellEnabled,
     isExpanded,
     onToggleExpand,
     onUpdate,
@@ -103,6 +104,7 @@ function SortableField({
     index: number
     metric: SystemMetric | undefined
     accounts: Account[]
+    smartshellEnabled: boolean
     isExpanded: boolean
     onToggleExpand: () => void
     onUpdate: (index: number, key: keyof TemplateField, value: any) => void
@@ -195,7 +197,7 @@ function SortableField({
                                 </span>
                             )}
 
-                            {hasSmartShell && (
+                            {smartshellEnabled && hasSmartShell && (
                                 <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700 font-medium">
                                     SmartShell
                                 </span>
@@ -326,29 +328,31 @@ function SortableField({
                             </div>
                         )}
 
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-medium text-slate-600">Источник в SmartShell API</Label>
-                            <Select
-                                value={field.smartshell_source || 'none'}
-                                onValueChange={(val) => onUpdate(index, 'smartshell_source', val === 'none' ? undefined : val)}
-                            >
-                                <SelectTrigger className="h-10 rounded-xl bg-white border-slate-200 text-sm">
-                                    <SelectValue placeholder="Ввод вручную" />
-                                </SelectTrigger>
-                                <SelectContent className="rounded-xl border-slate-200">
-                                    {SMARTSHELL_REPORT_SOURCES.map((src) => (
-                                        <SelectItem key={src.value} value={src.value} className="rounded-lg">
-                                            {src.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <p className="text-[11px] text-slate-500">
-                                {hasSmartShell
-                                    ? "Значение подтягивается автоматически из SmartShell API."
-                                    : "Сотрудники заполняют поле вручную при закрытии смены."}
-                            </p>
-                        </div>
+                        {smartshellEnabled && (
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-medium text-slate-600">Источник в SmartShell API</Label>
+                                <Select
+                                    value={field.smartshell_source || 'none'}
+                                    onValueChange={(val) => onUpdate(index, 'smartshell_source', val === 'none' ? undefined : val)}
+                                >
+                                    <SelectTrigger className="h-10 rounded-xl bg-white border-slate-200 text-sm">
+                                        <SelectValue placeholder="Ввод вручную" />
+                                    </SelectTrigger>
+                                    <SelectContent className="rounded-xl border-slate-200">
+                                        {SMARTSHELL_REPORT_SOURCES.map((src) => (
+                                            <SelectItem key={src.value} value={src.value} className="rounded-lg">
+                                                {src.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <p className="text-[11px] text-slate-500">
+                                    {hasSmartShell
+                                        ? "Значение подтягивается автоматически из SmartShell API."
+                                        : "Сотрудники заполняют поле вручную при закрытии смены."}
+                                </p>
+                            </div>
+                        )}
                     </div>
 
                     {/* Right: Visibility & Rules */}
@@ -410,6 +414,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
     const [selectedFields, setSelectedFields] = useState<TemplateField[]>([])
     const [savedFieldsSnapshot, setSavedFieldsSnapshot] = useState("[]")
     const [accounts, setAccounts] = useState<Account[]>([])
+    const [smartshellEnabled, setSmartshellEnabled] = useState(false)
     const [isLoading, setIsLoading] = useState(true)
     const [isSaving, setIsSaving] = useState(false)
     const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -451,6 +456,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
             if (res.ok && Array.isArray(data.systemMetrics)) {
                 setSystemMetrics(data.systemMetrics)
                 setAccounts(data.accounts || [])
+                setSmartshellEnabled(Boolean(data.smartshellEnabled))
 
                 if (data.currentTemplate && Array.isArray(data.currentTemplate.schema)) {
                     // Ensure all fields have an id for dnd-kit
@@ -696,7 +702,11 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
         <PageShell maxWidth="6xl" className={hasUnsavedChanges ? "pb-24 md:pb-12" : undefined}>
             <PageHeader
                 title="Настройка отчёта"
-                description="Конструктор полей для открытия и закрытия смены: порядок, счета и синхронизация"
+                description={
+                    smartshellEnabled
+                        ? "Конструктор полей для открытия и закрытия смены: порядок, счета и синхронизация"
+                        : "Конструктор полей для открытия и закрытия смены: порядок и счета"
+                }
             >
                 {hasUnsavedChanges && (
                     <Badge variant="outline" className="hidden sm:inline-flex bg-amber-50 text-amber-700 border-amber-200 rounded-lg px-2.5 py-1 text-xs font-medium">
@@ -779,6 +789,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
                                             index={index}
                                             metric={getMetricInfo(field.metric_key)}
                                             accounts={accounts}
+                                            smartshellEnabled={smartshellEnabled}
                                             isExpanded={!!expandedIds[field.id]}
                                             onToggleExpand={() =>
                                                 setExpandedIds((prev) => ({

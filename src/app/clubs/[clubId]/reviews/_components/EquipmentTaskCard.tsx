@@ -75,9 +75,8 @@ export function EquipmentTaskCard({
   return (
     <div
       className={cn(
-        "bg-white transition-all overflow-hidden rounded-2xl border border-slate-200 shadow-sm",
-        "sm:rounded-xl",
-        isExpanded ? "border-slate-300 shadow-md" : "hover:border-slate-300",
+        "bg-white transition-colors overflow-hidden rounded-2xl border border-slate-200",
+        isExpanded ? "border-slate-300" : "hover:border-slate-300",
       )}
     >
       {/* Summary Row */}
@@ -95,32 +94,35 @@ export function EquipmentTaskCard({
             />
           )}
           <div className="min-w-0 flex-1">
-            <div className="flex items-start gap-2 mb-1 flex-wrap">
-              <span className="font-semibold text-[17px] leading-6 text-slate-950 break-words">
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <span className="font-semibold text-[15px] leading-6 text-slate-900 break-words">
                 {task.equipment_name}
               </span>
               {isLaundryItem && (
                 <Badge
                   variant="outline"
-                  className="border-violet-200 bg-violet-50 text-violet-700"
+                  className="border-slate-200 bg-slate-50 text-slate-700 font-medium text-[11px]"
                 >
                   Коврик
                 </Badge>
               )}
               {task.laundry_status && (
-                <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 border-0">
+                <Badge
+                  variant="outline"
+                  className="border-slate-200 bg-slate-100 text-slate-700 font-medium text-[11px]"
+                >
                   {getLaundryStatusLabel(task.laundry_status)}
                 </Badge>
               )}
             </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground flex-wrap">
+            <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
               {task.workstation_name && (
-                <span className="text-xs text-slate-600 bg-slate-100 px-2 py-1 rounded-md font-medium">
+                <span className="text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md font-medium">
                   {task.workstation_name}
                 </span>
               )}
-              <span className="text-xs text-slate-400">•</span>
-              <span className="text-xs text-slate-500 uppercase tracking-wide font-medium">
+              <span className="text-slate-300">•</span>
+              <span className="text-[11px] text-slate-500 uppercase tracking-wide font-medium">
                 {task.equipment_type_name || task.equipment_type || "Устройство"}
               </span>
             </div>
@@ -138,7 +140,7 @@ export function EquipmentTaskCard({
                       ? "На доработке"
                       : "—")}
                 </span>
-                <span className="mt-1 text-xs leading-4 text-slate-400">
+                <span className="mt-0.5 text-xs leading-4 text-slate-400">
                   {task.completed_at
                     ? format(new Date(task.completed_at), "dd.MM в HH:mm", {
                         locale: ru,
@@ -150,14 +152,14 @@ export function EquipmentTaskCard({
               </div>
               <div className="flex items-center gap-2">
                 {task.photos && task.photos.length > 0 && (
-                  <div className="inline-flex items-center gap-1.5 rounded-full px-1 text-blue-600">
-                    <Camera className="h-3.5 w-3.5" />
-                    <span className="text-xs font-semibold">
+                  <div className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-slate-600">
+                    <Camera className="h-3.5 w-3.5 text-slate-500" />
+                    <span className="text-xs font-medium tabular-nums">
                       {task.photos.length}
                     </span>
                   </div>
                 )}
-                <div className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400">
                   {isExpanded ? (
                     <ChevronUp className="h-4 w-4" />
                   ) : (
@@ -172,7 +174,7 @@ export function EquipmentTaskCard({
               task.verification_status === "PENDING") && (
               <div className="mt-2 flex items-center justify-between gap-3 text-xs">
                 {task.verification_status === "APPROVED" && (
-                  <div className="inline-flex max-w-full items-center text-[11px] font-medium leading-4 text-green-700">
+                  <div className="inline-flex max-w-full items-center text-[11px] font-medium leading-4 text-emerald-700">
                     Одобрено
                   </div>
                 )}
@@ -185,7 +187,9 @@ export function EquipmentTaskCard({
                   <div
                     className={cn(
                       "inline-flex max-w-full items-center text-[11px] font-medium leading-4",
-                      isResubmittedForReview ? "text-blue-600" : "text-slate-600",
+                      isResubmittedForReview
+                        ? "text-slate-900"
+                        : "text-slate-500",
                     )}
                   >
                     {isResubmittedForReview ? "После доработки" : "На проверке"}
@@ -204,12 +208,12 @@ export function EquipmentTaskCard({
               <div
                 className={cn(
                   "whitespace-nowrap text-xs font-medium",
-                  task.verification_status === "APPROVED" && "text-green-700",
+                  task.verification_status === "APPROVED" && "text-emerald-700",
                   task.verification_status === "REJECTED" && "text-amber-700",
                   task.verification_status === "PENDING" &&
                     (isResubmittedForReview
-                      ? "text-blue-600"
-                      : "text-slate-600"),
+                      ? "text-slate-900"
+                      : "text-slate-500"),
                 )}
               >
                 {task.verification_status === "APPROVED" && "Одобрено"}
@@ -238,16 +242,16 @@ export function EquipmentTaskCard({
               </div>
             </div>
 
-            <div className="flex items-center gap-3 pl-3 border-l border-slate-100">
+            <div className="flex items-center gap-2.5 pl-3 border-l border-slate-100">
               {task.photos && task.photos.length > 0 && (
-                <div className="inline-flex items-center gap-1 text-blue-600">
-                  <Camera className="h-3.5 w-3.5" />
-                  <span className="text-xs font-semibold">
+                <div className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-slate-600">
+                  <Camera className="h-3.5 w-3.5 text-slate-500" />
+                  <span className="text-xs font-medium tabular-nums">
                     {task.photos.length}
                   </span>
                 </div>
               )}
-              <div className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400">
                 {isExpanded ? (
                   <ChevronUp className="h-4 w-4" />
                 ) : (
@@ -261,8 +265,8 @@ export function EquipmentTaskCard({
 
       {/* Expanded Details */}
       {isExpanded && (
-        <div className="border-t bg-white p-6 sm:px-8 pb-8 animate-in slide-in-from-top-2 duration-200">
-          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.85fr)] gap-6">
+        <div className="border-t border-slate-100 bg-slate-50/40 p-4 sm:p-5 animate-in slide-in-from-top-2 duration-200">
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.85fr)] gap-5">
             {/* Photos section */}
             <div className="space-y-3">
               <div
@@ -272,20 +276,18 @@ export function EquipmentTaskCard({
                 )}
               >
                 {/* Latest submission */}
-                <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                  <div className="mb-3">
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                        {latestSubmission?.event_type === "RESUBMITTED"
-                          ? "После доработки"
-                          : "Фотоотчет"}
-                      </div>
-                      {formatTaskMessageStamp(latestSubmission?.created_at) && (
-                        <div className="mt-1 text-xs text-slate-400">
-                          {formatTaskMessageStamp(latestSubmission?.created_at)}
-                        </div>
-                      )}
+                <section className="rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      {latestSubmission?.event_type === "RESUBMITTED"
+                        ? "После доработки"
+                        : "Фотоотчет"}
                     </div>
+                    {formatTaskMessageStamp(latestSubmission?.created_at) && (
+                      <div className="text-xs text-slate-400">
+                        {formatTaskMessageStamp(latestSubmission?.created_at)}
+                      </div>
+                    )}
                   </div>
 
                   {(latestSubmission?.photos_before &&
@@ -306,14 +308,14 @@ export function EquipmentTaskCard({
                       {latestSubmission?.photos_before &&
                         latestSubmission.photos_before.length > 0 && (
                           <div className="space-y-2">
-                            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                              Состояние ДО
+                            <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                              До
                             </div>
                             <div className="flex flex-wrap gap-2">
                               {latestSubmission.photos_before.map((photo, i) => (
                                 <div
                                   key={`before-${i}`}
-                                  className="group relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-200 cursor-zoom-in transition-all hover:ring-2 hover:ring-slate-300"
+                                  className="group relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200 cursor-zoom-in transition-all hover:ring-slate-400"
                                   onClick={(e) =>
                                     openImage(
                                       photo,
@@ -327,8 +329,8 @@ export function EquipmentTaskCard({
                                     alt={`До ${i + 1}`}
                                     className="h-full w-full object-cover"
                                   />
-                                  <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/10 group-hover:opacity-100">
-                                    <Eye className="h-5 w-5 text-white drop-shadow-md" />
+                                  <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/15 group-hover:opacity-100">
+                                    <Eye className="h-5 w-5 text-white" />
                                   </div>
                                 </div>
                               ))}
@@ -337,12 +339,12 @@ export function EquipmentTaskCard({
                         )}
 
                       <div className="space-y-2">
-                        <div className="text-[10px] font-bold text-emerald-600/70 uppercase tracking-widest">
-                          {latestSubmission?.photos_before &&
-                          latestSubmission.photos_before.length > 0
-                            ? "Результат ПОСЛЕ"
-                            : "ФОТООТЧЕТ"}
-                        </div>
+                        {latestSubmission?.photos_before &&
+                          latestSubmission.photos_before.length > 0 && (
+                            <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                              После
+                            </div>
+                          )}
                         <div className="flex flex-wrap gap-2">
                           {(latestSubmission?.photos_after?.length
                             ? latestSubmission.photos_after
@@ -350,7 +352,7 @@ export function EquipmentTaskCard({
                           ).map((photo, i) => (
                             <div
                               key={`after-${i}`}
-                              className="group relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-2xl bg-emerald-50/50 ring-1 ring-emerald-200/50 cursor-zoom-in transition-all hover:ring-2 hover:ring-emerald-300"
+                              className="group relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200 cursor-zoom-in transition-all hover:ring-slate-400"
                               onClick={(e) =>
                                 openImage(
                                   photo,
@@ -366,8 +368,8 @@ export function EquipmentTaskCard({
                                 alt={`После ${i + 1}`}
                                 className="h-full w-full object-cover"
                               />
-                              <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/10 group-hover:opacity-100">
-                                <Eye className="h-5 w-5 text-white drop-shadow-md" />
+                              <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/15 group-hover:opacity-100">
+                                <Eye className="h-5 w-5 text-white" />
                               </div>
                             </div>
                           ))}
@@ -375,7 +377,7 @@ export function EquipmentTaskCard({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-sm text-slate-500">
+                    <div className="flex h-20 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-xs text-slate-500">
                       Нет фото
                     </div>
                   )}
@@ -391,18 +393,16 @@ export function EquipmentTaskCard({
 
                 {/* Previous submission */}
                 {previousSubmission && (
-                  <section className="rounded-2xl border border-amber-200 bg-amber-50/25 p-4 shadow-sm sm:p-5">
-                    <div className="mb-3">
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700">
-                          Предыдущая попытка
-                        </div>
-                        {formatTaskMessageStamp(previousSubmission.created_at) && (
-                          <div className="mt-1 text-xs text-amber-700/70">
-                            {formatTaskMessageStamp(previousSubmission.created_at)}
-                          </div>
-                        )}
+                  <section className="rounded-xl border border-slate-200 bg-white/80 p-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        Предыдущая попытка
                       </div>
+                      {formatTaskMessageStamp(previousSubmission.created_at) && (
+                        <div className="text-xs text-slate-400">
+                          {formatTaskMessageStamp(previousSubmission.created_at)}
+                        </div>
+                      )}
                     </div>
 
                     {(previousSubmission?.photos_before &&
@@ -423,15 +423,15 @@ export function EquipmentTaskCard({
                         {previousSubmission?.photos_before &&
                           previousSubmission.photos_before.length > 0 && (
                             <div className="space-y-2">
-                              <div className="text-[10px] font-bold text-amber-700/50 uppercase tracking-widest">
-                                Состояние ДО
+                              <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                                До
                               </div>
                               <div className="flex flex-wrap gap-2">
                                 {previousSubmission.photos_before.map(
                                   (photo, i) => (
                                     <div
                                       key={`prev-before-${i}`}
-                                      className="group relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-2xl bg-white ring-1 ring-amber-200 cursor-zoom-in transition-all hover:ring-2 hover:ring-amber-300"
+                                      className="group relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200 cursor-zoom-in transition-all hover:ring-slate-400"
                                       onClick={(e) =>
                                         openImage(
                                           photo,
@@ -443,10 +443,10 @@ export function EquipmentTaskCard({
                                       <img
                                         src={photo}
                                         alt={`До ${i + 1}`}
-                                        className="h-full w-full object-cover opacity-75"
+                                        className="h-full w-full object-cover opacity-80"
                                       />
-                                      <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/10 group-hover:opacity-100">
-                                        <Eye className="h-5 w-5 text-white drop-shadow-md" />
+                                      <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/15 group-hover:opacity-100">
+                                        <Eye className="h-5 w-5 text-white" />
                                       </div>
                                     </div>
                                   ),
@@ -456,12 +456,12 @@ export function EquipmentTaskCard({
                           )}
 
                         <div className="space-y-2">
-                          <div className="text-[10px] font-bold text-amber-700/70 uppercase tracking-widest">
-                            {previousSubmission?.photos_before &&
-                            previousSubmission.photos_before.length > 0
-                              ? "Результат ПОСЛЕ"
-                              : "ФОТООТЧЕТ"}
-                          </div>
+                          {previousSubmission?.photos_before &&
+                            previousSubmission.photos_before.length > 0 && (
+                              <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                                После
+                              </div>
+                            )}
                           <div className="flex flex-wrap gap-2">
                             {(previousSubmission?.photos_after?.length
                               ? previousSubmission.photos_after
@@ -469,7 +469,7 @@ export function EquipmentTaskCard({
                             ).map((photo, i) => (
                               <div
                                 key={`prev-after-${i}`}
-                                className="group relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-2xl bg-white ring-1 ring-amber-200 cursor-zoom-in transition-all hover:ring-2 hover:ring-amber-300"
+                                className="group relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200 cursor-zoom-in transition-all hover:ring-slate-400"
                                 onClick={(e) =>
                                   openImage(
                                     photo,
@@ -483,10 +483,10 @@ export function EquipmentTaskCard({
                                 <img
                                   src={photo}
                                   alt={`После ${i + 1}`}
-                                  className="h-full w-full object-cover opacity-75"
+                                  className="h-full w-full object-cover opacity-80"
                                 />
-                                <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/10 group-hover:opacity-100">
-                                  <Eye className="h-5 w-5 text-white drop-shadow-md" />
+                                <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all group-hover:bg-black/15 group-hover:opacity-100">
+                                  <Eye className="h-5 w-5 text-white" />
                                 </div>
                               </div>
                             ))}
@@ -494,13 +494,13 @@ export function EquipmentTaskCard({
                         </div>
                       </div>
                     ) : (
-                      <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-amber-200 bg-white/70 text-sm text-amber-700/70">
+                      <div className="flex h-20 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-xs text-slate-500">
                         Ранее фото не были приложены
                       </div>
                     )}
 
                     {previousSubmission.task_notes && (
-                      <div className="mt-3 border-t border-amber-200/70 pt-3">
+                      <div className="mt-3 border-t border-slate-100 pt-3">
                         <p className="text-sm leading-6 text-slate-700">
                           {previousSubmission.task_notes}
                         </p>
@@ -512,24 +512,24 @@ export function EquipmentTaskCard({
             </div>
 
             {/* Actions & Comments */}
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {latestRejection?.note && (
-                <div className="bg-amber-50 p-3 rounded-lg border border-amber-100 shadow-sm">
-                  <div className="mb-2 flex items-start justify-between gap-3">
-                    <div className="text-[10px] text-amber-600 uppercase tracking-wider font-bold">
+                <div className="bg-amber-50/60 p-3 rounded-xl border border-amber-200/80">
+                  <div className="mb-1.5 flex items-start justify-between gap-3">
+                    <div className="text-[10px] text-amber-700 uppercase tracking-wider font-semibold">
                       Ранее отправлено на доработку
                     </div>
                     {formatTaskMessageStamp(latestRejection.created_at) && (
-                      <span className="shrink-0 text-[11px] text-amber-700/60">
+                      <span className="shrink-0 text-[11px] text-amber-700/70">
                         {formatTaskMessageStamp(latestRejection.created_at)}
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-amber-800 italic">
+                  <p className="text-sm text-amber-900">
                     &ldquo;{latestRejection.note}&rdquo;
                   </p>
                   {latestRejection.photos && latestRejection.photos.length > 0 && (
-                    <div className="mt-3 grid grid-cols-4 gap-2">
+                    <div className="mt-2.5 grid grid-cols-4 gap-2">
                       {latestRejection.photos.map((url, i) => (
                         <div
                           key={i}
@@ -552,13 +552,13 @@ export function EquipmentTaskCard({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider">
+                  <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
                     {equipmentTab === "active"
                       ? "Причина возврата"
                       : "Комментарий к решению"}
                   </div>
                   {task.verified_by_name && (
-                    <div className="flex items-center gap-1 text-[10px] text-muted-foreground bg-slate-50 px-1.5 py-0.5 rounded">
+                    <div className="flex items-center gap-1 text-[11px] text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                       <User className="h-3 w-3" />
                       <span>{task.verified_by_name}</span>
                     </div>
@@ -576,24 +576,24 @@ export function EquipmentTaskCard({
                       : latestRejection?.note || task.verification_note || ""
                   }
                   onChange={(e) => setComment(e.target.value)}
-                  className="bg-white min-h-[80px] resize-none text-sm"
+                  className="bg-white border-slate-200 rounded-xl min-h-[76px] resize-none text-sm"
                   disabled={equipmentTab === "history"}
                 />
 
                 {equipmentTab === "active" && (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     <div className="flex items-center gap-2">
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-8 rounded-lg border-slate-200 text-slate-600 hover:bg-slate-50"
+                        className="h-8 rounded-lg border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 text-xs"
                         onClick={() =>
                           document
                             .getElementById(`rework-photo-input-${task.id}`)
                             ?.click()
                         }
                       >
-                        <Camera className="mr-2 h-4 w-4" />
+                        <Camera className="mr-1.5 h-3.5 w-3.5" />
                         Прикрепить фото (доработка)
                       </Button>
                       <input
@@ -621,7 +621,7 @@ export function EquipmentTaskCard({
                         {reworkPhotosPreviews.map((url, idx) => (
                           <div
                             key={idx}
-                            className="relative h-16 w-16 rounded-lg overflow-hidden border border-slate-200 group"
+                            className="relative h-14 w-14 rounded-lg overflow-hidden border border-slate-200 group"
                           >
                             <img
                               src={url}
@@ -629,7 +629,7 @@ export function EquipmentTaskCard({
                               className="h-full w-full object-cover"
                             />
                             <button
-                              className="absolute top-1 right-1 h-5 w-5 bg-black/50 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                              className="absolute top-1 right-1 h-5 w-5 bg-black/60 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                               onClick={() => {
                                 setReworkPhotos((prev) =>
                                   prev.filter((_, i) => i !== idx),
@@ -651,11 +651,11 @@ export function EquipmentTaskCard({
 
               {/* Action buttons — active tab */}
               {equipmentTab === "active" && (
-                <div className="flex flex-col gap-3 pt-2">
+                <div className="flex flex-col gap-2.5 pt-1">
                   {isLaundryItem && (
                     <Button
                       variant="outline"
-                      className="w-full border-violet-200 text-violet-700 hover:bg-violet-50 hover:text-violet-800 h-12 md:h-9 font-semibold"
+                      className="w-full rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 h-10 md:h-9 font-medium text-sm"
                       onClick={() => onSendToLaundry(task)}
                       disabled={
                         isSubmittingTask || Boolean(task.laundry_request_id)
@@ -666,10 +666,10 @@ export function EquipmentTaskCard({
                         : "Отправить в стирку"}
                     </Button>
                   )}
-                  <div className="flex flex-row gap-3">
+                  <div className="flex flex-row gap-2.5">
                     <Button
                       variant="outline"
-                      className="flex-1 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 h-12 md:h-9 font-semibold"
+                      className="flex-1 rounded-xl border-rose-200 bg-white text-rose-600 hover:bg-rose-50 hover:text-rose-700 h-10 md:h-9 font-medium text-sm"
                       onClick={() => onVerify(task, "REJECT")}
                       disabled={isSubmittingTask || !comment.trim()}
                     >
@@ -677,7 +677,7 @@ export function EquipmentTaskCard({
                     </Button>
                     <div className="flex-1 space-y-1">
                       <Button
-                        className="w-full bg-slate-900 text-white hover:bg-slate-800 shadow-sm h-12 md:h-9 font-semibold"
+                        className="w-full rounded-xl bg-slate-900 text-white hover:bg-slate-800 h-10 md:h-9 font-medium text-sm"
                         onClick={() => onVerify(task, "APPROVE")}
                         disabled={
                           isSubmittingTask ||
@@ -692,7 +692,7 @@ export function EquipmentTaskCard({
                         Одобрить
                       </Button>
                       {task.verification_status === "REJECTED" && (
-                        <div className="text-[11px] font-semibold text-amber-700 text-center">
+                        <div className="text-[11px] font-medium text-amber-700 text-center">
                           Ждём пересдачи после доработки
                         </div>
                       )}
@@ -704,10 +704,10 @@ export function EquipmentTaskCard({
               {/* Action buttons — history tab */}
               {equipmentTab === "history" &&
                 task.verification_status === "APPROVED" && (
-                  <div className="pt-2">
+                  <div className="pt-1">
                     <Button
                       variant="outline"
-                      className="w-full border-slate-200 text-slate-700 hover:bg-slate-50 h-12 md:h-9 font-semibold"
+                      className="w-full rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50 h-10 md:h-9 font-medium text-sm"
                       onClick={() => onRevert(task)}
                       disabled={isSubmittingTask}
                     >

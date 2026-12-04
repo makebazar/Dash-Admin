@@ -65,10 +65,20 @@ export async function GET(
       [clubId],
     );
 
+    // 4. Check whether SmartShell integration is enabled for this club
+    const clubResult = await query(
+      `SELECT inventory_settings FROM clubs WHERE id = $1`,
+      [clubId],
+    );
+    const smartshellEnabled = Boolean(
+      clubResult.rows[0]?.inventory_settings?.smartshell_integration_enabled,
+    );
+
     return NextResponse.json({
       systemMetrics: systemMetrics,
       currentTemplate: templateResult.rows[0] || null,
       accounts: accountsResult.rows,
+      smartshellEnabled,
     });
   } catch (error: any) {
     const status = error?.status;

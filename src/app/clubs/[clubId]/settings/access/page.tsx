@@ -14,7 +14,6 @@ import {
   DollarSign,
   Info,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -33,7 +32,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { PageShell, PageHeader } from "@/components/layout/PageShell";
+import {
+  PageShell,
+  PageHeader,
+  PageSkeleton,
+  EmptyState,
+} from "@/components/layout/PageShell";
 
 type AccessLevel = "none" | "view" | "edit";
 
@@ -258,138 +262,185 @@ export default function AccessSettingsPage({
   };
 
   const selectedRole = roles.find((r) => r.id === selectedRoleId);
+  const isEmployeeOnly = !!selectedRole?.employee_access_settings.employee_only;
+  const isFullAccess = !!selectedRole?.employee_access_settings.is_full_access;
+  const cabinetModulesDisabled = !canEdit || isEmployeeOnly || isFullAccess;
 
   if (isLoading && roles.length === 0) {
     return (
-      <PageShell maxWidth="4xl">
-        <div className="flex h-96 items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-        </div>
+      <PageShell maxWidth="6xl">
+        <PageHeader
+          title="Доступ и роли"
+          description="Настройте права для кастомизируемых ролей в вашем клубе"
+        />
+        <PageSkeleton />
       </PageShell>
     );
   }
 
   return (
-    <PageShell maxWidth="5xl">
+    <PageShell maxWidth="6xl">
       <PageHeader
-        title="Управление доступом"
+        title="Доступ и роли"
         description="Настройте права для кастомизируемых ролей в вашем клубе"
-      />
+        hideMobileBar
+      >
+        <div className="flex items-center gap-2">
+          {!canEdit && (
+            <Badge
+              variant="outline"
+              className="border-slate-200 bg-slate-50 text-slate-600 font-medium"
+            >
+              Только просмотр
+            </Badge>
+          )}
+          {isSaving ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Сохранение…
+            </span>
+          ) : saveSuccess ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-900">
+              <Check className="h-3.5 w-3.5" />
+              Сохранено
+            </span>
+          ) : null}
+        </div>
+      </PageHeader>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-32">
-        {/* Roles List */}
-        <div className="lg:col-span-4 space-y-4">
-          <h3 className="text-sm font-semibold text-slate-900 px-1">
-            Настраиваемые роли
-          </h3>
+      {roles.length === 0 ? (
+        <EmptyState
+          title="Нет настраиваемых ролей"
+          description="Обратитесь к главному администратору, чтобы добавить роли для настройки в клубе."
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-16">
+          {/* Roles List */}
+          <div className="lg:col-span-4 space-y-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-1">
+              Настраиваемые роли ({roles.length})
+            </h3>
 
-          {roles.length === 0 ? (
-            <div className="p-6 bg-slate-50 border border-slate-100 rounded-3xl text-center">
-              <Shield className="h-8 w-8 mx-auto text-slate-300 mb-3" />
-              <p className="text-sm text-slate-500">
-                Нет кастомизируемых ролей. Обратитесь к главному администратору.
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+              {roles.map((role) => {
+                const isSelected = selectedRoleId === role.id;
+                const roleEmployeeOnly =
+                  !!role.employee_access_settings.employee_only;
+                const roleFullAccess =
+                  !!role.employee_access_settings.is_full_access;
+
+                return (
+                  <button
+                    key={role.id}
+                    type="button"
+                    onClick={() => setSelectedRoleId(role.id)}
+                    className={cn(
+                      "w-full text-left p-3.5 rounded-2xl border transition-colors",
+                      isSelected
+                        ? "bg-slate-900 border-slate-900 text-white"
+                        : "bg-white border-slate-200 hover:border-slate-300 text-slate-900",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Shield
+                          className={cn(
+                            "h-4 w-4 shrink-0",
+                            isSelected ? "text-slate-300" : "text-slate-400",
+                          )}
+                        />
+                        <span className="text-sm font-semibold truncate">
+                          {role.name}
+                        </span>
+                      </div>
+                      {roleFullAccess ? (
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "shrink-0 text-[10px] font-medium",
+                            isSelected
+                              ? "border-slate-700 bg-slate-800 text-slate-200"
+                              : "border-slate-200 bg-slate-50 text-slate-700",
+                          )}
+                        >
+                          Полный доступ
+                        </Badge>
+                      ) : roleEmployeeOnly ? (
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "shrink-0 text-[10px] font-medium",
+                            isSelected
+                              ? "border-slate-700 bg-slate-800 text-slate-200"
+                              : "border-slate-200 bg-slate-50 text-slate-700",
+                          )}
+                        >
+                          Только смена
+                        </Badge>
+                      ) : null}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="bg-slate-50/70 border border-slate-200 p-4 rounded-2xl space-y-1.5">
+              <div className="flex items-center gap-2 text-slate-700">
+                <Info className="h-4 w-4 shrink-0" />
+                <h4 className="text-xs font-semibold uppercase tracking-wider">
+                  Подсказка
+                </h4>
+              </div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {!canEdit
+                  ? "У вас доступ только для просмотра. Изменять права может только владелец."
+                  : "Изменения сохраняются автоматически и применяются только к этому клубу."}
               </p>
             </div>
-          ) : (
-            <div className="space-y-2">
-              {roles.map((role) => (
-                <div
-                  key={role.id}
-                  onClick={() => setSelectedRoleId(role.id)}
-                  className={cn(
-                    "group cursor-pointer p-4 rounded-2xl border transition-all",
-                    selectedRoleId === role.id
-                      ? "bg-slate-900 border-slate-900 text-white shadow-lg"
-                      : "bg-white border-slate-200 hover:border-slate-300 text-slate-900",
-                  )}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-3">
-                      <Shield
-                        className={cn(
-                          "h-4 w-4",
-                          selectedRoleId === role.id
-                            ? "text-slate-400"
-                            : "text-slate-400",
-                        )}
-                      />
-                      <h3 className="font-bold tracking-tight">{role.name}</h3>
-                    </div>
-                  </div>
-                  {role.employee_access_settings.employee_only && (
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "text-[9px] border-amber-500/50 text-amber-500",
-                        selectedRoleId === role.id &&
-                          "border-amber-400 text-amber-400",
-                      )}
-                    >
-                      Только смена
-                    </Badge>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="bg-slate-50/50 border border-slate-100 p-5 rounded-3xl space-y-3 mt-8">
-            <div className="flex items-center gap-2 text-slate-700">
-              <Info className="h-4 w-4" />
-              <h4 className="text-sm font-medium">Подсказка</h4>
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {!canEdit
-                ? "У вас доступ только для просмотра. Изменять права может только владелец."
-                : "Эти изменения применяются только к вашему клубу. Глобальные роли не затрагиваются."}
-            </p>
           </div>
-        </div>
 
-        {/* Settings Editor */}
-        <div className="lg:col-span-8">
-          {selectedRole ? (
-            <Card className="rounded-3xl border-slate-200 shadow-sm overflow-hidden bg-white">
-              <CardHeader className="bg-slate-50/50 border-b border-slate-100 p-8">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="h-12 w-12 rounded-2xl bg-black flex items-center justify-center text-white">
-                      <Shield className="h-6 w-6" />
-                    </div>
+          {/* Settings Editor */}
+          <div className="lg:col-span-8">
+            {selectedRole ? (
+              <Card className="rounded-2xl border-slate-200 shadow-none overflow-hidden bg-white">
+                <CardHeader className="border-b border-slate-100 px-6 py-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <CardTitle className="text-2xl font-bold">
+                      <CardTitle className="text-lg font-semibold text-slate-900">
                         {selectedRole.name}
                       </CardTitle>
-                      <CardDescription>
-                        Локальная матрица прав доступа к модулям
+                      <CardDescription className="text-xs text-slate-500 mt-0.5">
+                        Локальная матрица прав доступа к разделам клуба
                       </CardDescription>
                     </div>
+                    {isEmployeeOnly && (
+                      <Badge
+                        variant="outline"
+                        className="border-slate-200 bg-slate-50 text-slate-700"
+                      >
+                        Только кабинет сотрудника
+                      </Badge>
+                    )}
+                    {isFullAccess && (
+                      <Badge className="bg-slate-900 text-white hover:bg-slate-900">
+                        Полный доступ
+                      </Badge>
+                    )}
                   </div>
-                  {isSaving ? (
-                    <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-                  ) : saveSuccess ? (
-                    <div className="flex items-center gap-1.5 text-emerald-600 font-medium text-sm animate-in fade-in slide-in-from-right-2">
-                      <Check className="h-4 w-4" />
-                      Сохранено
-                    </div>
-                  ) : null}
-                </div>
-              </CardHeader>
-              <CardContent className="p-8">
-                <div className="space-y-12">
-                  {/* 0. Critical Access */}
+                </CardHeader>
+
+                <CardContent className="p-6 space-y-8">
+                  {/* 0. Режим доступа */}
                   <section>
                     <SectionHeader
                       icon={Settings2}
-                      title="Критический доступ"
+                      title="Режим доступа"
                     />
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <BooleanSettingItem
                         label="Только кабинет сотрудника"
                         description="Отключает доступ в управ-кабинет полностью."
-                        active={
-                          !!selectedRole.employee_access_settings.employee_only
-                        }
+                        active={isEmployeeOnly}
                         onToggle={(v) =>
                           handleUpdateSetting(
                             selectedRole.id,
@@ -403,9 +454,7 @@ export default function AccessSettingsPage({
                       <BooleanSettingItem
                         label="Полный доступ (Владелец)"
                         description="Переопределяет все флаги ниже, давая полные права на всё."
-                        active={
-                          !!selectedRole.employee_access_settings.is_full_access
-                        }
+                        active={isFullAccess}
                         onToggle={(v) =>
                           handleUpdateSetting(
                             selectedRole.id,
@@ -419,121 +468,49 @@ export default function AccessSettingsPage({
                     </div>
                   </section>
 
-                  {/* 1. Команда и HR */}
-                  <section>
-                    <SectionHeader icon={Users} title="Команда и HR" />
-                    <div className="space-y-3">
-                      {[
-                        "employees_access",
-                        "salaries_access",
-                        "schedule_access",
-                        "requests_access",
-                      ].map((key) => (
-                        <AccessLevelItem
-                          key={key}
-                          roleId={selectedRole.id}
-                          settingKey={key}
-                          settings={selectedRole.employee_access_settings}
-                          onUpdate={handleUpdateSetting}
-                          disabled={!canEdit}
+                  <hr className="border-slate-100" />
+
+                  {/* Кабинет управления */}
+                  <div className="space-y-6">
+                    {(isEmployeeOnly || isFullAccess) && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+                        {isFullAccess
+                          ? "Права разделов кабинета управления не требуются: для роли включён полный доступ."
+                          : "Разделы кабинета управления недоступны: для роли включён режим «Только кабинет сотрудника»."}
+                      </div>
+                    )}
+
+                    {CABINET_SECTIONS.map((section) => (
+                      <section key={section.title}>
+                        <SectionHeader
+                          icon={section.icon}
+                          title={section.title}
                         />
-                      ))}
-                    </div>
-                  </section>
-
-                  {/* 2. Операции и Смены */}
-                  <section>
-                    <SectionHeader icon={Clock} title="Операции и Смены" />
-                    <div className="space-y-3">
-                      {["shifts_access", "reviews_access", "tasks_access"].map(
-                        (key) => (
-                          <AccessLevelItem
-                            key={key}
-                            roleId={selectedRole.id}
-                            settingKey={key}
-                            settings={selectedRole.employee_access_settings}
-                            onUpdate={handleUpdateSetting}
-                            disabled={!canEdit}
-                          />
-                        ),
-                      )}
-                    </div>
-                  </section>
-
-                  {/* 3. Активы и Инфраструктура */}
-                  <section>
-                    <SectionHeader icon={Box} title="Активы и Инфраструктура" />
-                    <div className="space-y-3">
-                      {[
-                        "inventory_access",
-                        "equipment_access",
-                        "signage_access",
-                      ].map((key) => (
-                        <AccessLevelItem
-                          key={key}
-                          roleId={selectedRole.id}
-                          settingKey={key}
-                          settings={selectedRole.employee_access_settings}
-                          onUpdate={handleUpdateSetting}
-                          disabled={!canEdit}
-                        />
-                      ))}
-                    </div>
-                  </section>
-
-                  {/* 4. Финансы и Данные */}
-                  <section>
-                    <SectionHeader icon={DollarSign} title="Финансы и Данные" />
-                    <div className="space-y-3">
-                      {["finance_access", "dashboard_access", "kb_access"].map(
-                        (key) => (
-                          <AccessLevelItem
-                            key={key}
-                            roleId={selectedRole.id}
-                            settingKey={key}
-                            settings={selectedRole.employee_access_settings}
-                            onUpdate={handleUpdateSetting}
-                            disabled={!canEdit}
-                          />
-                        ),
-                      )}
-                    </div>
-                  </section>
-
-                  {/* 5. Настройки */}
-                  <section>
-                    <SectionHeader
-                      icon={Settings2}
-                      title="Системные Настройки"
-                    />
-                    <div className="space-y-3">
-                      {[
-                        "settings_general_access",
-                        "settings_salary_access",
-                        "settings_reports_access",
-                        "settings_checklists_access",
-                      ].map((key) => (
-                        <AccessLevelItem
-                          key={key}
-                          roleId={selectedRole.id}
-                          settingKey={key}
-                          settings={selectedRole.employee_access_settings}
-                          onUpdate={handleUpdateSetting}
-                          disabled={!canEdit}
-                        />
-                      ))}
-                    </div>
-                  </section>
+                        <div className="space-y-2.5">
+                          {section.keys.map((key) => (
+                            <AccessLevelItem
+                              key={key}
+                              roleId={selectedRole.id}
+                              settingKey={key}
+                              settings={selectedRole.employee_access_settings}
+                              onUpdate={handleUpdateSetting}
+                              disabled={cabinetModulesDisabled}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
 
                   <hr className="border-slate-100" />
 
-                  {/* Employee Shift Flags */}
+                  {/* Права в рабочем кабинете (смена) */}
                   <section>
                     <SectionHeader
                       icon={LayoutDashboard}
                       title="Права в рабочем кабинете (смена)"
                     />
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {Object.entries(EMPLOYEE_FLAGS).map(([key, config]) =>
                         config.type === "boolean" ? (
                           <BooleanSettingItem
@@ -568,34 +545,70 @@ export default function AccessSettingsPage({
                       )}
                     </div>
                   </section>
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="hidden h-full min-h-[500px] rounded-3xl border-2 border-dashed border-slate-200 bg-slate-50/50 md:flex flex-col items-center justify-center p-8 text-center">
-              <div className="h-16 w-16 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-300 mb-4 shadow-sm">
-                <Shield className="h-8 w-8" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-900">
-                Выберите роль
-              </h3>
-              <p className="text-sm text-slate-500 max-w-70 mt-1">
-                Выберите роль из списка слева, чтобы настроить её права для
-                вашего клуба
-              </p>
-            </div>
-          )}
+                </CardContent>
+              </Card>
+            ) : (
+              <EmptyState
+                title="Выберите роль"
+                description="Выберите роль из списка слева, чтобы настроить её права для вашего клуба."
+              />
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </PageShell>
   );
 }
 
-function SectionHeader({ icon: Icon, title }: { icon: any; title: string }) {
+const CABINET_SECTIONS = [
+  {
+    icon: Users,
+    title: "Команда и HR",
+    keys: [
+      "employees_access",
+      "salaries_access",
+      "schedule_access",
+      "requests_access",
+    ],
+  },
+  {
+    icon: Clock,
+    title: "Операции и смены",
+    keys: ["shifts_access", "reviews_access", "tasks_access"],
+  },
+  {
+    icon: Box,
+    title: "Активы и инфраструктура",
+    keys: ["inventory_access", "equipment_access", "signage_access"],
+  },
+  {
+    icon: DollarSign,
+    title: "Финансы и данные",
+    keys: ["finance_access", "dashboard_access", "kb_access"],
+  },
+  {
+    icon: Settings2,
+    title: "Системные настройки",
+    keys: [
+      "settings_general_access",
+      "settings_salary_access",
+      "settings_reports_access",
+      "settings_checklists_access",
+    ],
+  },
+] as const;
+
+function SectionHeader({
+  icon: Icon,
+  title,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+}) {
   return (
-    <div className="flex items-center gap-2 mb-6">
-      <Icon className="h-4 w-4 text-slate-400" />
-      <h4 className="text-xs font-bold uppercase tracking-widest text-slate-400">
+    <div className="flex items-center gap-2 mb-3">
+      <Icon className="h-3.5 w-3.5 text-slate-400" />
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
         {title}
       </h4>
     </div>
@@ -631,52 +644,57 @@ function AccessLevelItem({
   return (
     <div
       className={cn(
-        "flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border transition-colors",
+        "flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border transition-colors",
         disabled
-          ? "bg-slate-50/50 border-slate-100 opacity-70"
-          : "border-slate-200 bg-white shadow-sm hover:border-slate-300",
+          ? "bg-slate-50/70 border-slate-100 opacity-60"
+          : "border-slate-200 bg-white hover:border-slate-300",
       )}
     >
-      <div>
-        <Label className="text-sm font-bold">{config.label}</Label>
+      <div className="min-w-0">
+        <Label className="text-sm font-medium text-slate-900">
+          {config.label}
+        </Label>
         <p className="text-xs text-slate-500 mt-0.5">{config.desc}</p>
       </div>
 
       <div
         className={cn(
-          "flex bg-slate-100 p-1 rounded-xl shrink-0",
-          disabled && "opacity-50 pointer-events-none",
+          "inline-flex bg-slate-100 p-1 rounded-lg shrink-0 self-start sm:self-center",
+          disabled && "pointer-events-none",
         )}
       >
         <button
+          type="button"
           onClick={() => onUpdate(roleId, settingKey, "none")}
           className={cn(
-            "px-4 py-1.5 text-xs font-bold rounded-lg transition-all",
+            "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
             currentLevel === "none"
-              ? "bg-white text-slate-900 shadow-sm"
-              : "text-slate-500 hover:text-slate-700",
+              ? "bg-white text-slate-900"
+              : "text-slate-500 hover:text-slate-900",
           )}
         >
           Нет
         </button>
         <button
+          type="button"
           onClick={() => onUpdate(roleId, settingKey, "view")}
           className={cn(
-            "px-4 py-1.5 text-xs font-bold rounded-lg transition-all",
+            "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
             currentLevel === "view"
-              ? "bg-blue-50 text-blue-700 shadow-sm"
-              : "text-slate-500 hover:text-slate-700",
+              ? "bg-white text-slate-900 ring-1 ring-slate-300"
+              : "text-slate-500 hover:text-slate-900",
           )}
         >
           Чтение
         </button>
         <button
+          type="button"
           onClick={() => onUpdate(roleId, settingKey, "edit")}
           className={cn(
-            "px-4 py-1.5 text-xs font-bold rounded-lg transition-all",
+            "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
             currentLevel === "edit"
-              ? "bg-emerald-50 text-emerald-700 shadow-sm"
-              : "text-slate-500 hover:text-slate-700",
+              ? "bg-slate-900 text-white"
+              : "text-slate-500 hover:text-slate-900",
           )}
         >
           Полный
@@ -704,32 +722,32 @@ function BooleanSettingItem({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-4 p-4 rounded-2xl border transition-all",
+        "flex items-start justify-between gap-4 p-3.5 rounded-xl border transition-colors",
         disabled
-          ? "bg-slate-50/50 border-slate-100 opacity-70"
+          ? "bg-slate-50/70 border-slate-100 opacity-60"
           : active
-            ? "bg-white border-slate-200 shadow-sm"
-            : "bg-slate-50/50 border-slate-100 opacity-80",
+            ? "bg-white border-slate-200"
+            : "bg-slate-50/50 border-slate-200/80",
       )}
     >
       <div className="flex-1 space-y-1">
         <div
           className={cn(
-            "flex items-center gap-2",
+            "flex items-center gap-1.5",
             disabled && "pointer-events-none",
           )}
         >
           <Label
-            className="text-sm font-bold cursor-pointer"
+            className="text-sm font-medium text-slate-900 cursor-pointer"
             onClick={() => onToggle(!active)}
           >
             {label}
           </Label>
           {variant === "warning" && (
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
           )}
           {variant === "danger" && (
-            <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
+            <AlertTriangle className="h-3.5 w-3.5 text-rose-500 shrink-0" />
           )}
         </div>
         {description && (
@@ -742,12 +760,7 @@ function BooleanSettingItem({
         checked={active}
         onCheckedChange={onToggle}
         disabled={disabled}
-        className={cn(
-          active &&
-            variant === "warning" &&
-            "data-[state=checked]:bg-amber-500",
-          active && variant === "danger" && "data-[state=checked]:bg-rose-500",
-        )}
+        className="data-[state=checked]:bg-slate-900"
       />
     </div>
   );
@@ -771,16 +784,14 @@ function SelectSettingItem({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 p-4 rounded-2xl border transition-all",
+        "flex flex-col gap-2.5 p-3.5 rounded-xl border transition-colors",
         disabled
-          ? "bg-slate-50/50 border-slate-100 opacity-70"
-          : "bg-white border-slate-200 shadow-sm",
+          ? "bg-slate-50/70 border-slate-100 opacity-60"
+          : "bg-white border-slate-200",
       )}
     >
       <div className="flex-1 space-y-1">
-        <Label className={cn("text-sm font-bold", disabled && "opacity-70")}>
-          {label}
-        </Label>
+        <Label className="text-sm font-medium text-slate-900">{label}</Label>
         {description && (
           <p className="text-xs text-slate-500 leading-relaxed">
             {description}
@@ -788,7 +799,7 @@ function SelectSettingItem({
         )}
       </div>
       <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger className="h-10 bg-slate-50 border-slate-200 focus:bg-white transition-colors rounded-xl">
+        <SelectTrigger className="h-9 bg-white border-slate-200 rounded-lg text-sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent className="rounded-xl">

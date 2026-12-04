@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core'
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { EmptyState, PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell"
 
 interface ChecklistItemOption {
     label: string
@@ -108,12 +109,12 @@ function SortableItem({ item, index, totalItems, onUpdate, onRemove, onBulkUpdat
     }, [item.weight])
 
     return (
-        <div ref={setNodeRef} style={style} className="mb-4 overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm transition-all hover:border-slate-200 hover:shadow-md">
-            <div className="flex items-start p-6 md:p-8">
-                <div {...attributes} {...listeners} className="mt-1 mr-4 text-slate-300 hover:text-slate-600 transition-colors cursor-move touch-none hidden md:block">
-                    <GripVertical className="h-6 w-6" />
+        <div ref={setNodeRef} style={style} className="mb-3 overflow-hidden rounded-2xl border border-slate-200 bg-white transition-colors hover:border-slate-300">
+            <div className="flex items-start p-5 sm:p-6">
+                <div {...attributes} {...listeners} className="mt-1 mr-3.5 text-slate-300 hover:text-slate-600 transition-colors cursor-grab active:cursor-grabbing touch-none hidden md:block">
+                    <GripVertical className="h-5 w-5" />
                 </div>
-                <div className="flex-1 space-y-6 min-w-0">
+                <div className="flex-1 space-y-5 min-w-0">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
                             <Badge variant="outline" className="text-xs font-semibold bg-slate-50 border-slate-200 text-slate-600 rounded-lg px-2.5 py-0.5">
@@ -581,155 +582,166 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
         }
     }
 
-    if (isLoading) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin" /></div>
+    if (isLoading) {
+        return (
+            <PageShell maxWidth="6xl">
+                <PageSkeleton />
+            </PageShell>
+        )
+    }
 
     return (
-        <div className="min-h-screen bg-slate-50/30 pb-28 md:pb-24">
-            <div className="border-b bg-white">
-                <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-5 md:flex-row md:items-start md:justify-between md:px-6 md:py-6">
-                    <div className="flex items-center gap-4">
-                        <Button variant="ghost" size="icon" onClick={() => router.push(`/clubs/${clubId}/settings/checklists`)} className="hidden md:flex h-11 w-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 shadow-sm shrink-0">
-                            <ArrowLeft className="h-5 w-5 text-slate-600" />
-                        </Button>
-                        <div className="min-w-0">
-                            <h1 className="truncate text-2xl font-bold tracking-tight md:text-3xl">
-                                {templateId === 'new' ? 'Создание чеклиста' : 'Редактирование чеклиста'}
-                            </h1>
-                            <p className="mt-1 text-sm text-muted-foreground">Настройка структуры, пунктов и правил проверки</p>
-                        </div>
-                    </div>
-                    <div className="hidden md:flex gap-3">
-                        <Button onClick={() => router.push(`/clubs/${clubId}/settings/checklists`)} variant="outline" className="h-11 rounded-xl px-6 border-slate-200 bg-white font-medium shadow-sm">
-                            Отмена
-                        </Button>
-                        <Button onClick={handleSave} disabled={isSaving} className="h-11 rounded-xl px-6 bg-slate-900 text-white hover:bg-slate-800 font-medium shadow-sm">
-                            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                            Сохранить
-                        </Button>
-                    </div>
-                </div>
-            </div>
+        <PageShell maxWidth="6xl" className="pb-24 md:pb-12">
+            <PageHeader
+                title={templateId === 'new' ? 'Создание чеклиста' : 'Редактирование чеклиста'}
+                description="Настройка структуры, пунктов и правил проверки"
+            >
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => router.push(`/clubs/${clubId}/settings/checklists`)}
+                    className="h-10 rounded-xl px-4 border-slate-200 bg-white font-medium"
+                >
+                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    Назад
+                </Button>
+                <Button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    className="h-10 rounded-xl px-5 bg-slate-900 text-white hover:bg-slate-800 font-medium"
+                >
+                    {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Сохранить
+                </Button>
+            </PageHeader>
 
-            <div className="mx-auto max-w-4xl px-4 py-6 md:px-6 md:py-8 space-y-8">
-                <div className="rounded-3xl border border-slate-100 bg-white p-6 md:p-8 shadow-sm">
-                    <div className="mb-6">
-                        <h2 className="text-xl font-semibold">Основная информация</h2>
+            <div className="space-y-6">
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
+                    <div>
+                        <h2 className="text-base font-bold text-slate-900">Основная информация</h2>
+                        <p className="text-xs text-slate-500 mt-0.5">Название, тип проверки и правила прохождения</p>
                     </div>
-                    <div className="space-y-6">
-                        <div className="grid gap-3">
-                            <Label className="text-sm font-medium ml-1">Название чеклиста</Label>
-                            <Input
-                                placeholder="Напр: Утренняя проверка"
-                                value={currentTemplate.name}
-                                onChange={e => setCurrentTemplate({ ...currentTemplate, name: e.target.value })}
-                                className="h-11 rounded-xl bg-slate-50/50 border-slate-200"
-                            />
+
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-medium text-slate-600">Название чеклиста</Label>
+                                <Input
+                                    placeholder="Напр: Утренняя проверка"
+                                    value={currentTemplate.name}
+                                    onChange={e => setCurrentTemplate({ ...currentTemplate, name: e.target.value })}
+                                    className="h-10 rounded-xl border-slate-200 bg-white text-sm"
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-medium text-slate-600">Тип чеклиста</Label>
+                                <Select
+                                    value={currentTemplate.type || 'manager_audit'}
+                                    onValueChange={(val: any) => setCurrentTemplate({ ...currentTemplate, type: val })}
+                                >
+                                    <SelectTrigger className="h-10 rounded-xl border-slate-200 bg-white text-sm">
+                                        <SelectValue placeholder="Выберите тип" />
+                                    </SelectTrigger>
+                                    <SelectContent className="rounded-xl border-slate-200">
+                                        <SelectItem value="manager_audit">Аудит (Управляющий)</SelectItem>
+                                        <SelectItem value="shift_handover">Приёмка смены (Сотрудник)</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
                         </div>
-                        <div className="grid gap-3">
-                            <Label className="text-sm font-medium ml-1">Описание</Label>
+
+                        <div className="space-y-1.5">
+                            <Label className="text-xs font-medium text-slate-600">Описание</Label>
                             <Input
                                 placeholder="Для чего этот чеклист"
                                 value={currentTemplate.description}
                                 onChange={e => setCurrentTemplate({ ...currentTemplate, description: e.target.value })}
-                                className="h-11 rounded-xl bg-slate-50/50 border-slate-200"
+                                className="h-10 rounded-xl border-slate-200 bg-white text-sm"
                             />
                         </div>
 
-                        <div className="grid gap-3">
-                            <Label className="text-sm font-medium ml-1">Тип чеклиста</Label>
-                            <Select 
-                                value={currentTemplate.type || 'manager_audit'} 
-                                onValueChange={(val: any) => setCurrentTemplate({...currentTemplate, type: val})}
-                            >
-                                <SelectTrigger className="h-11 rounded-xl bg-slate-50/50 border-slate-200">
-                                    <SelectValue placeholder="Выберите тип" />
-                                </SelectTrigger>
-                                <SelectContent className="rounded-xl border-slate-200">
-                                    <SelectItem value="manager_audit">Аудит (Управляющий)</SelectItem>
-                                    <SelectItem value="shift_handover">Приемка смены (Сотрудник)</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-
                         {currentTemplate.type === 'shift_handover' && (
-                            <div className="space-y-4 pt-6 border-t border-slate-100 mt-6">
-                                <h3 className="font-medium text-sm text-muted-foreground ml-1">Настройки приемки</h3>
-                                <div className="flex flex-col gap-3 rounded-2xl bg-slate-50/50 border border-slate-100 p-5 transition-colors hover:bg-slate-50">
-                                    <div className="space-y-1">
-                                        <Label className="text-sm font-medium text-slate-700">Кого проверяем</Label>
-                                        <p className="text-xs text-slate-500 leading-relaxed">
-                                            Для приемки при открытии обычно выбирают смену/сотрудника. Для чеклиста при закрытии — проверка себя.
-                                        </p>
+                            <div className="space-y-3 pt-4 border-t border-slate-100">
+                                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Настройки приёмки</h3>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <div className="flex flex-col justify-between gap-3 rounded-xl bg-slate-50/70 border border-slate-200 p-4">
+                                        <div className="space-y-0.5">
+                                            <Label className="text-sm font-medium text-slate-800">Кого проверяем</Label>
+                                            <p className="text-xs text-slate-500 leading-relaxed">
+                                                Смену/сотрудника при открытии или себя при закрытии
+                                            </p>
+                                        </div>
+                                        <Select
+                                            value={currentTemplate.settings?.target_mode === 'SELF' ? 'SELF' : 'SHIFT'}
+                                            onValueChange={(val) => setCurrentTemplate({
+                                                ...currentTemplate,
+                                                settings: { ...currentTemplate.settings, target_mode: val }
+                                            })}
+                                        >
+                                            <SelectTrigger className="h-10 rounded-xl bg-white border-slate-200 text-sm">
+                                                <SelectValue placeholder="Выберите режим" />
+                                            </SelectTrigger>
+                                            <SelectContent className="rounded-xl border-slate-200">
+                                                <SelectItem value="SHIFT">Выбирать смену / сотрудника</SelectItem>
+                                                <SelectItem value="SELF">Проверка себя</SelectItem>
+                                            </SelectContent>
+                                        </Select>
                                     </div>
-                                    <Select
-                                        value={currentTemplate.settings?.target_mode === 'SELF' ? 'SELF' : 'SHIFT'}
-                                        onValueChange={(val) => setCurrentTemplate({
-                                            ...currentTemplate,
-                                            settings: { ...currentTemplate.settings, target_mode: val }
-                                        })}
-                                    >
-                                        <SelectTrigger className="h-11 rounded-xl bg-white border-slate-200">
-                                            <SelectValue placeholder="Выберите режим" />
-                                        </SelectTrigger>
-                                        <SelectContent className="rounded-xl border-slate-200">
-                                            <SelectItem value="SHIFT">Выбирать смену / сотрудника</SelectItem>
-                                            <SelectItem value="SELF">Проверка себя</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <div className="flex flex-col gap-4 rounded-2xl bg-slate-50/50 border border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between group/switch transition-colors hover:bg-slate-50">
-                                    <div className="space-y-1">
-                                        <Label className="text-sm font-medium text-slate-700 cursor-pointer" htmlFor="block-open">Блокировать открытие смены</Label>
-                                        <p className="text-xs text-slate-500 leading-relaxed">
-                                            Сотрудник не сможет начать смену без прохождения этого чеклиста
-                                        </p>
+                                    <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50/70 border border-slate-200 p-4">
+                                        <div className="space-y-0.5">
+                                            <Label className="text-sm font-medium text-slate-800 cursor-pointer" htmlFor="block-open">Блокировать открытие смены</Label>
+                                            <p className="text-xs text-slate-500 leading-relaxed">
+                                                Нельзя начать смену без прохождения
+                                            </p>
+                                        </div>
+                                        <Switch
+                                            id="block-open"
+                                            className="data-[state=checked]:bg-slate-900 shrink-0"
+                                            checked={currentTemplate.settings?.block_shift_open}
+                                            onCheckedChange={checked => setCurrentTemplate({
+                                                ...currentTemplate,
+                                                settings: { ...currentTemplate.settings, block_shift_open: checked }
+                                            })}
+                                        />
                                     </div>
-                                    <Switch 
-                                        id="block-open"
-                                        className="self-end sm:self-auto data-[state=checked]:bg-slate-900"
-                                        checked={currentTemplate.settings?.block_shift_open}
-                                        onCheckedChange={checked => setCurrentTemplate({
-                                            ...currentTemplate, 
-                                            settings: { ...currentTemplate.settings, block_shift_open: checked }
-                                        })}
-                                    />
-                                </div>
-                                <div className="flex flex-col gap-4 rounded-2xl bg-slate-50/50 border border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between group/switch transition-colors hover:bg-slate-50">
-                                    <div className="space-y-1">
-                                        <Label className="text-sm font-medium text-slate-700 cursor-pointer" htmlFor="block-close">Блокировать закрытие смены</Label>
-                                        <p className="text-xs text-slate-500 leading-relaxed">
-                                            Сотрудник не сможет завершить смену без прохождения этого чеклиста
-                                        </p>
+                                    <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50/70 border border-slate-200 p-4">
+                                        <div className="space-y-0.5">
+                                            <Label className="text-sm font-medium text-slate-800 cursor-pointer" htmlFor="block-close">Блокировать закрытие смены</Label>
+                                            <p className="text-xs text-slate-500 leading-relaxed">
+                                                Нельзя завершить смену без прохождения
+                                            </p>
+                                        </div>
+                                        <Switch
+                                            id="block-close"
+                                            className="data-[state=checked]:bg-slate-900 shrink-0"
+                                            checked={currentTemplate.settings?.block_shift_close}
+                                            onCheckedChange={checked => setCurrentTemplate({
+                                                ...currentTemplate,
+                                                settings: { ...currentTemplate.settings, block_shift_close: checked }
+                                            })}
+                                        />
                                     </div>
-                                    <Switch 
-                                        id="block-close"
-                                        className="self-end sm:self-auto data-[state=checked]:bg-slate-900"
-                                        checked={currentTemplate.settings?.block_shift_close}
-                                        onCheckedChange={checked => setCurrentTemplate({
-                                            ...currentTemplate, 
-                                            settings: { ...currentTemplate.settings, block_shift_close: checked }
-                                        })}
-                                    />
                                 </div>
                             </div>
                         )}
 
                         {(!currentTemplate.type || currentTemplate.type === 'manager_audit') && (
-                            <div className="space-y-4 pt-6 border-t border-slate-100 mt-6">
-                                <h3 className="font-medium text-sm text-muted-foreground ml-1">Настройки аудита</h3>
-                                <div className="flex flex-col gap-4 rounded-2xl bg-slate-50/50 border border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between group/switch transition-colors hover:bg-slate-50">
-                                    <div className="space-y-1">
-                                        <Label className="text-sm font-medium text-slate-700 cursor-pointer" htmlFor="affects-kpi">Влияет на KPI</Label>
+                            <div className="space-y-3 pt-4 border-t border-slate-100">
+                                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Настройки аудита</h3>
+                                <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50/70 border border-slate-200 p-4">
+                                    <div className="space-y-0.5">
+                                        <Label className="text-sm font-medium text-slate-800 cursor-pointer" htmlFor="affects-kpi">Влияет на KPI</Label>
                                         <p className="text-xs text-slate-500 leading-relaxed">
-                                            Учитывать результаты проверки в расчете премии
+                                            Учитывать результаты проверки в расчёте премии
                                         </p>
                                     </div>
-                                    <Switch 
+                                    <Switch
                                         id="affects-kpi"
-                                        className="self-end sm:self-auto data-[state=checked]:bg-slate-900"
+                                        className="data-[state=checked]:bg-slate-900 shrink-0"
                                         checked={currentTemplate.settings?.affects_kpi}
                                         onCheckedChange={checked => setCurrentTemplate({
-                                            ...currentTemplate, 
+                                            ...currentTemplate,
                                             settings: { ...currentTemplate.settings, affects_kpi: checked }
                                         })}
                                     />
@@ -739,38 +751,50 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
                     </div>
                 </div>
 
-                <div className="space-y-6">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between px-2">
+                <div className="space-y-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <h2 className="text-xl font-semibold">Пункты проверки</h2>
-                            <p className="text-sm text-muted-foreground mt-1">Добавьте задачи, которые нужно проверить</p>
+                            <h2 className="text-base font-bold text-slate-900">
+                                Пункты проверки ({currentTemplate.items?.length || 0})
+                            </h2>
+                            <p className="text-xs text-slate-500 mt-0.5">Перетаскивайте карточки, чтобы менять порядок пунктов</p>
                         </div>
-                        <Button className="h-11 rounded-xl px-6 bg-slate-900 text-white hover:bg-slate-800 font-medium w-full sm:w-auto" onClick={handleAddItem}>
+                        <Button
+                            type="button"
+                            className="h-10 rounded-xl px-5 bg-slate-900 text-white hover:bg-slate-800 font-medium w-full sm:w-auto"
+                            onClick={handleAddItem}
+                        >
                             <Plus className="mr-2 h-4 w-4" /> Добавить пункт
                         </Button>
                     </div>
 
                     {currentTemplate.items?.length === 0 && (
-                        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50/50 py-16 text-center">
-                            <div className="h-12 w-12 rounded-2xl bg-white border border-slate-100 flex items-center justify-center mb-4 shadow-sm">
-                                <Plus className="h-5 w-5 text-slate-400" />
-                            </div>
-                            <p className="text-sm font-medium text-slate-900">В чеклисте пока нет пунктов</p>
-                            <p className="text-xs text-slate-500 mt-1">Добавьте первый пункт проверки</p>
-                        </div>
+                        <EmptyState
+                            title="В чеклисте пока нет пунктов"
+                            description="Добавьте первый пункт проверки, чтобы собрать шаблон."
+                            action={
+                                <Button
+                                    type="button"
+                                    onClick={handleAddItem}
+                                    className="h-10 rounded-xl px-5 bg-slate-900 text-white hover:bg-slate-800 font-medium"
+                                >
+                                    <Plus className="mr-2 h-4 w-4" /> Добавить пункт
+                                </Button>
+                            }
+                        />
                     )}
 
-                    <DndContext 
+                    <DndContext
                         sensors={sensors}
                         collisionDetection={closestCenter}
                         onDragEnd={handleDragEnd}
                     >
-                        <SortableContext 
+                        <SortableContext
                             items={currentTemplate.items?.map((item, idx) => item.id || `temp-${idx}`) || []}
                             strategy={verticalListSortingStrategy}
                         >
                             {currentTemplate.items?.map((item, index) => (
-                                <SortableItem 
+                                <SortableItem
                                     key={item.id || `temp-${index}`}
                                     item={item}
                                     index={index}
@@ -787,20 +811,18 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
                 </div>
             </div>
 
-            <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-white/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-white/80 md:hidden">
-                <div className="mx-auto flex max-w-4xl gap-2">
-                    <Button variant="outline" size="icon" className="h-12 w-12 shrink-0 rounded-xl border-slate-200" onClick={() => router.push(`/clubs/${clubId}/settings/checklists`)}>
-                        <ArrowLeft className="h-5 w-5 text-slate-600" />
-                    </Button>
-                    <Button variant="outline" className="h-12 flex-1 rounded-xl border-slate-200 font-medium" onClick={handleAddItem}>
+            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
+                <div className="flex gap-2">
+                    <Button variant="outline" className="h-11 flex-1 rounded-xl border-slate-200 font-medium" onClick={handleAddItem}>
                         <Plus className="mr-2 h-4 w-4" />
                         Добавить пункт
                     </Button>
-                    <Button onClick={handleSave} disabled={isSaving} size="icon" className="h-12 w-12 shrink-0 bg-slate-900 text-white hover:bg-slate-800 rounded-xl" aria-label="Сохранить" title="Сохранить">
-                        {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
+                    <Button onClick={handleSave} disabled={isSaving} className="h-11 px-5 bg-slate-900 text-white hover:bg-slate-800 rounded-xl font-medium">
+                        {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                        Сохранить
                     </Button>
                 </div>
             </div>
-        </div>
+        </PageShell>
     )
 }
