@@ -441,11 +441,7 @@ export default function EmployeesPage({
   }, [employees, newCandidatesCount]);
 
   if (isLoading) {
-    return (
-      <PageShell maxWidth="6xl">
-        <PageSkeleton />
-      </PageShell>
-    );
+    return <PageSkeleton statsCount={2} />;
   }
 
   return (

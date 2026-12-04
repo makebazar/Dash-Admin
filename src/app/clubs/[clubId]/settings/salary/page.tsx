@@ -117,11 +117,7 @@ export default function SalarySettingsPage({ params }: { params: Promise<{ clubI
     }
 
     if (isLoading) {
-        return (
-            <PageShell maxWidth="6xl">
-                <PageSkeleton />
-            </PageShell>
-        )
+        return <PageSkeleton statsCount={0} showFilters={false} />
     }
 
     return (

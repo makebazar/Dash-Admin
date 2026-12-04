@@ -160,11 +160,7 @@ export default function RecruitmentTemplatesPage() {
     }
 
     if (isLoading) {
-        return (
-            <PageShell maxWidth="6xl">
-                <PageSkeleton />
-            </PageShell>
-        )
+        return <PageSkeleton statsCount={0} showFilters={false} />
     }
 
     return (

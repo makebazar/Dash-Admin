@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { Tabs } from "@/components/ui/tabs"
 import { PillTabs } from "@/components/layout/PageShell"
 import { useRouter } from "next/navigation"
@@ -77,5 +78,47 @@ export function InventorySubTabs({
                 router.push(url.pathname + url.search, { scroll: false })
             }}
         />
+    )
+}
+
+export function InventoryCatalogSubTabs({
+    items,
+    initialTab,
+    stockContent,
+    combosContent,
+    pricetagsContent,
+}: {
+    items: { value: string; label: string; count?: number }[]
+    initialTab: string
+    stockContent: React.ReactNode
+    combosContent: React.ReactNode
+    pricetagsContent: React.ReactNode
+}) {
+    const [tab, setTab] = useState(
+        initialTab === "combos" || initialTab === "pricetags" ? initialTab : "stock",
+    )
+
+    useEffect(() => {
+        if (initialTab === "stock" || initialTab === "combos" || initialTab === "pricetags") {
+            setTab(initialTab)
+        }
+    }, [initialTab])
+
+    const handleChange = (val: string) => {
+        setTab(val)
+        const url = new URL(window.location.href)
+        url.searchParams.set("tab", val)
+        window.history.replaceState({}, "", url.pathname + url.search)
+    }
+
+    return (
+        <>
+            <PillTabs items={items} value={tab} onChange={handleChange} />
+            {tab === "combos"
+                ? combosContent
+                : tab === "pricetags"
+                  ? pricetagsContent
+                  : stockContent}
+        </>
     )
 }

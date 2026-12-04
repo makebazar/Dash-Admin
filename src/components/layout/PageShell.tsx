@@ -468,16 +468,20 @@ export function PageSkeleton({
     statsCount = 4,
     rowsCount = 5,
     maxWidth = "6xl",
+    embedded = false,
+    showFilters = true,
 }: {
     variant?: "list" | "grid" | "detail"
     statsCount?: number
     rowsCount?: number
     maxWidth?: PageShellProps["maxWidth"]
+    embedded?: boolean
+    showFilters?: boolean
 }) {
-    return (
-        <PageShell maxWidth={maxWidth}>
-            <div className="space-y-6 animate-pulse">
-                {/* Header skeleton */}
+    const content = (
+        <div className="space-y-6 animate-pulse">
+            {/* Header skeleton */}
+            {!embedded && (
                 <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                     <div className="space-y-2.5">
                         <div className="h-8 sm:h-10 md:h-12 w-52 sm:w-72 rounded-xl bg-slate-200/80" />
@@ -487,27 +491,29 @@ export function PageSkeleton({
                         <div className="h-10 w-32 rounded-xl bg-slate-200/70" />
                     </div>
                 </div>
+            )}
 
-                {variant === "list" && (
-                    <>
-                        {statsCount > 0 && (
-                            <div
-                                className={cn(
-                                    "grid grid-cols-2 gap-3 sm:gap-4",
-                                    statsCount >= 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"
-                                )}
-                            >
-                                {Array.from({ length: statsCount }).map((_, i) => (
-                                    <div
-                                        key={i}
-                                        className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3"
-                                    >
-                                        <div className="h-3 w-20 rounded bg-slate-100" />
-                                        <div className="h-8 w-16 rounded-lg bg-slate-200/80" />
-                                    </div>
-                                ))}
-                            </div>
-                        )}
+            {variant === "list" && (
+                <>
+                    {statsCount > 0 && (
+                        <div
+                            className={cn(
+                                "grid grid-cols-2 gap-3 sm:gap-4",
+                                statsCount >= 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"
+                            )}
+                        >
+                            {Array.from({ length: statsCount }).map((_, i) => (
+                                <div
+                                    key={i}
+                                    className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3"
+                                >
+                                    <div className="h-3 w-20 rounded bg-slate-100" />
+                                    <div className="h-8 w-16 rounded-lg bg-slate-200/80" />
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    {showFilters && (
                         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3">
                             <div className="h-10 w-full rounded-xl bg-slate-100" />
                             <div className="flex gap-2">
@@ -516,52 +522,55 @@ export function PageSkeleton({
                                 <div className="h-9 w-24 rounded-lg bg-slate-100" />
                             </div>
                         </div>
-                        <ListRowsSkeleton count={rowsCount} />
-                    </>
-                )}
+                    )}
+                    <ListRowsSkeleton count={rowsCount} />
+                </>
+            )}
 
-                {variant === "grid" && (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {Array.from({ length: rowsCount }).map((_, i) => (
-                            <div
-                                key={i}
-                                className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
-                            >
-                                <div className="flex items-center justify-between">
-                                    <div className="h-4 w-24 rounded bg-slate-200/80" />
-                                    <div className="h-3.5 w-14 rounded bg-slate-100" />
-                                </div>
-                                <div className="space-y-2 pt-2">
-                                    <div className="h-14 w-full rounded-xl bg-slate-100/80" />
-                                    <div className="h-14 w-full rounded-xl bg-slate-100/80" />
-                                    <div className="h-14 w-full rounded-xl bg-slate-100/80" />
-                                </div>
+            {variant === "grid" && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {Array.from({ length: rowsCount }).map((_, i) => (
+                        <div
+                            key={i}
+                            className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
+                        >
+                            <div className="flex items-center justify-between">
+                                <div className="h-4 w-24 rounded bg-slate-200/80" />
+                                <div className="h-3.5 w-14 rounded bg-slate-100" />
                             </div>
-                        ))}
-                    </div>
-                )}
-
-                {variant === "detail" && (
-                    <>
-                        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-                            <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
-                                <div className="h-4 w-36 rounded bg-slate-200/80" />
-                                <div className="h-3.5 w-full rounded bg-slate-100" />
-                                <div className="h-3.5 w-4/5 rounded bg-slate-100" />
-                                <div className="grid grid-cols-2 gap-3 pt-2">
-                                    <div className="h-10 rounded-xl bg-slate-100" />
-                                    <div className="h-10 rounded-xl bg-slate-100" />
-                                </div>
-                            </div>
-                            <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
-                                <div className="h-3 w-28 rounded bg-slate-100" />
-                                <div className="h-10 w-full rounded-xl bg-slate-100" />
-                                <div className="h-10 w-full rounded-xl bg-slate-100" />
+                            <div className="space-y-2 pt-2">
+                                <div className="h-14 w-full rounded-xl bg-slate-100/80" />
+                                <div className="h-14 w-full rounded-xl bg-slate-100/80" />
+                                <div className="h-14 w-full rounded-xl bg-slate-100/80" />
                             </div>
                         </div>
-                    </>
-                )}
-            </div>
-        </PageShell>
+                    ))}
+                </div>
+            )}
+
+            {variant === "detail" && (
+                <>
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
+                            <div className="h-4 w-36 rounded bg-slate-200/80" />
+                            <div className="h-3.5 w-full rounded bg-slate-100" />
+                            <div className="h-3.5 w-4/5 rounded bg-slate-100" />
+                            <div className="grid grid-cols-2 gap-3 pt-2">
+                                <div className="h-10 rounded-xl bg-slate-100" />
+                                <div className="h-10 rounded-xl bg-slate-100" />
+                            </div>
+                        </div>
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
+                            <div className="h-3 w-28 rounded bg-slate-100" />
+                            <div className="h-10 w-full rounded-xl bg-slate-100" />
+                            <div className="h-10 w-full rounded-xl bg-slate-100" />
+                        </div>
+                    </div>
+                </>
+            )}
+        </div>
     )
+
+    if (embedded) return content
+    return <PageShell maxWidth={maxWidth}>{content}</PageShell>
 }

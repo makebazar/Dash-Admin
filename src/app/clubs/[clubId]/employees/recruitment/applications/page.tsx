@@ -107,11 +107,7 @@ export default function RecruitmentApplicationsPage() {
     }
 
     if (isLoading) {
-        return (
-            <PageShell maxWidth="6xl">
-                <PageSkeleton />
-            </PageShell>
-        )
+        return <PageSkeleton statsCount={0} />
     }
 
     return (

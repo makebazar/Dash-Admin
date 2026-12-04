@@ -3,16 +3,17 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { PageShell } from '@/components/layout/PageShell'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { PageShell, PageHeader, PillTabs } from '@/components/layout/PageShell'
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Settings, Filter, Plus } from "lucide-react"
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Settings, Filter } from "lucide-react"
 
 import { FinanceOverview } from './_components/FinanceOverview'
 import { FinancePaymentCalendar } from './_components/FinancePaymentCalendar'
 import { FinanceTransactionsTable } from './_components/FinanceTransactionsTable'
 import { FinanceDDSReport } from './_components/FinanceDDSReport'
+import { FinanceTaxTab } from './_components/FinanceTaxTab'
 
 export default function FinancePage() {
   const params = useParams()
@@ -31,7 +32,6 @@ export default function FinancePage() {
   const [transactions, setTransactions] = useState<any[]>([])
 
   // Modal state
-  const [isTaxModalOpen, setIsTaxModalOpen] = useState(false)
 
   const monthNames = [
     'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -100,38 +100,65 @@ export default function FinancePage() {
     setSelectedYear(newYear)
   }
 
+  const financeTabs = [
+    { value: "overview", label: "Обзор и P&L" },
+    { value: "calendar", label: "Календарь платежей" },
+    { value: "transactions", label: "Операции" },
+    { value: "dds", label: "Отчет ДДС" },
+    { value: "taxes", label: "Налоги" },
+  ]
+
   if (loading && !analytics) {
     return (
-      <div className="flex items-center justify-center h-[calc(100vh-200px)]">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-muted-foreground font-medium">Загрузка финансовых данных...</p>
+      <PageShell maxWidth="6xl">
+        <PageHeader
+          title="Финансы"
+          description="Управленческий учет (P&L), движения денег (ДДС) и налоги"
+          hideMobileBar
+        />
+        <PillTabs items={financeTabs} value={activeTab} onChange={setActiveTab} />
+        <div className="space-y-4 animate-pulse">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5 min-h-[140px] flex flex-col justify-between">
+                <div className="space-y-3">
+                  <div className="h-3 w-24 rounded bg-slate-100" />
+                  <div className="h-7 w-32 rounded-lg bg-slate-200/80" />
+                </div>
+                <div className="h-3 w-full rounded bg-slate-100 mt-4" />
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {Array.from({ length: 2 }).map((_, i) => (
+              <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5 h-56 space-y-4">
+                <div className="h-4 w-40 rounded bg-slate-200/80" />
+                <div className="h-3 w-full rounded bg-slate-100" />
+                <div className="h-3 w-5/6 rounded bg-slate-100" />
+                <div className="h-3 w-2/3 rounded bg-slate-100" />
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      </PageShell>
     )
   }
 
   return (
-    <PageShell maxWidth="5xl">
-      {/* Header Bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <div className="space-y-0.5">
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900 truncate">
-            Финансы
-          </h1>
-          <p className="text-slate-500 text-xs md:text-sm font-medium">
-            Управленческий учет (P&L), движения денег (ДДС) и налоги
-          </p>
-        </div>
-
+    <PageShell maxWidth="6xl">
+      <PageHeader
+        title="Финансы"
+        description="Управленческий учет (P&L), движения денег (ДДС) и налоги"
+        hideMobileBar
+      >
         <div className="flex flex-wrap items-center gap-2">
           {/* Period Mode Selector */}
           <Select
             value={periodMode}
             onValueChange={(val: "month" | "all") => setPeriodMode(val)}
           >
-            <SelectTrigger className="w-[140px] rounded-xl border-slate-200 bg-white h-10 text-xs font-semibold text-slate-700 shadow-xs">
-              <Filter className="h-3.5 w-3.5 mr-1.5 text-slate-500" />
+            <SelectTrigger className="w-[140px] rounded-xl border-slate-200 bg-white h-10 text-xs font-medium text-slate-700 shadow-none">
+              <Filter className="h-3.5 w-3.5 mr-1.5 text-slate-400" />
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="rounded-xl">
@@ -142,17 +169,17 @@ export default function FinancePage() {
 
           {/* Month Selector */}
           {periodMode === "month" && (
-            <div className="flex items-center bg-white rounded-xl shadow-xs border border-slate-200 h-10 px-1">
+            <div className="flex items-center bg-white rounded-xl border border-slate-200 h-10 px-1">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => navigateMonth(-1)}
-                className="hover:bg-slate-100 rounded-lg h-8 w-8 text-slate-600"
+                className="hover:bg-slate-100 rounded-lg h-8 w-8 text-slate-500 hover:text-slate-900"
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
-              <div className="flex items-center gap-1.5 px-2 font-bold text-slate-800 text-xs whitespace-nowrap">
-                <CalendarIcon className="h-3.5 w-3.5 text-slate-500" />
+              <div className="flex items-center gap-1.5 px-2 font-medium text-slate-800 text-xs whitespace-nowrap">
+                <CalendarIcon className="h-3.5 w-3.5 text-slate-400" />
                 <span>
                   {monthNames[selectedMonth - 1]} {selectedYear}
                 </span>
@@ -161,59 +188,39 @@ export default function FinancePage() {
                 variant="ghost"
                 size="icon"
                 onClick={() => navigateMonth(1)}
-                className="hover:bg-slate-100 rounded-lg h-8 w-8 text-slate-600"
+                className="hover:bg-slate-100 rounded-lg h-8 w-8 text-slate-500 hover:text-slate-900"
               >
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
           )}
 
-          <Link href={`/clubs/${clubId}/finance/settings`}>
-            <Button
-              variant="outline"
-              className="rounded-xl border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 h-10 px-3.5 text-xs shadow-xs"
-            >
+          <Button
+            asChild
+            variant="outline"
+            className="rounded-xl border-slate-200 bg-white hover:bg-slate-50 font-medium text-slate-700 h-10 px-3.5 text-xs"
+          >
+            <Link href={`/clubs/${clubId}/finance/settings`}>
               <Settings className="h-3.5 w-3.5 mr-1.5 text-slate-500" />
               Настройки
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
-      </div>
+      </PageHeader>
 
       {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="flex items-center gap-4 sm:gap-6 border-b border-slate-200 w-full mb-6 bg-transparent p-0 rounded-none h-auto overflow-x-auto justify-start scrollbar-none whitespace-nowrap">
-          <TabsTrigger
-            value="overview"
-            className="pb-3 text-xs md:text-sm font-semibold text-slate-500 hover:text-slate-900 border-b-2 border-transparent data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 rounded-none bg-transparent shadow-none px-1 transition-all"
-          >
-            Обзор и P&L
-          </TabsTrigger>
-          <TabsTrigger
-            value="calendar"
-            className="pb-3 text-xs md:text-sm font-semibold text-slate-500 hover:text-slate-900 border-b-2 border-transparent data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 rounded-none bg-transparent shadow-none px-1 transition-all"
-          >
-            Календарь платежей
-          </TabsTrigger>
-          <TabsTrigger
-            value="transactions"
-            className="pb-3 text-xs md:text-sm font-semibold text-slate-500 hover:text-slate-900 border-b-2 border-transparent data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 rounded-none bg-transparent shadow-none px-1 transition-all"
-          >
-            Операции
-          </TabsTrigger>
-          <TabsTrigger
-            value="dds"
-            className="pb-3 text-xs md:text-sm font-semibold text-slate-500 hover:text-slate-900 border-b-2 border-transparent data-[state=active]:border-slate-900 data-[state=active]:text-slate-900 rounded-none bg-transparent shadow-none px-1 transition-all"
-          >
-            Отчет ДДС
-          </TabsTrigger>
-        </TabsList>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-6">
+        <PillTabs
+          items={financeTabs}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
 
         <TabsContent value="overview" className="focus-visible:outline-none">
           <FinanceOverview
             analytics={analytics}
             accounts={accounts}
-            onOpenTaxSettings={() => setIsTaxModalOpen(true)}
+            onOpenTaxSettings={() => setActiveTab('taxes')}
           />
         </TabsContent>
 
@@ -241,6 +248,10 @@ export default function FinancePage() {
 
         <TabsContent value="dds" className="focus-visible:outline-none">
           <FinanceDDSReport ddsData={analytics?.dds_breakdown} />
+        </TabsContent>
+
+        <TabsContent value="taxes" className="focus-visible:outline-none">
+          <FinanceTaxTab clubId={clubId} analytics={analytics} onSaved={() => fetchData()} />
         </TabsContent>
       </Tabs>
     </PageShell>

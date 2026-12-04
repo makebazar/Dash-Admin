@@ -972,7 +972,7 @@ export default function ShiftDetailsPage() {
         </div>
 
         {isLoading || !shift ? (
-          <PageSkeleton />
+          <PageSkeleton embedded variant="detail" />
         ) : (
           <div className="space-y-8 pb-24 md:pb-0">
             {/* Status Badges */}

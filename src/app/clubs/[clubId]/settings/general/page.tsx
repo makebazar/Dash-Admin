@@ -257,11 +257,7 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
     const formatHour = (hour: number) => `${hour.toString().padStart(2, '0')}:00`
 
     if (isLoading) {
-        return (
-            <PageShell maxWidth="6xl">
-                <PageSkeleton />
-            </PageShell>
-        )
+        return <PageSkeleton variant="detail" />
     }
 
     return (

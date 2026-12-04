@@ -12,11 +12,7 @@ export default function SalariesPage({ params }: { params: Promise<{ clubId: str
     }, [params]);
 
     if (!clubId) {
-        return (
-            <PageShell maxWidth="6xl">
-                <PageSkeleton />
-            </PageShell>
-        );
+        return <PageSkeleton />;
     }
 
     return (

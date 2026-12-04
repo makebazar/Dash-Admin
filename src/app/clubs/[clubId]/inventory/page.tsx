@@ -12,7 +12,7 @@ import { InventoryTab } from "./_components/InventoryTab"
 import { SettingsTab } from "./_components/SettingsTab"
 import { AbcAnalysisTab } from "./_components/AbcAnalysisTab"
 import { PriceTagTemplateTab } from "./_components/PriceTagTemplateTab"
-import { InventorySubTabs, InventoryTabsWrapper } from "./_components/InventoryTabsWrapper"
+import { InventoryCatalogSubTabs, InventorySubTabs, InventoryTabsWrapper } from "./_components/InventoryTabsWrapper"
 import { ShiftZonesOverviewTab } from "./_components/ShiftZonesOverviewTab"
 import { InventoryErrorState } from "./_components/InventoryErrorState"
 import { cookies } from "next/headers"
@@ -81,7 +81,7 @@ export default async function InventoryPage({ params, searchParams }: { params: 
     let shiftZoneOverview: any = null
 
     try {
-        if (inventorySettings.smartshell_integration_enabled) {
+        if (inventorySettings.smartshell_integration_enabled && activeTab === "sales") {
             try {
                 const { syncSmartShellShifts } = await import("@/lib/smartshell/shift-sync");
                 await syncSmartShellShifts(clubId);
@@ -90,10 +90,11 @@ export default async function InventoryPage({ params, searchParams }: { params: 
             }
         }
 
-        const fetchProducts = ["stock", "combos", "pricetags", "sales", "transfers", "supplies", "abc-analysis", "settings"].includes(activeTab)
-        const fetchCombos = activeTab === "combos"
-        const fetchCategories = ["stock", "inventory", "settings"].includes(activeTab)
-        const fetchWarehouses = ["stock", "sales", "transfers", "supplies", "inventory", "settings"].includes(activeTab)
+        const isCatalogGroup = ["stock", "combos", "pricetags"].includes(activeTab)
+        const fetchProducts = isCatalogGroup || ["sales", "transfers", "supplies", "abc-analysis", "settings"].includes(activeTab)
+        const fetchCombos = isCatalogGroup
+        const fetchCategories = isCatalogGroup || ["inventory", "settings"].includes(activeTab)
+        const fetchWarehouses = isCatalogGroup || ["sales", "transfers", "supplies", "inventory", "settings"].includes(activeTab)
         const fetchSales = activeTab === "sales"
         const fetchSupplies = activeTab === "supplies"
         const fetchZones = activeTab === "zones"
@@ -179,31 +180,36 @@ export default async function InventoryPage({ params, searchParams }: { params: 
                     </TabsList>
 
                     <TabsContent value="catalog" className="mt-0 space-y-5">
-                        <InventorySubTabs items={catalogSubTabs} value={activeTab} />
-                        {activeTab === "combos" ? (
-                            <CombosTab
-                                clubId={clubId}
-                                combos={combos}
-                                products={products}
-                                smartshellEnabled={Boolean(inventorySettings.smartshell_integration_enabled)}
-                            />
-                        ) : activeTab === "pricetags" ? (
-                            <PriceTagTemplateTab
-                                products={products}
-                                currentUserId={userId}
-                                initialSettings={clubSettings.inventory_settings?.price_tag_settings}
-                                inventorySettings={clubSettings.inventory_settings}
-                            />
-                        ) : (
-                            <ProductsTab
-                                products={products}
-                                categories={categories}
-                                warehouses={warehouses}
-                                currentUserId={userId}
-                                priceTagSettings={clubSettings.inventory_settings?.price_tag_settings}
-                                smartshellEnabled={Boolean(inventorySettings.smartshell_integration_enabled)}
-                            />
-                        )}
+                        <InventoryCatalogSubTabs
+                            items={catalogSubTabs}
+                            initialTab={activeTab}
+                            stockContent={
+                                <ProductsTab
+                                    products={products}
+                                    categories={categories}
+                                    warehouses={warehouses}
+                                    currentUserId={userId}
+                                    priceTagSettings={clubSettings.inventory_settings?.price_tag_settings}
+                                    smartshellEnabled={Boolean(inventorySettings.smartshell_integration_enabled)}
+                                />
+                            }
+                            combosContent={
+                                <CombosTab
+                                    clubId={clubId}
+                                    combos={combos}
+                                    products={products}
+                                    smartshellEnabled={Boolean(inventorySettings.smartshell_integration_enabled)}
+                                />
+                            }
+                            pricetagsContent={
+                                <PriceTagTemplateTab
+                                    products={products}
+                                    currentUserId={userId}
+                                    initialSettings={clubSettings.inventory_settings?.price_tag_settings}
+                                    inventorySettings={clubSettings.inventory_settings}
+                                />
+                            }
+                        />
                     </TabsContent>
 
                     {operationsSubTabs.length > 0 && (

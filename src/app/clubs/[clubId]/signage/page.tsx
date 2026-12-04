@@ -301,7 +301,7 @@ export default function ClubSignagePage({
       </div>
 
       {isLoading ? (
-        <PageSkeleton />
+        <PageSkeleton embedded variant="grid" rowsCount={4} />
       ) : devices.length === 0 ? (
         <EmptyState
           title="Нет подключенных экранов"

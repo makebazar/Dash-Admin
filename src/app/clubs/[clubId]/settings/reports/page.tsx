@@ -312,10 +312,7 @@ function SortableField({
                                     <SelectContent className="rounded-xl border-slate-200">
                                         {accounts.map(acc => (
                                             <SelectItem key={acc.id} value={acc.id.toString()} className="rounded-lg">
-                                                <span className="flex items-center gap-2">
-                                                    <span className="text-sm leading-none">{acc.icon}</span>
-                                                    <span>{acc.name}</span>
-                                                </span>
+                                                {acc.name}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
@@ -691,11 +688,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
     }, [filteredLibraryMetrics])
 
     if (isLoading) {
-        return (
-            <PageShell maxWidth="6xl">
-                <PageSkeleton />
-            </PageShell>
-        )
+        return <PageSkeleton statsCount={0} showFilters={false} />
     }
 
     return (

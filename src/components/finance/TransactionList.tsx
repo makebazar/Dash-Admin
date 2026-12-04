@@ -384,7 +384,7 @@ export default function TransactionList({
                                 <SelectItem value="all">Все категории</SelectItem>
                                 {categories.map(cat => (
                                     <SelectItem key={cat.id} value={cat.id.toString()}>
-                                        {cat.icon} {cat.name}
+                                        {cat.name}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -447,10 +447,9 @@ export default function TransactionList({
                         <p className="text-slate-400 font-bold text-xs uppercase tracking-widest">Загрузка данных...</p>
                     </div>
                 ) : transactions.length === 0 ? (
-                    <div className="bg-white border border-dashed rounded-3xl py-20 flex flex-col items-center justify-center text-slate-400">
-                        <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4 text-2xl">🔍</div>
-                        <p className="font-bold text-sm">Операции не найдены</p>
-                        <p className="text-xs">Попробуйте изменить параметры фильтрации</p>
+                    <div className="bg-white border border-dashed border-slate-200 rounded-2xl py-20 flex flex-col items-center justify-center text-slate-400">
+                        <p className="font-bold text-sm text-slate-600">Операции не найдены</p>
+                        <p className="text-xs mt-1">Попробуйте изменить параметры фильтрации</p>
                     </div>
                 ) : (
                     <div className="space-y-4">
@@ -458,32 +457,27 @@ export default function TransactionList({
                             if ('shift_report_id' in item) {
                                 const group = item as TransactionGroup
                                 return (
-                                    <div key={`group-${group.shift_report_id}`} className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden transition-all hover:shadow-md">
+                                    <div key={`group-${group.shift_report_id}`} className="bg-white border border-slate-200 rounded-2xl overflow-hidden transition-colors hover:border-slate-300">
                                         <div
                                             className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-50/50 transition-colors"
                                             onClick={() => toggleGroup(group.shift_report_id)}
                                         >
-                                            <div className="flex items-center gap-4">
-                                                <div className="w-12 h-12 rounded-2xl bg-blue-50 text-2xl flex items-center justify-center shadow-inner">
-                                                    🕒
+                                            <div>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-bold text-slate-900">Импорт выручки</span>
+                                                    <span className="text-[10px] font-medium uppercase bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded">Отчет смены</span>
                                                 </div>
-                                                <div>
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="font-black text-slate-900">Импорт выручки</span>
-                                                        <span className="text-[10px] font-black uppercase bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded">Отчет смены</span>
-                                                    </div>
-                                                    <div className="text-[11px] font-bold text-slate-400 uppercase mt-0.5">
-                                                        {new Date(group.shift_date).toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', year: 'numeric'})} • {group.transactions.length} поз.
-                                                    </div>
+                                                <div className="text-[11px] font-bold text-slate-400 uppercase mt-0.5">
+                                                    {new Date(group.shift_date).toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', year: 'numeric'})} • {group.transactions.length} поз.
                                                 </div>
                                             </div>
 
                                             <div className="flex items-center gap-6">
                                                 <div className="text-right">
-                                                    <div className={`text-lg font-black ${group.total >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                    <div className={`text-lg font-bold tabular-nums ${group.total >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                                                         {group.total >= 0 ? '+' : ''}{formatCurrency(group.total)}
                                                     </div>
-                                                    <div className="text-[10px] font-black text-slate-400 uppercase">Суммарно за смену</div>
+                                                    <div className="text-[10px] font-bold text-slate-400 uppercase">Суммарно за смену</div>
                                                 </div>
                                                 <div className={`w-8 h-8 rounded-full bg-slate-50 flex items-center justify-center transition-transform ${group.is_expanded ? 'rotate-180 bg-slate-100' : ''}`}>
                                                     <ChevronDown className="h-4 w-4 text-slate-400" />
@@ -496,17 +490,12 @@ export default function TransactionList({
                                                 {group.transactions.map((transaction) => {
                                                     const isInc = transaction.type === 'income'
                                                     return (
-                                                        <div key={transaction.id} className="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-xl group/item">
-                                                            <div className="flex items-center gap-3">
-                                                                <div className="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center text-sm shadow-inner">
-                                                                    {transaction.account_name?.includes('Касса') ? '💵' : '💳'}
-                                                                </div>
-                                                                <div>
-                                                                    <div className="text-xs font-bold text-slate-700">{transaction.description || transaction.payment_method}</div>
-                                                                    <div className="text-[10px] font-bold text-slate-400 uppercase">{transaction.account_name}</div>
-                                                                </div>
+                                                        <div key={transaction.id} className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-xl group/item">
+                                                            <div>
+                                                                <div className="text-xs font-bold text-slate-700">{transaction.description || transaction.payment_method}</div>
+                                                                <div className="text-[10px] font-bold text-slate-400 uppercase">{transaction.account_name}</div>
                                                             </div>
-                                                            <div className={`text-sm font-black ${transaction.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                            <div className={`text-sm font-bold tabular-nums ${transaction.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
                                                                 {transaction.type === 'income' ? '+' : '-'}{formatCurrency(Math.abs(transaction.amount))}
                                                             </div>
                                                         </div>
@@ -520,37 +509,29 @@ export default function TransactionList({
                                 const transaction = item as Transaction
                                 const isIncome = transaction.type === 'income'
                                 return (
-                                    <div key={transaction.id} className="bg-white border border-slate-100 rounded-2xl shadow-sm p-4 flex items-center justify-between transition-all hover:shadow-md hover:border-primary/10 group">
-                                        <div className="flex items-center gap-4">
-                                            <div
-                                                className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner transition-transform group-hover:scale-105"
-                                                style={{ backgroundColor: resolveColor(transaction.category_color) + '15' }}
-                                            >
-                                                {transaction.category_icon}
+                                    <div key={transaction.id} className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between transition-colors hover:border-slate-300 group">
+                                        <div>
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-bold text-slate-900">{transaction.category_name}</span>
+                                                <span className={`text-[10px] font-medium uppercase px-1.5 py-0.5 rounded border ${
+                                                    transaction.status === 'completed' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                                    transaction.status === 'pending' ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                                                    'bg-slate-50 text-slate-600 border-slate-200'
+                                                }`}>
+                                                    {transaction.status === 'completed' ? 'Оплачено' : 
+                                                     transaction.status === 'pending' ? 'Ожидание' : 'Планово'}
+                                                </span>
                                             </div>
-                                            <div>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="font-black text-slate-900">{transaction.category_name}</span>
-                                                    <span className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
-                                                        transaction.status === 'completed' ? 'bg-emerald-100 text-emerald-600' :
-                                                        transaction.status === 'pending' ? 'bg-amber-100 text-amber-600' :
-                                                        'bg-slate-100 text-slate-500'
-                                                    }`}>
-                                                        {transaction.status === 'completed' ? 'Оплачено' : 
-                                                         transaction.status === 'pending' ? 'Ожидание' : 'Планово'}
-                                                    </span>
-                                                </div>
-                                                <div className="text-[11px] font-bold text-slate-400 uppercase mt-0.5 flex items-center gap-2">
-                                                    <span>{new Date(transaction.transaction_date).toLocaleDateString('ru-RU')}</span>
-                                                    <span className="w-1 h-1 rounded-full bg-slate-300" />
-                                                    <span>{transaction.account_name || getPaymentMethodLabel(transaction.payment_method)}</span>
-                                                    {transaction.description && (
-                                                        <>
-                                                            <span className="w-1 h-1 rounded-full bg-slate-300" />
-                                                            <span className="normal-case text-slate-500 italic max-w-50 truncate">{transaction.description}</span>
-                                                        </>
-                                                    )}
-                                                </div>
+                                            <div className="text-[11px] font-bold text-slate-400 uppercase mt-0.5 flex items-center gap-2">
+                                                <span>{new Date(transaction.transaction_date).toLocaleDateString('ru-RU')}</span>
+                                                <span className="w-1 h-1 rounded-full bg-slate-300" />
+                                                <span>{transaction.account_name || getPaymentMethodLabel(transaction.payment_method)}</span>
+                                                {transaction.description && (
+                                                    <>
+                                                        <span className="w-1 h-1 rounded-full bg-slate-300" />
+                                                        <span className="normal-case text-slate-500 italic max-w-50 truncate">{transaction.description}</span>
+                                                    </>
+                                                )}
                                             </div>
                                         </div>
 
@@ -606,8 +587,8 @@ export default function TransactionList({
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent className="rounded-xl">
-                                    <SelectItem value="income">💰 Доход (Поступление денег)</SelectItem>
-                                    <SelectItem value="expense">💸 Расход (Выплата/Трата)</SelectItem>
+                                    <SelectItem value="income">Доход (Поступление денег)</SelectItem>
+                                    <SelectItem value="expense">Расход (Выплата/Трата)</SelectItem>
                                 </SelectContent>
                             </Select>
                             <p className="text-[10px] text-slate-400 ml-1">Выберите «Доход», если деньги пришли, или «Расход», если вы их потратили.</p>
@@ -627,7 +608,7 @@ export default function TransactionList({
                                         .filter(cat => cat.type === formData.type)
                                         .map(cat => (
                                             <SelectItem key={cat.id} value={cat.id.toString()}>
-                                                {cat.icon} {cat.name}
+                                                {cat.name}
                                             </SelectItem>
                                         ))}
                                 </SelectContent>
@@ -674,7 +655,7 @@ export default function TransactionList({
                                     <SelectContent className="rounded-xl">
                                         {accounts.map(acc => (
                                             <SelectItem key={acc.id} value={acc.id.toString()}>
-                                                {acc.icon} {acc.name}
+                                                {acc.name}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>

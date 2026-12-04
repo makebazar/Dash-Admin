@@ -146,7 +146,7 @@ export default function SchedulePage() {
       </PageHeader>
 
       {isLoading ? (
-        <PageSkeleton />
+        <PageSkeleton embedded variant="grid" rowsCount={4} />
       ) : data?.error ? (
         <EmptyState
           title="Не удалось загрузить график"

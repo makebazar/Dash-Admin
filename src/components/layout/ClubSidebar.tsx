@@ -189,7 +189,7 @@ export function ClubSidebarContent({
     },
     {
       href: `/clubs/${clubId}/finance`,
-      label: "Финансы 2.0",
+      label: "Финансы",
       icon: (
         <DollarSign
           className={cn("shrink-0", isCollapsed ? "h-5 w-5" : "h-4 w-4")}

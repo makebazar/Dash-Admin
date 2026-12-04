@@ -144,7 +144,9 @@ export function FinanceTransactionsTable({
           category_id: resolvedCategoryId,
           amount: parseFloat(newTx.amount),
           type: resolvedType,
-          payment_method: "cash",
+          payment_method: ({ cash: "cash", card: "card", bank: "bank_transfer" } as Record<string, string>)[
+            accounts.find(a => a.id === resolvedAccountId)?.account_type
+          ] || "other",
           status: "completed",
           transaction_date: newTx.transaction_date,
           description: newTx.type === 'dividend' ? "Вывод прибыли собственником (Дивиденды)" : (newTx.type === 'income' ? "Внесение дохода" : "Финансовый расход"),
@@ -220,8 +222,13 @@ export function FinanceTransactionsTable({
           is_transfer: true
         })
       })
+      if (!outRes.ok) {
+        alert("Ошибка выполнения перевода")
+        return
+      }
+      const outId = (await outRes.json()).transaction?.id
 
-      // Inflow with is_transfer = true
+      // Inflow with is_transfer = true, linked to outflow so both are deleted together
       const inRes = await fetch(`/api/clubs/${clubId}/finance/transactions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -235,11 +242,12 @@ export function FinanceTransactionsTable({
           description: `Инкассация: перевод со счета ${fromAcc?.name}`,
           notes: `${notes} [TransferIn]`,
           account_id: parseInt(to_account_id),
-          is_transfer: true
+          is_transfer: true,
+          transfer_pair_id: outId
         })
       })
 
-      if (outRes.ok && inRes.ok) {
+      if (inRes.ok) {
         setIsTransferOpen(false)
         setTransferData({
           from_account_id: "",
@@ -249,7 +257,10 @@ export function FinanceTransactionsTable({
         })
         onRefresh()
       } else {
+        // Roll back the outflow so money doesn't vanish
+        if (outId) await fetch(`/api/clubs/${clubId}/finance/transactions?id=${outId}`, { method: "DELETE" })
         alert("Ошибка выполнения перевода")
+        onRefresh()
       }
     } catch (err) {
       console.error(err)
@@ -793,7 +804,7 @@ export function FinanceTransactionsTable({
               <Button type="button" variant="outline" onClick={() => setIsTransferOpen(false)} className="rounded-xl">
                 Отмена
               </Button>
-              <Button type="submit" className="rounded-xl bg-blue-600 text-white hover:bg-blue-700">
+              <Button type="submit" className="rounded-xl bg-slate-900 text-white hover:bg-slate-800">
                 Выполнить перевод
               </Button>
             </DialogFooter>

@@ -583,11 +583,7 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
     }
 
     if (isLoading) {
-        return (
-            <PageShell maxWidth="6xl">
-                <PageSkeleton />
-            </PageShell>
-        )
+        return <PageSkeleton variant="detail" />
     }
 
     return (

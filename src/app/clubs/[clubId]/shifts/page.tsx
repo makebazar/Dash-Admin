@@ -540,11 +540,7 @@ export default function ShiftsPage({
   }, [selectedMonth, filteredShifts, prevMonthShifts, calculateShiftTotalIncome, clubTimezone]);
 
   if (isLoading && shifts.length === 0) {
-    return (
-      <PageShell maxWidth="6xl">
-        <PageSkeleton />
-      </PageShell>
-    );
+    return <PageSkeleton statsCount={4} />;
   }
 
   const handleOpenEdit = (shift: Shift) => {

@@ -273,7 +273,7 @@ export default function AccessSettingsPage({
           title="Доступ и роли"
           description="Настройте права для кастомизируемых ролей в вашем клубе"
         />
-        <PageSkeleton />
+        <PageSkeleton embedded statsCount={0} showFilters={false} rowsCount={4} />
       </PageShell>
     );
   }

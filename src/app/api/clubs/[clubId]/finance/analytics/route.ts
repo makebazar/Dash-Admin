@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/db";
 import { requireModuleAccess } from "@/lib/club-api-access";
 import { formatLocalDate } from "@/lib/utils";
+import {
+  TAX_2027,
+  calculateTax,
+  compareRegimes,
+  normalizeTaxParams,
+  type TaxRegime,
+} from "@/lib/tax-engine";
 
 // GET /api/clubs/[clubId]/finance/analytics
 export async function GET(
@@ -34,15 +41,23 @@ export async function GET(
       values.push(formatLocalDate(firstDay), formatLocalDate(lastDay));
     }
 
-    // 1. INCOME AND EXPENSES SUMMARY (excluding internal transfers!)
+    // 1. P&L SUMMARY: только операционная деятельность.
+    // Исключаем переводы, дивиденды, инвестиции/финансирование и корректировку остатков.
+    const ftDate = dateCondition.replace(/transaction_date/g, "ft.transaction_date");
     const summaryResult = await query(
       `SELECT
-                SUM(CASE WHEN type = 'income' AND status = 'completed' AND (is_transfer = false OR is_transfer IS NULL) THEN amount ELSE 0 END) as total_income,
-                SUM(CASE WHEN type = 'expense' AND status = 'completed' AND (is_transfer = false OR is_transfer IS NULL) THEN amount ELSE 0 END) as total_expense,
-                COUNT(CASE WHEN type = 'income' AND status = 'completed' AND (is_transfer = false OR is_transfer IS NULL) THEN 1 END) as income_count,
-                COUNT(CASE WHEN type = 'expense' AND status = 'completed' AND (is_transfer = false OR is_transfer IS NULL) THEN 1 END) as expense_count
-            FROM finance_transactions
-            WHERE club_id = $1 ${dateCondition}`,
+                SUM(CASE WHEN ft.type = 'income' THEN ft.amount ELSE 0 END) as total_income,
+                SUM(CASE WHEN ft.type = 'expense' THEN ft.amount ELSE 0 END) as total_expense,
+                COUNT(CASE WHEN ft.type = 'income' THEN 1 END) as income_count,
+                COUNT(CASE WHEN ft.type = 'expense' THEN 1 END) as expense_count
+            FROM finance_transactions ft
+            LEFT JOIN finance_categories fc ON ft.category_id = fc.id
+            WHERE ft.club_id = $1 ${ftDate}
+              AND ft.status = 'completed'
+              AND (ft.is_transfer = false OR ft.is_transfer IS NULL)
+              AND COALESCE(fc.activity_type, 'operating') = 'operating'
+              AND COALESCE(fc.name, '') <> 'Ввод начальных остатков / Корректировка'
+              AND COALESCE(ft.notes, '') NOT LIKE '%[Dividend]%'`,
       values,
     );
 
@@ -59,45 +74,17 @@ export async function GET(
     );
     
     const settings = settingsRes.rows[0] || {
-      tax_regime: 'patent_usn6',
+      tax_regime: 'usn6',
       custom_tax_rate: 6.0,
       patent_cost: 12500.0,
       limit_exceeded: false,
-      usn_categories: []
+      usn_categories: [],
+      tax_params: {}
     };
 
-    const taxRegime = settings.tax_regime || 'patent_usn6';
-    const customTaxRate = parseFloat(settings.custom_tax_rate || 6);
+    const taxRegime = (settings.tax_regime || 'usn6') as TaxRegime;
     const patentCost = parseFloat(settings.patent_cost || 12500);
-    const limitExceeded = Boolean(settings.limit_exceeded);
-
-    // Tax Engine Calculation
-    let calculatedTax = 0;
-    let taxBaseText = "";
-
-    if (taxRegime === 'usn6') {
-      calculatedTax = totalIncome * (customTaxRate / 100);
-      taxBaseText = `УСН Доходы ${customTaxRate}% от всей выручки (${Math.round(totalIncome)} ₽)`;
-    } else if (taxRegime === 'usn15') {
-      const profitBase = Math.max(0, operatingProfit);
-      calculatedTax = profitBase * (customTaxRate / 100);
-      taxBaseText = `УСН Доходы-Расходы ${customTaxRate}% от операционной прибыли (${Math.round(profitBase)} ₽)`;
-    } else if (taxRegime === 'patent_usn6') {
-      calculatedTax = patentCost + (totalIncome * (customTaxRate / 100));
-      taxBaseText = `Совмещение: Патент (${patentCost} ₽/мес) + УСН Доходы ${customTaxRate}% (${Math.round(totalIncome)} ₽)`;
-    } else if (taxRegime === 'patent_usn15') {
-      const profitBase = Math.max(0, operatingProfit);
-      calculatedTax = patentCost + (profitBase * (customTaxRate / 100));
-      taxBaseText = `Совмещение: Патент (${patentCost} ₽/мес) + УСН Доходы-Расходы ${customTaxRate}% (${Math.round(profitBase)} ₽)`;
-    }
-
-    if (limitExceeded) {
-      const vatAmount = totalIncome * 0.05;
-      calculatedTax += vatAmount;
-      taxBaseText += ` + НДС 5% (${Math.round(vatAmount)} ₽)`;
-    }
-
-    const netProfit = operatingProfit - calculatedTax;
+    const taxParams = normalizeTaxParams(settings.tax_params, Boolean(settings.limit_exceeded));
 
     // 2. BREAKDOWN BY CATEGORY
     const categoryBreakdown = await query(
@@ -170,7 +157,7 @@ export async function GET(
                 SUM(ft.amount) as total_amount
             FROM finance_transactions ft
             JOIN finance_categories fc ON ft.category_id = fc.id
-            WHERE ft.club_id = $1 ${dateCondition} AND ft.status = 'completed'
+            WHERE ft.club_id = $1 ${dateCondition} AND ft.status = 'completed' AND (ft.is_transfer = false OR ft.is_transfer IS NULL)
             GROUP BY fc.activity_type, ft.type
             ORDER BY fc.activity_type, ft.type`,
       values,
@@ -198,10 +185,15 @@ export async function GET(
     const { getReportMetricMeta, calculateShiftBarSales } = await import(
       "@/app/clubs/[clubId]/_queries/shiftStats"
     );
+    // Смены фильтруем по check_in (на эту же дату пишутся транзакции смены)
+    // и включаем весь последний день периода.
+    const shiftDateCondition = dateCondition
+      ? `AND check_in >= $2::date AND check_in < ($3::date + INTERVAL '1 day')`
+      : "";
     const [metricMeta, barShiftsRes] = await Promise.all([
       getReportMetricMeta(clubId),
       query(
-        `SELECT report_data FROM shifts WHERE club_id = $1 ${dateCondition.replace(/transaction_date/g, 'check_out')}`,
+        `SELECT report_data FROM shifts WHERE club_id = $1 AND status IN ('CLOSED', 'VERIFIED') ${shiftDateCondition}`,
         values
       ),
     ]);
@@ -210,16 +202,90 @@ export async function GET(
       0
     );
 
-    const costRatioRes = await query(
-      `SELECT COALESCE(AVG(CASE WHEN selling_price > 0 THEN cost_price / selling_price ELSE NULL END), 0.46) as cost_ratio
-       FROM warehouse_products 
-       WHERE club_id = $1 AND is_active = true AND cost_price > 0 AND selling_price > 0`,
-      [clubId]
-    );
-    const costRatio = parseFloat(costRatioRes.rows[0]?.cost_ratio || 0.46);
+    // Доля себестоимости: взвешена по реально проданным позициям (снимки цен в чеках);
+    // если чеков за период нет — средняя по каталогу.
+    const receiptDateCondition = dateCondition
+      ? `AND r.committed_at >= $2::date AND r.committed_at < ($3::date + INTERVAL '1 day')`
+      : "";
+    const [soldRes, costRatioRes] = await Promise.all([
+      query(
+        `SELECT COALESCE(SUM(i.quantity * i.cost_price_snapshot), 0) AS cost,
+                COALESCE(SUM(i.quantity * i.selling_price_snapshot), 0) AS revenue
+         FROM shift_receipt_items i
+         JOIN shift_receipts r ON r.id = i.receipt_id
+         WHERE r.club_id = $1 AND r.counts_in_revenue = true
+           AND i.cost_price_snapshot > 0 ${receiptDateCondition}`,
+        values
+      ),
+      query(
+        `SELECT COALESCE(AVG(CASE WHEN selling_price > 0 THEN cost_price / selling_price ELSE NULL END), 0.46) as cost_ratio
+         FROM warehouse_products 
+         WHERE club_id = $1 AND is_active = true AND cost_price > 0 AND selling_price > 0`,
+        [clubId]
+      ),
+    ]);
+    const soldRevenue = parseFloat(soldRes.rows[0]?.revenue || 0);
+    const costRatio =
+      soldRevenue > 0
+        ? parseFloat(soldRes.rows[0].cost) / soldRevenue
+        : parseFloat(costRatioRes.rows[0]?.cost_ratio || 0.46);
     const barCogs = Math.round(barSales * costRatio);
     const barGrossMargin = barSales - barCogs;
     const barMarginPercent = barSales > 0 ? Math.round((barGrossMargin / barSales) * 100) : 0;
+
+    // Tax Engine Calculation
+    // Патент покрывает ПК, поэтому в режимах «Патент + УСН» УСН считается только с бара.
+    let monthsInPeriod = 1;
+    {
+      const now = new Date();
+      let from: Date | null = null;
+      let to: Date = now;
+      if (!dateCondition) {
+        const minRes = await query(
+          `SELECT MIN(transaction_date) as d FROM finance_transactions WHERE club_id = $1`,
+          [clubId],
+        );
+        from = minRes.rows[0]?.d ? new Date(minRes.rows[0].d) : null;
+      } else {
+        from = new Date(values[1]);
+        to = new Date(values[2]);
+      }
+      if (from) {
+        monthsInPeriod = Math.max(
+          1,
+          (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth()) + 1,
+        );
+      }
+    }
+    const barProfit = Math.max(0, barSales - barCogs);
+
+    // Выручка за последние 12 мес. (операционная) — для порогов НДС/АУСН/УСН
+    const annualRes = await query(
+      `SELECT COALESCE(SUM(ft.amount), 0) as total
+         FROM finance_transactions ft
+         LEFT JOIN finance_categories fc ON ft.category_id = fc.id
+        WHERE ft.club_id = $1 AND ft.type = 'income' AND ft.status = 'completed'
+          AND ft.transaction_date > CURRENT_DATE - INTERVAL '12 months'
+          AND (ft.is_transfer = false OR ft.is_transfer IS NULL)
+          AND COALESCE(fc.activity_type, 'operating') = 'operating'
+          AND COALESCE(fc.name, '') <> 'Ввод начальных остатков / Корректировка'`,
+      [clubId],
+    );
+    const annualIncome = parseFloat(annualRes.rows[0]?.total || 0);
+
+    const taxInput = {
+      income: totalIncome,
+      expense: totalExpense,
+      barSales,
+      barProfit,
+      months: monthsInPeriod,
+      annualIncome,
+      patentCost,
+    };
+    const taxResult = calculateTax(taxRegime, taxInput, taxParams);
+    const calculatedTax = taxResult.total;
+    const taxBaseText = taxResult.lines.map((l) => l.label).join(" + ");
+    const netProfit = operatingProfit - calculatedTax;
 
     return NextResponse.json({
       summary: {
@@ -259,7 +325,17 @@ export async function GET(
         total_amount: parseFloat(r.total_amount),
       })),
       dds_breakdown: dds,
-      tax_settings: settings
+      tax_settings: settings,
+      tax: {
+        year: TAX_2027.year,
+        regime: taxRegime,
+        params: taxParams,
+        months: monthsInPeriod,
+        annual_income: Math.round(annualIncome),
+        vat_exempt_limit: TAX_2027.vatExemptLimit,
+        current: taxResult,
+        comparison: compareRegimes(taxInput, taxParams, taxRegime),
+      },
     });
   } catch (error) {
     const status = (error as { status?: number })?.status;

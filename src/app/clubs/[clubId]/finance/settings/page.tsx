@@ -1,15 +1,14 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Loader2, Save, ArrowLeft, Plus, Trash2, Scale, Info } from "lucide-react"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Loader2, Save, Plus, Trash2, Scale, Info } from "lucide-react"
 import Link from "next/link"
-import { PageShell } from "@/components/layout/PageShell"
+import { PageShell, PageHeader, PageSkeleton, PillTabs } from "@/components/layout/PageShell"
 import { useRouter } from "next/navigation"
 import {
     Dialog,
@@ -73,23 +72,7 @@ const ACCOUNT_TYPES = [
     { value: 'other', label: 'Другое' }
 ]
 
-const ACCOUNT_ICONS = ['💰', '🏦', '💳', '📱', '🏪', '💵', '💴', '🪙']
 const ACCOUNT_COLORS = ['#10b981', '#3b82f6', '#8b5cf6', '#f97316', '#ec4899', '#06b6d4', '#ef4444', '#eab308']
-const COLOR_CLASS_MAP: Record<string, string> = {
-    'bg-green-500': '#22c55e',
-    'bg-blue-500': '#3b82f6',
-    'bg-purple-500': '#8b5cf6',
-    'bg-orange-500': '#f97316',
-    'bg-pink-500': '#ec4899',
-    'bg-cyan-500': '#06b6d4',
-    'bg-red-500': '#ef4444',
-    'bg-yellow-500': '#eab308'
-}
-
-const resolveColor = (color?: string) => {
-    if (!color) return '#3b82f6'
-    return COLOR_CLASS_MAP[color] || color
-}
 
 export default function FinanceSettingsPage({ params }: { params: Promise<{ clubId: string }> }) {
     const router = useRouter()
@@ -100,13 +83,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
     const [mappingFields, setMappingFields] = useState<MappingField[]>([])
     const [isLoading, setIsLoading] = useState(true)
     const [isSaving, setIsSaving] = useState(false)
-
-    // Tax settings state
-    const [taxRegime, setTaxRegime] = useState("patent_usn6")
-    const [customTaxRate, setCustomTaxRate] = useState<number>(6)
-    const [patentCost, setPatentCost] = useState<number>(12500)
-    const [limitExceeded, setLimitExceeded] = useState<boolean>(false)
-    const [usnCategories, setUsnCategories] = useState<number[]>([])
+    const [activeTab, setActiveTab] = useState("categories")
 
     // New account form
     const [showNewAccountForm, setShowNewAccountForm] = useState(false)
@@ -201,51 +178,10 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                 setRecurringPayments(recData.recurring_payments || [])
             }
 
-            // 5. Get tax settings
-            const taxRes = await fetch(`/api/clubs/${id}/finance/settings`)
-            if (taxRes.ok) {
-                const taxData = await taxRes.json()
-                if (taxData.settings) {
-                    setTaxRegime(taxData.settings.tax_regime || "patent_usn6")
-                    setCustomTaxRate(taxData.settings.custom_tax_rate || 6)
-                    setPatentCost(taxData.settings.patent_cost || 12500)
-                    setLimitExceeded(Boolean(taxData.settings.limit_exceeded))
-                    setUsnCategories(taxData.settings.usn_categories || [])
-                }
-            }
-
         } catch (error) {
             console.error('Error fetching data:', error)
         } finally {
             setIsLoading(false)
-        }
-    }
-
-    const handleSaveTaxSettings = async () => {
-        setIsSaving(true)
-        try {
-            const res = await fetch(`/api/clubs/${clubId}/finance/settings`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    tax_regime: taxRegime,
-                    custom_tax_rate: customTaxRate,
-                    patent_cost: patentCost,
-                    limit_exceeded: limitExceeded,
-                    usn_categories: usnCategories
-                })
-            })
-
-            if (res.ok) {
-                alert("✅ Налоговые настройки сохранены!")
-            } else {
-                alert("❌ Ошибка сохранения налоговых настроек")
-            }
-        } catch (e) {
-            console.error("Failed to save tax settings:", e)
-            alert("❌ Ошибка при сохранении")
-        } finally {
-            setIsSaving(false)
         }
     }
 
@@ -500,43 +436,47 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
         }
     }
 
+    const settingsTabs = [
+        { value: "categories", label: "Категории" },
+        { value: "recurring", label: "Постоянные" },
+        { value: "accounts", label: "Счета" },
+        { value: "mapping", label: "Маппинг" },
+    ]
+
     if (isLoading) {
         return (
-            <div className="flex items-center justify-center h-96">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
+            <PageShell maxWidth="6xl">
+                <PageHeader
+                    title="Настройки финансов"
+                    description="Управление счетами, категориями и автоматизацией"
+                    backHref={`/clubs/${clubId}/finance`}
+                    backLabel="Назад к финансам"
+                />
+                <PillTabs items={settingsTabs} value={activeTab} onChange={setActiveTab} />
+                <PageSkeleton embedded statsCount={0} showFilters={false} rowsCount={4} />
+            </PageShell>
         )
     }
 
     return (
-        <PageShell maxWidth="5xl">
-            {/* Header Redesign */}
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-8">
-                <div className="space-y-1">
-                    <Link
-                        href={`/clubs/${clubId}/finance`}
-                        className="text-[10px] font-black text-slate-400 hover:text-primary flex items-center gap-1 mb-2 uppercase tracking-widest transition-colors"
-                    >
-                        <ArrowLeft className="h-3 w-3" />
-                        Назад к финансам
-                    </Link>
-                    <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 truncate">Настройки финансов</h1>
-                    <p className="text-slate-500 text-lg mt-2">Управление счетами, категориями и автоматизацией</p>
-                </div>
-            </div>
+        <PageShell maxWidth="6xl">
+            <PageHeader
+                title="Настройки финансов"
+                description="Управление счетами, категориями и автоматизацией"
+                backHref={`/clubs/${clubId}/finance`}
+                backLabel="Назад к финансам"
+            />
 
-            <Tabs defaultValue="categories" className="w-full">
-                <TabsList className="inline-flex h-auto items-center justify-start rounded-xl bg-slate-100/80 p-1 text-slate-500 border border-slate-200/60 mb-8 overflow-x-auto">
-                    <TabsTrigger value="categories" className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-xs transition-all">Категории</TabsTrigger>
-                    <TabsTrigger value="recurring" className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-xs transition-all">Постоянные</TabsTrigger>
-                    <TabsTrigger value="accounts" className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-xs transition-all">Счета</TabsTrigger>
-                    <TabsTrigger value="taxes" className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-xs transition-all">Налоги</TabsTrigger>
-                    <TabsTrigger value="mapping" className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-xs transition-all">Маппинг</TabsTrigger>
-                </TabsList>
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-6">
+                <PillTabs
+                    items={settingsTabs}
+                    value={activeTab}
+                    onChange={setActiveTab}
+                />
 
                 {/* Categories Tab Redesign */}
                 <TabsContent value="categories" className="space-y-8 focus-visible:outline-none">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200">
                         <div className="space-y-1">
                             <h3 className="text-lg font-black text-slate-900">Справочник категорий</h3>
                             <p className="text-xs font-medium text-slate-500">Настройте классификацию доходов и расходов для отчетов ДДС</p>
@@ -551,7 +491,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                     </div>
 
                     {showNewCategoryForm && (
-                        <div className="border-2 border-primary/20 bg-white rounded-3xl shadow-xl animate-in fade-in zoom-in-95 duration-300 p-6 sm:p-8">
+                        <div className="border border-slate-200 bg-white rounded-2xl animate-in fade-in zoom-in-95 duration-300 p-6 sm:p-8">
                             <div className="mb-6">
                                 <h2 className="text-2xl font-bold tracking-tight text-slate-900">Создание категории</h2>
                                 <p className="text-sm font-medium text-slate-500 mt-2">Новая категория будет доступна при вводе операций</p>
@@ -577,8 +517,8 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent className="rounded-xl">
-                                                <SelectItem value="income">💰 Доход</SelectItem>
-                                                <SelectItem value="expense">💸 Расход</SelectItem>
+                                                <SelectItem value="income">Доход</SelectItem>
+                                                <SelectItem value="expense">Расход</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -593,9 +533,9 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                                         <Info className="h-3 w-3 text-slate-300 cursor-help" />
                                                     </TooltipTrigger>
                                                     <TooltipContent side="top" className="max-w-75 p-3 leading-relaxed">
-                                                        <p><strong>🏃 Операционная</strong>: Всё, что нужно для ежедневной работы (выручка, зп, аренда).</p>
-                                                        <p className="mt-2"><strong>🏗️ Инвестиционная</strong>: Траты на развитие, которые будут работать долго (новые ПК, ремонт).</p>
-                                                        <p className="mt-2"><strong>🏦 Финансовая</strong>: Кредиты, вложения владельцев и выплата прибыли.</p>
+                                                        <p><strong>Операционная</strong>: Всё, что нужно для ежедневной работы (выручка, зп, аренда).</p>
+                                                        <p className="mt-2"><strong>Инвестиционная</strong>: Траты на развитие, которые будут работать долго (новые ПК, ремонт).</p>
+                                                        <p className="mt-2"><strong>Финансовая</strong>: Кредиты, вложения владельцев и выплата прибыли.</p>
                                                     </TooltipContent>
                                                 </Tooltip>
                                             </TooltipProvider>
@@ -608,52 +548,19 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent className="rounded-xl">
-                                                <SelectItem value="operating">🏃 Операционная (текучка, зп, аренда)</SelectItem>
-                                                <SelectItem value="investing">🏗️ Инвестиционная (оборудование, ремонт)</SelectItem>
-                                                <SelectItem value="financing">🏦 Финансовая (кредиты, дивиденды)</SelectItem>
+                                                <SelectItem value="operating">Операционная (текучка, зп, аренда)</SelectItem>
+                                                <SelectItem value="investing">Инвестиционная (оборудование, ремонт)</SelectItem>
+                                                <SelectItem value="financing">Финансовая (кредиты, дивиденды)</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                    <div className="space-y-3">
-                                        <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Иконка</Label>
-                                        <div className="flex flex-wrap gap-2 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                                            {ACCOUNT_ICONS.map(icon => (
-                                                <button
-                                                    key={icon}
-                                                    onClick={() => setNewCategory({ ...newCategory, icon })}
-                                                    className={`text-2xl w-10 h-10 flex items-center justify-center rounded-xl transition-all ${newCategory.icon === icon ? 'bg-white shadow-md scale-110 border-primary/40 border-2' : 'hover:bg-white hover:shadow-sm'
-                                                        }`}
-                                                >
-                                                    {icon}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    <div className="space-y-3">
-                                        <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Цвет</Label>
-                                        <div className="flex flex-wrap gap-2 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                                            {ACCOUNT_COLORS.map(color => (
-                                                <button
-                                                    key={color}
-                                                    onClick={() => setNewCategory({ ...newCategory, color })}
-                                                    className={`w-10 h-10 rounded-xl border-2 transition-all ${newCategory.color === color ? 'border-slate-900 scale-110 shadow-md' : 'border-transparent hover:scale-105'
-                                                        }`}
-                                                    style={{ backgroundColor: color }}
-                                                />
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-
                                 <div className="flex gap-3 pt-4 border-t border-slate-100">
-                                    <Button onClick={handleCreateCategory} disabled={isSaving} className="rounded-xl px-8 font-bold">
+                                    <Button onClick={handleCreateCategory} disabled={isSaving} className="rounded-xl px-6 bg-slate-900 text-white hover:bg-slate-800 font-medium">
                                         {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
                                         Создать категорию
                                     </Button>
-                                    <Button variant="ghost" onClick={() => setShowNewCategoryForm(false)} className="rounded-xl font-bold text-slate-500">
+                                    <Button variant="ghost" onClick={() => setShowNewCategoryForm(false)} className="rounded-xl font-medium text-slate-500">
                                         Отмена
                                     </Button>
                                 </div>
@@ -661,33 +568,27 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                         </div>
                     )}
 
-                    <div className="grid md:grid-cols-2 gap-8">
-                        {/* Income Categories Redesign */}
-                        <div className="space-y-4">
-                            <div className="flex items-center gap-3 ml-2">
-                                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shadow-inner">
-                                    <Plus className="h-4 w-4" />
-                                </div>
-                                <h3 className="font-black text-slate-900 uppercase tracking-tight text-sm">Доходы</h3>
+                    <div className="grid md:grid-cols-2 gap-6">
+                        {/* Income Categories */}
+                        <div className="space-y-3">
+                            <div className="flex items-center justify-between px-1">
+                                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                    Доходы ({categories.filter(c => c.type === 'income').length})
+                                </h3>
                             </div>
-                            <div className="grid gap-3">
+                            <div className="grid gap-2.5">
                                 {categories.filter(c => c.type === 'income').map((cat) => (
                                     <div
                                         key={cat.id}
-                                        className="group flex items-center justify-between p-4 bg-white border border-slate-100 rounded-2xl shadow-sm hover:shadow-md transition-all hover:border-emerald-100"
+                                        className="group flex items-center justify-between p-4 bg-white border border-slate-200 rounded-2xl transition-colors hover:border-slate-300"
                                     >
-                                        <div className="flex items-center gap-4">
-                                            <div
-                                                className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner transition-transform group-hover:scale-105"
-                                                style={{ backgroundColor: resolveColor(cat.color) + '15' }}
-                                            >
-                                                {cat.icon}
-                                            </div>
-                                            <div>
-                                                <div className="font-black text-slate-900 text-sm">{cat.name}</div>
-                                                <div className="text-[10px] font-black uppercase text-slate-400 mt-0.5 tracking-tighter">
-                                                    {cat.is_system ? 'СИСТЕМНАЯ' : ''} • {cat.activity_type === 'operating' ? 'Операционная' : cat.activity_type === 'investing' ? 'Инвестиционная' : 'Финансовая'}
-                                                </div>
+                                        <div className="min-w-0">
+                                            <div className="font-semibold text-slate-900 text-sm truncate">{cat.name}</div>
+                                            <div className="text-[11px] font-medium text-slate-400 mt-0.5">
+                                                {[
+                                                    cat.is_system ? 'Системная' : null,
+                                                    cat.activity_type === 'operating' ? 'Операционная' : cat.activity_type === 'investing' ? 'Инвестиционная' : 'Финансовая'
+                                                ].filter(Boolean).join(' · ')}
                                             </div>
                                         </div>
                                         {!cat.is_system && (
@@ -695,7 +596,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                                 variant="ghost"
                                                 size="icon"
                                                 onClick={() => handleDeleteCategory(cat.id)}
-                                                className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8 rounded-lg hover:bg-rose-50 hover:text-rose-600"
+                                                className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 shrink-0"
                                             >
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
@@ -705,32 +606,26 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                             </div>
                         </div>
 
-                        {/* Expense Categories Redesign */}
-                        <div className="space-y-4">
-                            <div className="flex items-center gap-3 ml-2">
-                                <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shadow-inner">
-                                    <Trash2 className="h-4 w-4" />
-                                </div>
-                                <h3 className="font-black text-slate-900 uppercase tracking-tight text-sm">Расходы</h3>
+                        {/* Expense Categories */}
+                        <div className="space-y-3">
+                            <div className="flex items-center justify-between px-1">
+                                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                    Расходы ({categories.filter(c => c.type === 'expense').length})
+                                </h3>
                             </div>
-                            <div className="grid gap-3">
+                            <div className="grid gap-2.5">
                                 {categories.filter(c => c.type === 'expense').map((cat) => (
                                     <div
                                         key={cat.id}
-                                        className="group flex items-center justify-between p-4 bg-white border border-slate-100 rounded-2xl shadow-sm hover:shadow-md transition-all hover:border-rose-100"
+                                        className="group flex items-center justify-between p-4 bg-white border border-slate-200 rounded-2xl transition-colors hover:border-slate-300"
                                     >
-                                        <div className="flex items-center gap-4">
-                                            <div
-                                                className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner transition-transform group-hover:scale-105"
-                                                style={{ backgroundColor: resolveColor(cat.color) + '15' }}
-                                            >
-                                                {cat.icon}
-                                            </div>
-                                            <div>
-                                                <div className="font-black text-slate-900 text-sm">{cat.name}</div>
-                                                <div className="text-[10px] font-black uppercase text-slate-400 mt-0.5 tracking-tighter">
-                                                    {cat.is_system ? 'СИСТЕМНАЯ' : ''} • {cat.activity_type === 'operating' ? 'Операционная' : cat.activity_type === 'investing' ? 'Инвестиционная' : 'Финансовая'}
-                                                </div>
+                                        <div className="min-w-0">
+                                            <div className="font-semibold text-slate-900 text-sm truncate">{cat.name}</div>
+                                            <div className="text-[11px] font-medium text-slate-400 mt-0.5">
+                                                {[
+                                                    cat.is_system ? 'Системная' : null,
+                                                    cat.activity_type === 'operating' ? 'Операционная' : cat.activity_type === 'investing' ? 'Инвестиционная' : 'Финансовая'
+                                                ].filter(Boolean).join(' · ')}
                                             </div>
                                         </div>
                                         {!cat.is_system && (
@@ -738,7 +633,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                                 variant="ghost"
                                                 size="icon"
                                                 onClick={() => handleDeleteCategory(cat.id)}
-                                                className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8 rounded-lg hover:bg-rose-50 hover:text-rose-600"
+                                                className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 shrink-0"
                                             >
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
@@ -752,7 +647,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
 
                 {/* Recurring Payments Tab Redesign */}
                 <TabsContent value="recurring" className="space-y-8 focus-visible:outline-none">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200">
                         <div className="space-y-1">
                             <h3 className="text-lg font-black text-slate-900">Регулярные обязательства</h3>
                             <p className="text-xs font-medium text-slate-500">Автоматическое планирование ежемесячных платежей (аренда, интернет, коммуналка)</p>
@@ -767,7 +662,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                     </div>
 
                     {showNewRecurringForm && (
-                        <div className="border-2 border-primary/20 bg-white rounded-3xl shadow-xl animate-in fade-in zoom-in-95 duration-300 p-6 sm:p-8">
+                        <div className="border border-slate-200 bg-white rounded-2xl animate-in fade-in zoom-in-95 duration-300 p-6 sm:p-8">
                             <div className="mb-6">
                                 <h2 className="text-2xl font-bold tracking-tight text-slate-900">Настройка автоплатежа</h2>
                                 <p className="text-sm font-medium text-slate-500 mt-2">Платеж будет автоматически появляться в списке к оплате каждого месяца</p>
@@ -797,7 +692,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                                     .filter(c => c.type === 'expense')
                                                     .map(c => (
                                                         <SelectItem key={c.id} value={c.id.toString()}>
-                                                            {c.icon} {c.name}
+                                                            {c.name}
                                                         </SelectItem>
                                                     ))}
                                             </SelectContent>
@@ -899,47 +794,38 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                         </div>
                     )}
 
-                    <div className="grid gap-4 md:grid-cols-2">
+                    <div className="grid gap-3 md:grid-cols-2">
                         {recurringPayments.length === 0 ? (
-                            <div className="md:col-span-2 bg-white border border-dashed rounded-3xl py-20 flex flex-col items-center justify-center text-slate-400">
-                                <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4 text-2xl">⏳</div>
-                                <p className="font-bold text-sm">Список пуст</p>
-                                <p className="text-xs">Добавьте первый регулярный платеж</p>
+                            <div className="md:col-span-2 bg-white border border-dashed border-slate-200 rounded-2xl py-16 flex flex-col items-center justify-center text-slate-400">
+                                <p className="font-semibold text-sm text-slate-700">Список пуст</p>
+                                <p className="text-xs text-slate-500 mt-1">Добавьте первый регулярный платеж</p>
                             </div>
                         ) : (
                             recurringPayments.map((rp) => (
-                                <div key={rp.id} className="group p-5 bg-white border border-slate-100 rounded-2xl shadow-sm hover:shadow-md transition-all hover:border-primary/10 flex items-start justify-between">
-                                    <div className="flex items-start gap-4">
-                                        <div
-                                            className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner transition-transform group-hover:scale-105"
-                                            style={{ backgroundColor: resolveColor(rp.category_color) + '15' }}
-                                        >
-                                            {rp.category_icon || '📅'}
+                                <div key={rp.id} className="group p-5 bg-white border border-slate-200 rounded-2xl transition-colors hover:border-slate-300 flex items-start justify-between gap-4">
+                                    <div className="min-w-0">
+                                        <div className="font-semibold text-slate-900 text-base leading-tight truncate">{rp.name}</div>
+                                        <div className="text-xs text-slate-500 mt-1">
+                                            {rp.category_name} · До {rp.day_of_month}-го числа
                                         </div>
-                                        <div>
-                                            <div className="font-black text-slate-900 text-lg leading-tight">{rp.name}</div>
-                                            <div className="text-[10px] font-black uppercase text-slate-400 mt-1 tracking-tighter">
-                                                {rp.category_name} • До {rp.day_of_month}-го числа
-                                            </div>
 
-                                            <div className="mt-3 flex items-center gap-2">
-                                                {rp.is_consumption_based ? (
-                                                    <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest border border-blue-100">
-                                                        {rp.consumption_unit} • {rp.default_unit_price} ₽/ед.
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-xl font-black text-slate-900">
-                                                        {rp.amount?.toLocaleString()} ₽
-                                                    </span>
-                                                )}
-                                            </div>
+                                        <div className="mt-3 flex items-center gap-2">
+                                            {rp.is_consumption_based ? (
+                                                <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium border border-slate-200 tabular-nums">
+                                                    {rp.consumption_unit} · {rp.default_unit_price} ₽/ед.
+                                                </span>
+                                            ) : (
+                                                <span className="text-lg font-bold text-slate-900 tabular-nums">
+                                                    {rp.amount?.toLocaleString('ru-RU')} ₽
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
                                     <Button
                                         variant="ghost"
                                         size="icon"
                                         onClick={() => handleDeleteRecurring(rp.id)}
-                                        className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8 rounded-lg hover:bg-rose-50 hover:text-rose-600"
+                                        className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 shrink-0"
                                     >
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
@@ -951,7 +837,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
 
                 {/* Accounts Tab Redesign */}
                 <TabsContent value="accounts" className="space-y-8 focus-visible:outline-none">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200">
                         <div className="space-y-1">
                             <h3 className="text-lg font-black text-slate-900">Счета и кошельки</h3>
                             <p className="text-xs font-medium text-slate-500">Места хранения денег клуба (касса, банк, терминалы)</p>
@@ -966,7 +852,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                     </div>
 
                     {showNewAccountForm && (
-                        <div className="border-2 border-primary/20 bg-white rounded-3xl shadow-xl animate-in fade-in zoom-in-95 duration-300 p-6 sm:p-8">
+                        <div className="border border-slate-200 bg-white rounded-2xl animate-in fade-in zoom-in-95 duration-300 p-6 sm:p-8">
                             <div className="mb-6">
                                 <h2 className="text-2xl font-bold tracking-tight text-slate-900">Создание счета</h2>
                                 <p className="text-sm font-medium text-slate-500 mt-2">Счет будет использоваться для ведения баланса и привязки доходов</p>
@@ -1003,45 +889,12 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                    <div className="space-y-3">
-                                        <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Иконка</Label>
-                                        <div className="flex flex-wrap gap-2 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                                            {ACCOUNT_ICONS.map(icon => (
-                                                <button
-                                                    key={icon}
-                                                    onClick={() => setNewAccount({ ...newAccount, icon })}
-                                                    className={`text-2xl w-10 h-10 flex items-center justify-center rounded-xl transition-all ${newAccount.icon === icon ? 'bg-white shadow-md scale-110 border-primary/40 border-2' : 'hover:bg-white hover:shadow-sm'
-                                                        }`}
-                                                >
-                                                    {icon}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    <div className="space-y-3">
-                                        <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Цвет акцента</Label>
-                                        <div className="flex flex-wrap gap-2 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                                            {ACCOUNT_COLORS.map(color => (
-                                                <button
-                                                    key={color}
-                                                    onClick={() => setNewAccount({ ...newAccount, color })}
-                                                    className={`w-10 h-10 rounded-xl border-2 transition-all ${newAccount.color === color ? 'border-slate-900 scale-110 shadow-md' : 'border-transparent hover:scale-105'
-                                                        }`}
-                                                    style={{ backgroundColor: color }}
-                                                />
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-
                                 <div className="flex gap-3 pt-4 border-t border-slate-100">
-                                    <Button onClick={handleCreateAccount} disabled={isSaving} className="rounded-xl px-8 font-bold">
+                                    <Button onClick={handleCreateAccount} disabled={isSaving} className="rounded-xl px-6 bg-slate-900 text-white hover:bg-slate-800 font-medium">
                                         {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
                                         Создать счет
                                     </Button>
-                                    <Button variant="ghost" onClick={() => setShowNewAccountForm(false)} className="rounded-xl font-bold text-slate-500">
+                                    <Button variant="ghost" onClick={() => setShowNewAccountForm(false)} className="rounded-xl font-medium text-slate-500">
                                         Отмена
                                     </Button>
                                 </div>
@@ -1053,27 +906,17 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                         {accounts.map((account) => (
                             <div
                                 key={account.id}
-                                className="group p-6 bg-white border border-slate-100 rounded-3xl shadow-sm hover:shadow-lg transition-all hover:border-primary/10 relative overflow-hidden"
+                                className="group p-5 bg-white border border-slate-200 rounded-2xl transition-colors hover:border-slate-300 flex flex-col justify-between gap-4"
                             >
-                                <div className="absolute -right-4 -top-4 w-20 h-20 opacity-[0.03] transition-all group-hover:scale-150 group-hover:opacity-[0.05]" style={{ backgroundColor: resolveColor(account.color) }} />
-                                
-                                <div className="flex items-center gap-4 mb-6">
-                                    <div
-                                        className="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl shadow-inner transition-transform group-hover:scale-110"
-                                        style={{ backgroundColor: resolveColor(account.color) + '15' }}
-                                    >
-                                        {account.icon}
-                                    </div>
-                                    <div>
-                                        <div className="font-black text-slate-900 text-lg leading-tight">{account.name}</div>
-                                        <div className="text-[10px] font-black uppercase text-slate-400 mt-1 tracking-widest">
-                                            {ACCOUNT_TYPES.find(t => t.value === account.account_type)?.label}
-                                        </div>
+                                <div>
+                                    <div className="font-semibold text-slate-900 text-base leading-tight truncate">{account.name}</div>
+                                    <div className="text-xs text-slate-500 mt-1">
+                                        {ACCOUNT_TYPES.find(t => t.value === account.account_type)?.label}
                                     </div>
                                 </div>
 
-                                <div className="flex items-center justify-between">
-                                    <div className="text-sm font-bold text-slate-400 uppercase tracking-tighter">Действия</div>
+                                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                                    <div className="text-xs font-medium text-slate-400">Действия</div>
                                     <div className="flex items-center gap-1">
                                         <Button
                                             variant="ghost"
@@ -1083,7 +926,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                                 setAdjustData({ ...adjustData, new_balance: (account.balance || 0).toString() })
                                                 setShowAdjustModal(true)
                                             }}
-                                            className="h-9 w-9 rounded-xl hover:bg-primary/5 hover:text-primary transition-colors"
+                                            className="h-8 w-8 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                                             title="Корректировка остатка"
                                         >
                                             <Scale className="h-4 w-4" />
@@ -1092,7 +935,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                             variant="ghost"
                                             size="icon"
                                             onClick={() => handleDeleteAccount(account.id)}
-                                            className="h-9 w-9 rounded-xl hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                                            className="h-8 w-8 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
                                         >
                                             <Trash2 className="h-4 w-4" />
                                         </Button>
@@ -1103,114 +946,27 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                     </div>
                 </TabsContent>
 
-                {/* Taxes Tab */}
-                <TabsContent value="taxes" className="space-y-6 focus-visible:outline-none">
-                    <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-6">
-                        <div>
-                            <h3 className="text-lg font-black text-slate-900">Настройки системы налогообложения</h3>
-                            <p className="text-xs font-medium text-slate-500 mt-1">
-                                Налоговый режим и параметры исчисления налогов используются для расчета ЧИСТОЙ ПРИБЫЛИ в отчетах P&L
-                            </p>
-                        </div>
-
-                        <div className="space-y-3">
-                            <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">Налоговый режим ИП / Организации</Label>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {[
-                                    { id: "usn6", title: "УСН Доходы (6%)", desc: "Фиксированный % от всей выручки" },
-                                    { id: "usn15", title: "УСН Доходы-Расходы (15%)", desc: "% от чистой прибыли" },
-                                    { id: "patent_usn6", title: "Патент + УСН 6%", desc: "Патент на ПК + УСН 6% на бар" },
-                                    { id: "patent_usn15", title: "Патент + УСН 15%", desc: "Патент на ПК + УСН 15% на бар" },
-                                ].map((r) => (
-                                    <div
-                                        key={r.id}
-                                        onClick={() => setTaxRegime(r.id)}
-                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${
-                                            taxRegime === r.id
-                                                ? "border-slate-900 bg-slate-900 text-white shadow-sm"
-                                                : "border-slate-200 hover:border-slate-300 bg-slate-50/50 text-slate-900"
-                                        }`}
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-bold text-sm">{r.title}</span>
-                                        </div>
-                                        <p className={`text-xs mt-1 ${taxRegime === r.id ? "text-slate-300" : "text-slate-500"}`}>{r.desc}</p>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                            {taxRegime.startsWith('patent') && (
-                                <div className="space-y-1.5">
-                                    <Label className="text-xs font-semibold text-slate-700">Стоимость патента в месяц (₽)</Label>
-                                    <Input
-                                        type="number"
-                                        value={patentCost}
-                                        onChange={e => setPatentCost(Number(e.target.value))}
-                                        className="rounded-xl h-11 font-bold border-slate-200"
-                                    />
-                                </div>
-                            )}
-
-                            <div className="space-y-1.5">
-                                <Label className="text-xs font-semibold text-slate-700">Ставка УСН (%)</Label>
-                                <Input
-                                    type="number"
-                                    value={customTaxRate}
-                                    onChange={e => setCustomTaxRate(Number(e.target.value))}
-                                    className="rounded-xl h-11 font-bold border-slate-200"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="flex items-center space-x-3 pt-2">
-                            <input
-                                type="checkbox"
-                                id="limit_exceeded_settings"
-                                checked={limitExceeded}
-                                onChange={e => setLimitExceeded(e.target.checked)}
-                                className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
-                            />
-                            <label htmlFor="limit_exceeded_settings" className="text-xs text-slate-700 font-medium cursor-pointer">
-                                Превышен лимит доходов УСН 60 млн ₽ (дополнительно начислять НДС 5%)
-                            </label>
-                        </div>
-
-                        <div className="pt-4 border-t border-slate-100 flex justify-end">
-                            <Button
-                                onClick={handleSaveTaxSettings}
-                                disabled={isSaving}
-                                className="rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-xs h-11 px-8 font-bold shadow-md"
-                            >
-                                {isSaving ? "Сохранение..." : "Сохранить налоговые настройки"}
-                            </Button>
-                        </div>
-                    </div>
-                </TabsContent>
-
                 {/* Mapping Tab Redesign */}
                 <TabsContent value="mapping" className="space-y-8 focus-visible:outline-none">
-                    <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-1">
-                        <h3 className="text-lg font-black text-slate-900">Маппинг операций</h3>
+                    <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-1">
+                        <h3 className="text-lg font-bold text-slate-900">Маппинг операций</h3>
                         <p className="text-xs font-medium text-slate-500">Привяжите поля из отчетов смен к конкретным финансовым счетам для автоматического учета</p>
                     </div>
 
-                    <div className="border-none shadow-sm bg-white rounded-3xl overflow-hidden">
+                    <div className="border border-slate-200 bg-white rounded-2xl overflow-hidden">
                         <div className="p-0">
                             {mappingFields.length === 0 ? (
                                 <div className="text-center py-20 text-slate-400">
-                                    <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4 mx-auto text-2xl">🔗</div>
-                                    <p className="font-bold text-sm">Нет полей для маппинга в шаблоне</p>
+                                    <p className="font-bold text-sm text-slate-600">Нет полей для маппинга в шаблоне</p>
                                     <Link
                                         href={`/clubs/${clubId}/settings/reports`}
-                                        className="text-primary font-black text-xs uppercase tracking-widest mt-4 inline-block hover:underline"
+                                        className="text-slate-900 font-bold text-xs uppercase tracking-widest mt-4 inline-block hover:underline"
                                     >
                                         Настроить шаблон →
                                     </Link>
                                 </div>
                             ) : (
-                                <div className="divide-y divide-slate-50">
+                                <div className="divide-y divide-slate-100">
                                     {mappingFields.map((field) => (
                                         <div
                                             key={field.metric_key}
@@ -1218,20 +974,20 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                         >
                                             <div className="space-y-1">
                                                 <div className="flex items-center gap-2">
-                                                    <div className="font-black text-slate-900">{field.custom_label}</div>
-                                                    <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded ${
-                                                        field.field_type === 'INCOME' ? 'bg-emerald-100 text-emerald-600' : 'bg-orange-100 text-orange-600'
+                                                    <div className="font-bold text-slate-900">{field.custom_label}</div>
+                                                    <span className={`text-[10px] font-medium uppercase px-1.5 py-0.5 rounded border ${
+                                                        field.field_type === 'INCOME' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
                                                     }`}>
-                                                        {field.field_type === 'INCOME' ? 'ДОХОД' : 'РАСХОД'}
+                                                        {field.field_type === 'INCOME' ? 'Доход' : 'Расход'}
                                                     </span>
                                                 </div>
-                                                <div className="text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                                <div className="text-[10px] font-medium uppercase text-slate-400 tracking-wider">
                                                     Ключ метрики: {field.metric_key}
                                                 </div>
                                             </div>
 
                                             <div className="w-full md:w-72">
-                                                <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1 mb-1.5 block">
+                                                <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider ml-1 mb-1.5 block">
                                                     {field.field_type === 'INCOME' ? 'Зачислять на счет:' : 'Списывать со счета:'}
                                                 </Label>
                                                 <Select
@@ -1249,10 +1005,7 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                                                 key={account.id}
                                                                 value={account.id.toString()}
                                                             >
-                                                                <span className="flex items-center gap-2">
-                                                                    <span>{account.icon}</span>
-                                                                    <span className="font-bold">{account.name}</span>
-                                                                </span>
+                                                                {account.name}
                                                             </SelectItem>
                                                         ))}
                                                     </SelectContent>
@@ -1262,15 +1015,15 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                                     ))}
 
                                     <div className="p-6 bg-slate-50/50 flex justify-end">
-                                        <Button onClick={handleSaveMapping} disabled={isSaving} className="rounded-xl px-10 h-12 font-black shadow-lg shadow-primary/20">
+                                        <Button onClick={handleSaveMapping} disabled={isSaving} className="rounded-xl bg-slate-900 text-white hover:bg-slate-800 px-8 h-11 font-bold">
                                             {isSaving ? (
                                                 <>
-                                                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                                     Сохранение...
                                                 </>
                                             ) : (
                                                 <>
-                                                    <Save className="mr-2 h-5 w-5" />
+                                                    <Save className="mr-2 h-4 w-4" />
                                                     Сохранить маппинг
                                                 </>
                                             )}
@@ -1285,38 +1038,38 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
 
             {/* Balance Adjustment Modal */}
             <Dialog open={showAdjustModal} onOpenChange={setShowAdjustModal}>
-                <DialogContent className="max-w-md rounded-3xl">
+                <DialogContent className="max-w-md rounded-2xl">
                     <DialogHeader>
-                        <DialogTitle className="text-xl font-black">Корректировка остатка</DialogTitle>
+                        <DialogTitle className="text-xl font-bold">Корректировка остатка</DialogTitle>
                         <DialogDescription className="text-xs font-medium">
                             Выравнивание баланса счета {adjustingAccount?.name} через техническую транзакцию
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="space-y-6 py-4">
-                        <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-1">
-                            <p className="text-[10px] font-black uppercase text-slate-400">Текущий баланс в системе</p>
-                            <p className="text-xl font-black text-slate-900">
+                        <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-1">
+                            <p className="text-[10px] font-bold uppercase text-slate-400">Текущий баланс в системе</p>
+                            <p className="text-xl font-bold text-slate-900 tabular-nums">
                                 {new Intl.NumberFormat('ru-RU').format(adjustingAccount?.balance || 0)} ₽
                             </p>
                         </div>
 
                         <div className="space-y-2">
-                            <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Реальная сумма на счету</Label>
+                            <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider ml-1">Реальная сумма на счету</Label>
                             <div className="relative">
                                 <Input
                                     type="number"
                                     value={adjustData.new_balance}
                                     onChange={(e) => setAdjustData({ ...adjustData, new_balance: e.target.value })}
                                     placeholder="0.00"
-                                    className="rounded-xl border-slate-200 bg-white h-12 pr-8 text-lg font-black"
+                                    className="rounded-xl border-slate-200 bg-white h-12 pr-8 text-lg font-bold tabular-nums"
                                 />
                                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">₽</span>
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Причина корректировки</Label>
+                            <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider ml-1">Причина корректировки</Label>
                             <Input
                                 value={adjustData.reason}
                                 onChange={(e) => setAdjustData({ ...adjustData, reason: e.target.value })}
@@ -1326,11 +1079,9 @@ export default function FinanceSettingsPage({ params }: { params: Promise<{ club
                         </div>
 
                         {adjustData.new_balance !== '' && (
-                            <div className="p-4 bg-amber-50 rounded-2xl border border-amber-100 flex gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
-                                    ⚖️
-                                </div>
-                                <p className="text-[11px] font-medium text-amber-800 leading-tight">
+                            <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 flex items-center gap-3">
+                                <Scale className="h-4 w-4 text-amber-700 shrink-0" />
+                                <p className="text-xs font-medium text-amber-800 leading-snug">
                                     Система автоматически создаст {(parseFloat(adjustData.new_balance) || 0) - (adjustingAccount?.balance || 0) >= 0 ? 'доходную' : 'расходную'} транзакцию на разницу 
                                     <strong> {new Intl.NumberFormat('ru-RU').format(Math.abs((parseFloat(adjustData.new_balance) || 0) - (adjustingAccount?.balance || 0)))} ₽</strong>.
                                 </p>

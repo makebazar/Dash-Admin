@@ -1,6 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/db";
 import { requireModuleAccess } from "@/lib/club-api-access";
+import { normalizeTaxParams } from "@/lib/tax-engine";
+
+const DEFAULT_REGIME = "usn6";
+
+function serialize(row: any) {
+  return {
+    club_id: row.club_id,
+    tax_regime: row.tax_regime || DEFAULT_REGIME,
+    custom_tax_rate: parseFloat(row.custom_tax_rate || 6),
+    patent_cost: parseFloat(row.patent_cost || 12500),
+    limit_exceeded: Boolean(row.limit_exceeded),
+    usn_categories: Array.isArray(row.usn_categories)
+      ? row.usn_categories
+      : row.usn_categories
+        ? JSON.parse(row.usn_categories)
+        : [],
+    tax_params: normalizeTaxParams(row.tax_params, Boolean(row.limit_exceeded)),
+  };
+}
 
 // GET /api/clubs/[clubId]/finance/settings
 export async function GET(
@@ -19,28 +38,19 @@ export async function GET(
     if (result.rows.length === 0) {
       // Return defaults if not set yet
       return NextResponse.json({
-        settings: {
+        settings: serialize({
           club_id: parseInt(clubId),
-          tax_regime: "patent_usn6",
+          tax_regime: DEFAULT_REGIME,
           custom_tax_rate: 6.0,
           patent_cost: 12500.0,
           limit_exceeded: false,
-          usn_categories: []
-        }
+          usn_categories: [],
+          tax_params: {},
+        }),
       });
     }
 
-    const row = result.rows[0];
-    return NextResponse.json({
-      settings: {
-        club_id: row.club_id,
-        tax_regime: row.tax_regime,
-        custom_tax_rate: parseFloat(row.custom_tax_rate || 6),
-        patent_cost: parseFloat(row.patent_cost || 12500),
-        limit_exceeded: Boolean(row.limit_exceeded),
-        usn_categories: Array.isArray(row.usn_categories) ? row.usn_categories : (row.usn_categories ? JSON.parse(row.usn_categories) : [])
-      }
-    });
+    return NextResponse.json({ settings: serialize(result.rows[0]) });
   } catch (error: any) {
     console.error("Failed to fetch finance settings:", error);
     return NextResponse.json(
@@ -61,23 +71,30 @@ export async function POST(
 
     const body = await request.json();
     const {
-      tax_regime = "patent_usn6",
+      tax_regime = DEFAULT_REGIME,
       custom_tax_rate = 6.0,
       patent_cost = 12500.0,
       limit_exceeded = false,
-      usn_categories = []
+      usn_categories = [],
+      tax_params = {},
     } = body;
+
+    // Идемпотентно: колонка появилась позже исходной миграции
+    await query(
+      `ALTER TABLE club_finance_settings ADD COLUMN IF NOT EXISTS tax_params JSONB DEFAULT '{}'::jsonb`
+    );
 
     const upsertResult = await query(
       `INSERT INTO club_finance_settings 
-        (club_id, tax_regime, custom_tax_rate, patent_cost, limit_exceeded, usn_categories, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, NOW())
+        (club_id, tax_regime, custom_tax_rate, patent_cost, limit_exceeded, usn_categories, tax_params, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, NOW())
        ON CONFLICT (club_id) DO UPDATE SET
         tax_regime = EXCLUDED.tax_regime,
         custom_tax_rate = EXCLUDED.custom_tax_rate,
         patent_cost = EXCLUDED.patent_cost,
         limit_exceeded = EXCLUDED.limit_exceeded,
         usn_categories = EXCLUDED.usn_categories,
+        tax_params = EXCLUDED.tax_params,
         updated_at = NOW()
        RETURNING *`,
       [
@@ -86,22 +103,12 @@ export async function POST(
         custom_tax_rate,
         patent_cost,
         limit_exceeded,
-        JSON.stringify(usn_categories)
+        JSON.stringify(usn_categories),
+        JSON.stringify(normalizeTaxParams(tax_params, limit_exceeded)),
       ]
     );
 
-    const row = upsertResult.rows[0];
-    return NextResponse.json({
-      success: true,
-      settings: {
-        club_id: row.club_id,
-        tax_regime: row.tax_regime,
-        custom_tax_rate: parseFloat(row.custom_tax_rate || 6),
-        patent_cost: parseFloat(row.patent_cost || 12500),
-        limit_exceeded: Boolean(row.limit_exceeded),
-        usn_categories: Array.isArray(row.usn_categories) ? row.usn_categories : JSON.parse(row.usn_categories || "[]")
-      }
-    });
+    return NextResponse.json({ success: true, settings: serialize(upsertResult.rows[0]) });
   } catch (error: any) {
     console.error("Failed to save finance settings:", error);
     return NextResponse.json(

@@ -299,9 +299,13 @@ export async function DELETE(
     const txIdNum = parseInt(id);
     const clubIdNum = parseInt(clubId);
 
-    // Delete transaction and paired transfer if applicable
+    // Delete transaction and its paired transfer half (either direction)
     await query(
-      `DELETE FROM finance_transactions WHERE (id = $1 OR transfer_pair_id = $1) AND club_id = $2`,
+      `DELETE FROM finance_transactions
+       WHERE club_id = $2
+         AND (id = $1
+              OR transfer_pair_id = $1
+              OR id = (SELECT transfer_pair_id FROM finance_transactions WHERE id = $1 AND club_id = $2))`,
       [txIdNum, clubIdNum]
     );
 

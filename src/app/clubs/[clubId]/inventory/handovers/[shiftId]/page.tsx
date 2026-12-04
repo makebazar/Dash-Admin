@@ -528,7 +528,7 @@ export default function InventoryHandoverDetailsPage() {
                 />
 
                 {isLoading ? (
-                    <PageSkeleton variant="detail" />
+                    <PageSkeleton embedded variant="detail" />
                 ) : error ? (
                     <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-4 text-sm text-rose-700 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                         <span>{error}</span>

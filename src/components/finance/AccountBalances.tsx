@@ -104,18 +104,12 @@ export function AccountBalances({ clubId }: AccountBalancesProps) {
             {/* Account Type List */}
             <div className="space-y-3">
                 {balances.map(balance => {
-                    const mainAccount = balance.accounts[0]
                     return (
-                        <div key={balance.account_type} className="p-4 rounded-2xl bg-white border border-slate-100 hover:border-primary/20 transition-all shadow-sm group">
+                        <div key={balance.account_type} className="p-4 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 transition-colors">
                             <div className="flex items-center justify-between mb-3">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center text-xl shadow-inner group-hover:bg-primary/5 transition-colors">
-                                        {mainAccount?.icon || '💰'}
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-black uppercase text-slate-400 tracking-tighter">{getAccountTypeLabel(balance.account_type)}</p>
-                                        <p className="text-lg font-black text-slate-900 leading-none mt-0.5">{formatCurrency(balance.total_balance)}</p>
-                                    </div>
+                                <div>
+                                    <p className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">{getAccountTypeLabel(balance.account_type)}</p>
+                                    <p className="text-lg font-bold text-slate-900 tabular-nums leading-none mt-1">{formatCurrency(balance.total_balance)}</p>
                                 </div>
                             </div>
 

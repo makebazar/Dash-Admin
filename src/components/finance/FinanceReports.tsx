@@ -193,10 +193,10 @@ export default function FinanceReports({ clubId }: FinanceReportsProps) {
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent className="rounded-xl">
-                                    <SelectItem value="summary">📊 Общая сводка</SelectItem>
-                                    <SelectItem value="dds">📑 Отчет ДДС (Cash Flow)</SelectItem>
-                                    <SelectItem value="detailed">📋 Детальный анализ</SelectItem>
-                                    <SelectItem value="comparison">🔄 Сравнение периодов</SelectItem>
+                                    <SelectItem value="summary">Общая сводка</SelectItem>
+                                    <SelectItem value="dds">Отчет ДДС (Cash Flow)</SelectItem>
+                                    <SelectItem value="detailed">Детальный анализ</SelectItem>
+                                    <SelectItem value="comparison">Сравнение периодов</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
@@ -301,25 +301,22 @@ export default function FinanceReports({ clubId }: FinanceReportsProps) {
                                 {analytics.category_breakdown.income.map((cat: any, idx: number) => (
                                     <div key={idx} className="space-y-2 group">
                                         <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-3">
-                                                <span className="text-xl group-hover:scale-110 transition-transform">{cat.icon}</span>
-                                                <div>
-                                                    <div className="font-black text-slate-800 text-sm">{cat.name}</div>
-                                                    <div className="text-[10px] font-bold text-slate-400 uppercase">
-                                                        {cat.transaction_count} транз.
-                                                    </div>
+                                            <div>
+                                                <div className="font-bold text-slate-800 text-sm">{cat.name}</div>
+                                                <div className="text-[10px] font-medium text-slate-400 uppercase">
+                                                    {cat.transaction_count} транз.
                                                 </div>
                                             </div>
                                             <div className="text-right">
-                                                <div className="font-black text-emerald-600 text-sm">
+                                                <div className="font-bold text-emerald-600 text-sm tabular-nums">
                                                     {formatCurrency(cat.total_amount)}
                                                 </div>
-                                                <div className="text-[10px] font-black text-slate-400 uppercase tracking-tighter">
+                                                <div className="text-[10px] font-medium text-slate-400 uppercase tracking-tighter tabular-nums">
                                                     {cat.percentage?.toFixed(1)}% от общего
                                                 </div>
                                             </div>
                                         </div>
-                                        <div className="h-1 bg-slate-50 rounded-full overflow-hidden">
+                                        <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
                                             <div 
                                                 className="h-full bg-emerald-500 rounded-full transition-all duration-1000"
                                                 style={{ width: `${cat.percentage}%` }}
@@ -328,7 +325,7 @@ export default function FinanceReports({ clubId }: FinanceReportsProps) {
                                     </div>
                                 ))}
                                 {analytics.category_breakdown.income.length === 0 && (
-                                    <div className="text-center py-12 text-slate-400 font-bold text-xs uppercase tracking-widest">Нет данных</div>
+                                    <div className="text-center py-12 text-slate-400 font-medium text-xs uppercase tracking-widest">Нет данных</div>
                                 )}
                             </div>
                         </div>
@@ -336,29 +333,26 @@ export default function FinanceReports({ clubId }: FinanceReportsProps) {
                         {/* Expense Categories */}
                         <div className="space-y-4">
                             <div className="flex items-center gap-3 ml-2">
-                                <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shadow-inner">
+                                <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
                                     <TrendingDown className="h-4 w-4" />
                                 </div>
-                                <h4 className="font-black text-slate-900 uppercase tracking-tight text-sm">Структура расходов</h4>
+                                <h4 className="font-bold text-slate-900 uppercase tracking-tight text-sm">Структура расходов</h4>
                             </div>
-                            <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm space-y-4">
+                            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
                                 {analytics.category_breakdown.expense.map((cat: any, idx: number) => (
                                     <div key={idx} className="space-y-2 group">
                                         <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-3">
-                                                <span className="text-xl group-hover:scale-110 transition-transform">{cat.icon}</span>
-                                                <div>
-                                                    <div className="font-black text-slate-800 text-sm">{cat.name}</div>
-                                                    <div className="text-[10px] font-bold text-slate-400 uppercase">
-                                                        {cat.transaction_count} транз.
-                                                    </div>
+                                            <div>
+                                                <div className="font-bold text-slate-800 text-sm">{cat.name}</div>
+                                                <div className="text-[10px] font-medium text-slate-400 uppercase">
+                                                    {cat.transaction_count} транз.
                                                 </div>
                                             </div>
                                             <div className="text-right">
-                                                <div className="font-black text-rose-600 text-sm">
+                                                <div className="font-bold text-rose-600 text-sm tabular-nums">
                                                     {formatCurrency(cat.total_amount)}
                                                 </div>
-                                                <div className="text-[10px] font-black text-slate-400 uppercase tracking-tighter">
+                                                <div className="text-[10px] font-medium text-slate-400 uppercase tracking-tighter tabular-nums">
                                                     {cat.percentage?.toFixed(1)}% от общего
                                                 </div>
                                             </div>

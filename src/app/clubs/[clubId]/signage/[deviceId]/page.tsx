@@ -667,7 +667,7 @@ export default function ClubSignageDeviceEditorPage({
       </PageHeader>
 
       {isLoading || !layoutDraft || !device ? (
-        <PageSkeleton />
+        <PageSkeleton embedded variant="detail" />
       ) : (
         <div className="space-y-6">
           {/* Settings & Media Actions */}
