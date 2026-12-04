@@ -153,11 +153,30 @@ export async function getProducts(
   }
 }
 
+let priceTagNameColumnReady: Promise<void> | null = null;
+async function ensurePriceTagNameColumn(db: {
+  query: (sql: string, params?: any[]) => Promise<any>;
+}) {
+  if (!priceTagNameColumnReady) {
+    priceTagNameColumnReady = db
+      .query(
+        "ALTER TABLE warehouse_products ADD COLUMN IF NOT EXISTS price_tag_name TEXT",
+      )
+      .then(() => undefined)
+      .catch((err) => {
+        priceTagNameColumnReady = null;
+        throw err;
+      });
+  }
+  await priceTagNameColumnReady;
+}
+
 export async function createProduct(
   clubId: string,
   userId: string,
   data: {
     name: string;
+    price_tag_name?: string | null;
     barcode?: string | null;
     barcodes?: string[];
     category_id: number | null;
@@ -173,6 +192,7 @@ export async function createProduct(
   await assertUserCanAccessClub(clubId, userId);
   const client = await import("@/db").then((m) => m.getClient());
   try {
+    await ensurePriceTagNameColumn(client);
     await client.query("BEGIN");
 
     if (
@@ -185,17 +205,20 @@ export async function createProduct(
       );
     }
 
+    const normalizedPriceTagName = data.price_tag_name?.trim() || null;
+
     // 1. Create Product
     const res = await client.query(
       `
-            INSERT INTO warehouse_products (club_id, category_id, name, barcode, barcodes, cost_price, selling_price, current_stock, min_stock_level, units_per_box, track_expiration, shelf_life_days)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            INSERT INTO warehouse_products (club_id, category_id, name, price_tag_name, barcode, barcodes, cost_price, selling_price, current_stock, min_stock_level, units_per_box, track_expiration, shelf_life_days)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             RETURNING id
         `,
       [
         clubId,
         data.category_id,
         data.name,
+        normalizedPriceTagName,
         data.barcode || null,
         data.barcodes || [],
         data.cost_price,
@@ -311,6 +334,7 @@ export async function updateProduct(
   userId: string,
   data: {
     name: string;
+    price_tag_name?: string | null;
     barcode?: string | null;
     barcodes?: string[];
     category_id: number | null;
@@ -326,16 +350,20 @@ export async function updateProduct(
   await assertUserCanAccessClub(clubId, userId);
   const client = await import("@/db").then((m) => m.getClient());
   try {
+    await ensurePriceTagNameColumn(client);
     await client.query("BEGIN");
+
+    const normalizedPriceTagName = data.price_tag_name?.trim() || null;
 
     await client.query(
       `
             UPDATE warehouse_products
-            SET name = $1, barcode = $2, barcodes = $3, category_id = $4, cost_price = $5, selling_price = $6, min_stock_level = $7, is_active = $8, units_per_box = $9, track_expiration = $10, shelf_life_days = $11
-            WHERE id = $12
+            SET name = $1, price_tag_name = $2, barcode = $3, barcodes = $4, category_id = $5, cost_price = $6, selling_price = $7, min_stock_level = $8, is_active = $9, units_per_box = $10, track_expiration = $11, shelf_life_days = $12
+            WHERE id = $13
         `,
       [
         data.name,
+        normalizedPriceTagName,
         data.barcode || null,
         data.barcodes || [],
         data.category_id,

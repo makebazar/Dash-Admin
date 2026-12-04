@@ -8,11 +8,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Save, Trash2, Plus, Barcode, TrendingUp, ArrowUpDown, History, Package, Box, RefreshCw, Clock } from "lucide-react"
+import { ArrowLeft, Save, Trash2, Plus, Barcode, TrendingUp, ArrowUpDown, History, Package, Box, RefreshCw, Clock, Sparkles } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
 import { createProduct, updateProduct, deleteProduct, adjustWarehouseStock, createReplenishmentRule, deleteReplenishmentRule, archiveProduct, restoreProduct } from "../../actions"
 import type { Product, Category, Warehouse, ReplenishmentRule } from "../../types"
 import { useUiDialogs } from "../../_components/useUiDialogs"
+import { AiProductsPanel } from "../../_components/AiProductsPanel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import Link from "next/link"
@@ -33,6 +34,7 @@ interface ProductDetailsClientProps {
 export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, categories, warehouses, history, rules, clubSettings, deletionStatus }: ProductDetailsClientProps) {
     const router = useRouter()
     const [isPending, startTransition] = useTransition()
+    const [createMode, setCreateMode] = useState<"manual" | "ai">("manual")
     const { confirmAction, showMessage, Dialogs } = useUiDialogs()
 
     const isArchived = Boolean(initialProduct?.deleted_at)
@@ -96,6 +98,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                 if (isNew) {
                     await createProduct(clubId, userId, {
                         name: editingProduct.name!,
+                        price_tag_name: editingProduct.price_tag_name || null,
                         barcode: editingProduct.barcode || null,
                         barcodes: (editingProduct.barcodes || []).filter(b => b.trim() !== ""),
                         category_id: editingProduct.category_id || null,
@@ -111,6 +114,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                 } else {
                     await updateProduct(initialProduct!.id, clubId, userId, {
                         name: editingProduct.name!,
+                        price_tag_name: editingProduct.price_tag_name || null,
                         barcode: editingProduct.barcode || null,
                         barcodes: (editingProduct.barcodes || []).filter(b => b.trim() !== ""),
                         category_id: editingProduct.category_id || null,
@@ -306,10 +310,12 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                                 {isArchived ? <RefreshCw className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
                             </Button>
                         )}
-                        <Button onClick={handleSave} disabled={isPending} className="flex-1 min-w-0">
-                            <Save className="h-4 w-4 mr-1.5 shrink-0" />
-                            <span className="truncate">Сохранить</span>
-                        </Button>
+                        {!(isNew && createMode === "ai") && (
+                            <Button onClick={handleSave} disabled={isPending} className="flex-1 min-w-0">
+                                <Save className="h-4 w-4 mr-1.5 shrink-0" />
+                                <span className="truncate">Сохранить</span>
+                            </Button>
+                        )}
                     </>
                 }
             >
@@ -331,11 +337,41 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                         {isArchived ? "Восстановить" : canHardDelete ? "Удалить" : "Архив"}
                     </Button>
                 )}
-                <Button onClick={handleSave} disabled={isPending}>
-                    <Save className="h-4 w-4 mr-2" /> Сохранить
-                </Button>
+                {!(isNew && createMode === "ai") && (
+                    <Button onClick={handleSave} disabled={isPending}>
+                        <Save className="h-4 w-4 mr-2" /> Сохранить
+                    </Button>
+                )}
             </PageHeader>
 
+            {isNew && (
+                <Tabs
+                    value={createMode}
+                    onValueChange={(val) => setCreateMode(val as "manual" | "ai")}
+                    className="w-full max-w-md"
+                >
+                    <TabsList className="grid w-full grid-cols-2">
+                        <TabsTrigger value="manual">Один товар</TabsTrigger>
+                        <TabsTrigger value="ai" className="gap-1.5">
+                            <Sparkles className="h-3.5 w-3.5 text-violet-600" />
+                            AI-заполнение
+                        </TabsTrigger>
+                    </TabsList>
+                </Tabs>
+            )}
+
+            {isNew && createMode === "ai" ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+                    <AiProductsPanel
+                        clubId={clubId}
+                        onCancel={() => setCreateMode("manual")}
+                        onApplied={() => {
+                            router.push(`/clubs/${clubId}/inventory`)
+                            router.refresh()
+                        }}
+                    />
+                </div>
+            ) : (
             <div className="grid md:grid-cols-3 gap-6">
                 {/* Left Column - Main Settings */}
                 <div className="md:col-span-2 space-y-6">
@@ -352,6 +388,15 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                                     onChange={e => setEditingProduct(p => ({ ...p, name: e.target.value }))}
                                     className="bg-slate-50 border-slate-200"
                                     placeholder="Например: Вода Аква Минерале 0.5л"
+                                />
+                            </div>
+                            <div className="space-y-2 sm:col-span-2">
+                                <Label className="text-slate-500 font-medium">Название для ценника <span className="text-xs font-normal text-slate-400">(необязательно)</span></Label>
+                                <Input 
+                                    value={editingProduct.price_tag_name || ""} 
+                                    onChange={e => setEditingProduct(p => ({ ...p, price_tag_name: e.target.value }))}
+                                    className="bg-slate-50 border-slate-200"
+                                    placeholder="Короткое имя для печати на ценнике (если пусто — используется основное)"
                                 />
                             </div>
                             <div className="space-y-2">
@@ -815,6 +860,7 @@ export function ProductDetailsClient({ clubId, userId, initialProduct, isNew, ca
                     )}
                 </div>
             </div>
+            )}
             </div>
         </PageShell>
     )

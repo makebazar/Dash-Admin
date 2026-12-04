@@ -1,279 +1,350 @@
 "use client"
 
-import type { Product, PriceTagTemplate } from "../types"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { useEffect, useMemo, useRef, useState } from "react"
+import type { PriceTagSettings, PriceTagTemplate, Product } from "../types"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { Printer } from "lucide-react"
-import { useRef } from "react"
-import { cn } from "@/lib/utils"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Printer, Info } from "lucide-react"
+import {
+  buildFontFaceCss,
+  calculateA4SheetLayout,
+  createDefaultPriceTagSettings,
+  getTagCutBorders,
+  paginateItems,
+  resolveFontFamily,
+} from "./priceTagUtils"
+import { PRINT_AUTOFIT_SCRIPT, PriceTagElementView } from "./PriceTagElementView"
 
 interface PriceTagPrinterProps {
-    isOpen: boolean
-    onClose: () => void
-    products: Product[]
-    template?: PriceTagTemplate
+  isOpen: boolean
+  onClose: () => void
+  products: Product[]
+  template?: PriceTagTemplate
+  settings?: PriceTagSettings
 }
 
-function getFieldText(
-    product: Product,
-    field: PriceTagTemplate['elements'][0]['field'],
-    showDecimals: boolean
-) {
-    if (field === 'price') {
-        return showDecimals
-            ? `${product.selling_price.toFixed(2)}`
-            : `${Math.round(product.selling_price)}`
+export function PriceTagPrinter({
+  isOpen,
+  onClose,
+  products,
+  template,
+  settings,
+}: PriceTagPrinterProps) {
+  const printRef = useRef<HTMLDivElement>(null)
+
+  const fallbackSettings = useMemo(() => createDefaultPriceTagSettings(), [])
+  const allTemplates = settings?.templates?.length ? settings.templates : template ? [template] : fallbackSettings.templates
+  const customFonts = settings?.fonts || []
+
+  const initialTemplateId = template?.id || settings?.active_template_id || allTemplates[0]?.id || ""
+  const [selectedTemplateId, setSelectedTemplateId] = useState(initialTemplateId)
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedTemplateId(template?.id || settings?.active_template_id || allTemplates[0]?.id || "")
     }
-    if (field === 'barcode') {
-        return product.barcode || product.barcodes?.[0] || '—'
+  }, [isOpen, template?.id, settings?.active_template_id, allTemplates])
+
+  const activeTemplate = useMemo(
+    () => allTemplates.find((t) => t.id === selectedTemplateId) || template || allTemplates[0],
+    [allTemplates, selectedTemplateId, template],
+  )
+
+  const [orientation, setOrientation] = useState<"auto" | "portrait" | "landscape">(
+    activeTemplate?.page_orientation || "auto",
+  )
+
+  useEffect(() => {
+    setOrientation(activeTemplate?.page_orientation || "auto")
+  }, [activeTemplate?.id, activeTemplate?.page_orientation])
+
+  // Inject @font-face into current document for accurate preview
+  const fontFaceCss = useMemo(
+    () => buildFontFaceCss(customFonts, allTemplates),
+    [customFonts, allTemplates],
+  )
+
+  useEffect(() => {
+    if (!isOpen || !fontFaceCss) return
+    const styleId = "pricetag-printer-fonts"
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null
+    if (!styleEl) {
+      styleEl = document.createElement("style")
+      styleEl.id = styleId
+      document.head.appendChild(styleEl)
     }
-    return product.name || '—'
-}
+    styleEl.textContent = fontFaceCss
+  }, [isOpen, fontFaceCss])
 
-function getAutoScaleFontSize(
-    el: PriceTagTemplate['elements'][0],
-    value: string
-) {
-    const width = el.width || 20
-    const height = el.height || 10
-    const viewBoxWidth = (width / height) * 100
-    const safeLength = Math.max(1, value.length)
-    return Math.min(95, viewBoxWidth / (safeLength * 0.55))
-}
+  const layout = useMemo(
+    () =>
+      calculateA4SheetLayout(
+        activeTemplate?.width_mm || 58,
+        activeTemplate?.height_mm || 40,
+        orientation,
+      ),
+    [activeTemplate?.width_mm, activeTemplate?.height_mm, orientation],
+  )
 
-export function PriceTagPrinter({ isOpen, onClose, products, template }: PriceTagPrinterProps) {
-    const printRef = useRef<HTMLDivElement>(null)
+  const pages = useMemo(() => paginateItems(products, layout.perPage), [products, layout.perPage])
 
-    const activeTemplate = template || {
-        id: 'default',
-        name: 'Стандартный',
-        width_mm: 58,
-        height_mm: 40,
-        elements: [
-            { id: '1', type: 'text', x: 5, y: 5, fontSize: 12, fontWeight: 'bold', field: 'name', width: 48, height: 15, wrap_text: true },
-            { id: '2', type: 'price', x: 5, y: 25, fontSize: 18, fontWeight: 'black', field: 'price', width: 48, height: 10 }
-        ]
+  const cutLineColor = activeTemplate?.cut_line_color || "#CBD5E1"
+  const templateFontFamily = resolveFontFamily(
+    {
+      fontId: activeTemplate?.font_id,
+      legacyFamily: activeTemplate?.font_family,
+      legacyUrl: activeTemplate?.font_url,
+    },
+    customFonts,
+  )
+
+  const handlePrint = () => {
+    const printContents = printRef.current?.innerHTML
+    if (!printContents || !activeTemplate) return
+
+    const printWindow = window.open("", "_blank")
+    if (!printWindow) return
+
+    const pageW = layout.pageWidthMm
+    const pageH = layout.pageHeightMm
+
+    printWindow.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Печать ценников (${products.length})</title>
+  <style>
+    ${fontFaceCss}
+    @page {
+      size: ${pageW}mm ${pageH}mm;
+      margin: 0;
     }
-
-    const handlePrint = () => {
-        const printContents = printRef.current?.innerHTML
-        if (!printContents) return
-
-        const printWindow = window.open('', '_blank')
-        if (!printWindow) return
-
-        const fontUrls = new Set<string>()
-        if (activeTemplate.font_url) fontUrls.add(activeTemplate.font_url)
-        activeTemplate.elements.forEach(el => {
-            if (el.font_url) fontUrls.add(el.font_url)
-            if (el.currency_font_url) fontUrls.add(el.currency_font_url)
-        })
-
-        const fontFaces = Array.from(fontUrls).map(url => {
-            const fontId = `font-${url.replace(/[^a-z0-9]/gi, '')}`
-            return `
-                @font-face {
-                    font-family: '${fontId}';
-                    src: url('${url}');
-                }
-            `
-        }).join('\n')
-        const inheritedStyles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
-            .map(el => el.outerHTML)
-            .join('\n')
-
-        printWindow.document.write(`
-            <html>
-                <head>
-                    <title>Печать ценников</title>
-                    ${inheritedStyles}
-                    <style>
-                        ${fontFaces}
-                        @page {
-                            size: A4;
-                            margin: 0;
-                        }
-                        body {
-                            margin: 0;
-                            padding: 0;
-                            background: white;
-                            -webkit-print-color-adjust: exact;
-                            print-color-adjust: exact;
-                        }
-                        .sheet {
-                            width: 210mm;
-                            display: flex;
-                            flex-wrap: wrap;
-                            gap: 1mm;
-                            align-content: flex-start;
-                        }
-                        .price-tag {
-                            width: ${activeTemplate.width_mm}mm;
-                            height: ${activeTemplate.height_mm}mm;
-                            position: relative;
-                            overflow: hidden;
-                            background-color: ${activeTemplate.background_color || '#ffffff'};
-                            background-image: ${activeTemplate.background_image_url ? `url(${activeTemplate.background_image_url})` : 'none'};
-                            background-size: cover;
-                            background-position: center;
-                            box-sizing: border-box;
-                            border: 0.1mm solid #eee;
-                            ${activeTemplate.font_url ? `font-family: 'font-${activeTemplate.font_url.replace(/[^a-z0-9]/gi, '')}';` : "font-family: sans-serif;"}
-                        }
-                        .element {
-                            position: absolute;
-                            white-space: nowrap;
-                            line-height: 1.1;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            text-align: center;
-                            word-break: break-word;
-                            overflow: hidden;
-                            box-sizing: border-box;
-                        }
-                        .wrap-text {
-                            white-space: normal;
-                        }
-                        svg {
-                            width: 100%;
-                            height: 100%;
-                            display: block;
-                        }
-                    </style>
-                </head>
-                <body>
-                    <div class="sheet">
-                        ${printContents}
-                    </div>
-                    <script>
-                        window.onload = () => {
-                            window.print();
-                        };
-                    </script>
-                </body>
-            </html>
-        `)
-        printWindow.document.close()
+    *, *::before, *::after {
+      box-sizing: border-box;
     }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: ${pageW}mm;
+      background: #ffffff;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      color-adjust: exact !important;
+    }
+    .a4-page {
+      width: ${pageW}mm;
+      height: ${pageH}mm;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #ffffff;
+      display: grid;
+      grid-template-columns: repeat(${layout.cols}, ${activeTemplate.width_mm}mm);
+      grid-template-rows: repeat(${layout.rows}, ${activeTemplate.height_mm}mm);
+      gap: 0;
+      align-content: start;
+      justify-content: start;
+      page-break-after: always;
+      break-after: page;
+    }
+    .a4-page:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    .price-tag-cell {
+      width: ${activeTemplate.width_mm}mm;
+      height: ${activeTemplate.height_mm}mm;
+      position: relative;
+      overflow: hidden;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+  </style>
+</head>
+<body>
+  ${printContents}
+  <script>${PRINT_AUTOFIT_SCRIPT}</script>
+</body>
+</html>`)
+    printWindow.document.close()
+  }
 
-    return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="max-w-[95vw] w-[1000px] max-h-[95vh] flex flex-col p-0 overflow-hidden">
-                <DialogHeader className="p-6 pb-2">
-                    <DialogTitle className="flex items-center gap-2">
-                        <Printer className="h-5 w-5" />
-                        Печать ценников ({products.length})
-                    </DialogTitle>
-                </DialogHeader>
+  if (!activeTemplate) return null
 
-                <div className="flex-1 overflow-auto bg-slate-500/10 p-8 flex justify-center">
-                    {/* Visual A4 Sheet */}
-                    <div className="bg-card shadow-2xl w-[210mm] min-h-[297mm] p-0 box-content overflow-hidden">
-                        <div ref={printRef} className="flex flex-wrap gap-[1mm] w-full">
-                            {products.map((product) => (
-                                <div 
-                                    key={product.id} 
-                                    className="price-tag bg-card shadow-sm"
-                                    style={{ 
-                                        width: `${activeTemplate.width_mm}mm`, 
-                                        height: `${activeTemplate.height_mm}mm`,
-                                        position: 'relative',
-                                        overflow: 'hidden',
-                                        backgroundColor: activeTemplate.background_color || '#ffffff',
-                                        backgroundImage: activeTemplate.background_image_url ? `url(${activeTemplate.background_image_url})` : 'none',
-                                        backgroundSize: 'cover',
-                                        backgroundPosition: 'center',
-                                        boxSizing: 'border-box',
-                                        border: '0.1mm solid #eee',
-                                        fontFamily: activeTemplate.font_family || 'sans-serif'
-                                    }}
-                                >
-                                    {activeTemplate.elements.map((el: PriceTagTemplate['elements'][0]) => (
-                                        <div 
-                                            key={el.id}
-                                            className={cn(
-                                                "element",
-                                                el.wrap_text && "wrap-text"
-                                            )}
-                                            style={{ 
-                                                left: `${el.x}mm`, 
-                                                top: `${el.y}mm`,
-                                                width: el.width ? `${el.width}mm` : 'auto',
-                                                height: el.height ? `${el.height}mm` : 'auto',
-                                                fontSize: `${el.fontSize || 12}mm`,
-                                                fontWeight: el.fontWeight || 'normal',
-                                                color: el.color || 'black',
-                                                overflow: 'hidden',
-                                                fontFamily: el.font_family || activeTemplate.font_family || 'inherit',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                textAlign: 'center',
-                                                position: 'absolute',
-                                                lineHeight: 1.1
-                                            }}
-                                        >
-                                            {el.auto_scale ? (
-                                                <svg 
-                                                    viewBox={`0 0 ${((el.width || 20) / (el.height || 10)) * 100} 100`} 
-                                                    width="100%" 
-                                                    height="100%" 
-                                                    preserveAspectRatio="xMidYMid meet"
-                                                >
-                                                    <text 
-                                                        x="50%" 
-                                                        y="50%" 
-                                                        textAnchor="middle" 
-                                                        dominantBaseline="central"
-                                                        fill={el.color || 'black'}
-                                                        fontWeight={el.fontWeight || 'normal'}
-                                                        style={{ 
-                                                            fontSize: getAutoScaleFontSize(
-                                                                el,
-                                                                `${getFieldText(product, el.field, !!activeTemplate.show_decimals)}${el.field === 'price' ? ' ₽' : ''}`
-                                                            ), 
-                                                            fontFamily: el.font_family || activeTemplate.font_family || 'sans-serif' 
-                                                        }}
-                                                    >
-                                                        {el.field === 'price' ? (
-                                                            <>
-                                                                {getFieldText(product, 'price', !!activeTemplate.show_decimals)}
-                                                                <tspan style={{ fontFamily: el.currency_font_family || el.font_family || activeTemplate.font_family || 'sans-serif' }}> ₽</tspan>
-                                                            </>
-                                                        ) : (
-                                                            getFieldText(product, el.field, !!activeTemplate.show_decimals)
-                                                        )}
-                                                    </text>
-                                                </svg>
-                                            ) : (
-                                                <div className="w-full h-full flex items-center justify-center">
-                                                    {el.field === 'price' ? (
-                                                        <>
-                                                            {getFieldText(product, 'price', !!activeTemplate.show_decimals)}
-                                                            <span style={{ fontFamily: el.currency_font_family || el.font_family || activeTemplate.font_family || 'sans-serif' }}> ₽</span>
-                                                        </>
-                                                    ) : (
-                                                        getFieldText(product, el.field, !!activeTemplate.show_decimals)
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="max-w-[96vw] w-[1120px] max-h-[95vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="px-6 py-4 border-b bg-card shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Printer className="h-5 w-5 text-blue-600" />
+              Печать ценников A4 ({products.length} шт.)
+            </DialogTitle>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {allTemplates.length > 1 && (
+                <Select value={activeTemplate.id} onValueChange={setSelectedTemplateId}>
+                  <SelectTrigger className="h-8 w-[190px] text-xs font-medium">
+                    <SelectValue placeholder="Шаблон" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allTemplates.map((t) => (
+                      <SelectItem key={t.id} value={t.id} className="text-xs">
+                        {t.name} ({t.width_mm}×{t.height_mm} мм)
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+
+              <Select
+                value={orientation}
+                onValueChange={(v) => setOrientation(v as "auto" | "portrait" | "landscape")}
+              >
+                <SelectTrigger className="h-8 w-[170px] text-xs font-medium">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto" className="text-xs">
+                    A4 Авто ({layout.orientation === "portrait" ? "Книжная" : "Альбомная"})
+                  </SelectItem>
+                  <SelectItem value="portrait" className="text-xs">
+                    A4 Книжная (210×297)
+                  </SelectItem>
+                  <SelectItem value="landscape" className="text-xs">
+                    A4 Альбомная (297×210)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+
+              <div className="text-[11px] font-medium text-muted-foreground bg-muted px-2.5 py-1 rounded-md">
+                {activeTemplate.width_mm}×{activeTemplate.height_mm} мм • {layout.cols}×{layout.rows} ({layout.perPage}/лист) • {pages.length} {pages.length === 1 ? "лист" : pages.length < 5 ? "листа" : "листов"}
+              </div>
+            </div>
+          </div>
+        </DialogHeader>
+
+        {/* Print 1:1 tip */}
+        <div className="px-6 py-2 bg-blue-50/70 dark:bg-blue-950/30 border-b text-xs text-blue-900 dark:text-blue-200 flex items-center gap-2 shrink-0">
+          <Info className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+          <span>
+            Для точного размера <b>1:1 на бумаге</b> в окне печати выберите <b>Масштаб: 100%</b> и <b>Поля: Нет</b> (без полей). Линия реза 1px рисуется только между ценниками, крайние прилегают вплотную к краю A4.
+          </span>
+        </div>
+
+        {/* Visual A4 Sheets Preview */}
+        <div className="flex-1 overflow-auto bg-slate-200/70 dark:bg-slate-900/60 p-6 flex flex-col items-center gap-6">
+          {products.length === 0 ? (
+            <div className="my-auto text-sm text-muted-foreground">
+              Не выбрано ни одного товара для печати
+            </div>
+          ) : (
+            <div ref={printRef} className="flex flex-col items-center gap-6">
+              {pages.map((pageProducts, pageIdx) => (
+                <div
+                  key={pageIdx}
+                  className="a4-page bg-white shadow-xl"
+                  style={{
+                    width: `${layout.pageWidthMm}mm`,
+                    height: `${layout.pageHeightMm}mm`,
+                    display: "grid",
+                    gridTemplateColumns: `repeat(${layout.cols}, ${activeTemplate.width_mm}mm)`,
+                    gridTemplateRows: `repeat(${layout.rows}, ${activeTemplate.height_mm}mm)`,
+                    gap: 0,
+                    padding: 0,
+                    margin: 0,
+                    overflow: "hidden",
+                    alignContent: "start",
+                    justifyContent: "start",
+                    boxSizing: "border-box",
+                  }}
+                >
+                  {pageProducts.map((product, idxOnPage) => {
+                    const borders = getTagCutBorders(
+                      idxOnPage,
+                      layout,
+                      activeTemplate.width_mm,
+                      activeTemplate.height_mm,
+                    )
+                    return (
+                      <div
+                        key={`${product.id}-${pageIdx}-${idxOnPage}`}
+                        className="price-tag-cell"
+                        style={{
+                          width: `${activeTemplate.width_mm}mm`,
+                          height: `${activeTemplate.height_mm}mm`,
+                          position: "relative",
+                          overflow: "hidden",
+                          backgroundColor: activeTemplate.background_color || "#ffffff",
+                          backgroundImage: activeTemplate.background_image_url
+                            ? `url(${activeTemplate.background_image_url})`
+                            : "none",
+                          backgroundSize: activeTemplate.background_size || "cover",
+                          backgroundPosition: "center",
+                          backgroundRepeat: "no-repeat",
+                          fontFamily: templateFontFamily,
+                          boxSizing: "border-box",
+                          borderRight: borders.right ? `1px solid ${cutLineColor}` : "none",
+                          borderBottom: borders.bottom ? `1px solid ${cutLineColor}` : "none",
+                        }}
+                      >
+                        {(activeTemplate.elements || []).map((el) => {
+                          if (el.type === "barcode" || el.field === "barcode") return null
+                          return (
+                            <div
+                              key={el.id}
+                              style={{
+                                position: "absolute",
+                                left: `${el.x}mm`,
+                                top: `${el.y}mm`,
+                                width: `${el.width || 20}mm`,
+                                height: `${el.height || 10}mm`,
+                                overflow: "hidden",
+                                boxSizing: "border-box",
+                              }}
+                            >
+                              <PriceTagElementView
+                                element={el}
+                                template={activeTemplate}
+                                product={product}
+                                fonts={customFonts}
+                                unit="mm"
+                                scale={1}
+                              />
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
                 </div>
+              ))}
+            </div>
+          )}
+        </div>
 
-                <div className="p-6 bg-card border-t flex justify-end gap-3">
-                    <Button variant="outline" onClick={onClose}>Отмена</Button>
-                    <Button onClick={handlePrint} className="gap-2 font-bold bg-blue-600 hover:bg-blue-700 text-primary-foreground">
-                        <Printer className="h-4 w-4" />
-                        Распечатать
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
-    )
+        <div className="px-6 py-4 bg-card border-t flex items-center justify-between gap-3 shrink-0">
+          <span className="text-xs text-muted-foreground">
+            {layout.touchesRightEdge ? "Крайние ценники прилегают к правому краю A4. " : ""}
+            {layout.touchesBottomEdge ? "Нижний ряд прилегает к нижнему краю A4." : ""}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Закрыть
+            </Button>
+            <Button
+              onClick={handlePrint}
+              disabled={products.length === 0}
+              className="gap-2 font-bold bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              <Printer className="h-4 w-4" />
+              Распечатать ({pages.length} {pages.length === 1 ? "лист" : pages.length < 5 ? "листа" : "листов"})
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
 }

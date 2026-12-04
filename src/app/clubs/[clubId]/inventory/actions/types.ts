@@ -16,6 +16,7 @@ export type Product = {
   club_id: number;
   category_id: number | null;
   name: string;
+  price_tag_name?: string | null;
   barcode?: string | null;
   barcodes?: string[];
   cost_price: number;
@@ -395,38 +396,75 @@ export type Supplier = {
 
 // --- SUPPLIERS ---
 
+export type PriceTagFont = {
+  id: string;
+  name: string;
+  url: string;
+  format?: string;
+};
+
+export type PriceTagElement = {
+  id: string;
+  type: "text" | "price" | "image" | "barcode";
+  x: number; // in mm
+  y: number; // in mm
+  width?: number; // in mm
+  height?: number; // in mm
+  fontSize?: number; // in mm
+  minFontSize?: number; // in mm, lower bound for auto_scale
+  fontWeight?: string;
+  color?: string;
+  font_id?: string;
+  font_family?: string;
+  font_url?: string;
+  align?: "left" | "center" | "right";
+  valign?: "top" | "middle" | "bottom";
+  lineHeight?: number;
+  letterSpacing?: number; // in em
+  uppercase?: boolean;
+  wrap_text?: boolean;
+  auto_scale?: boolean;
+  max_lines?: number;
+  // Price currency settings
+  currency_symbol?: string;
+  currency_font_id?: string;
+  currency_font_family?: string;
+  currency_font_url?: string;
+  currency_font_size?: number; // optional explicit mm
+  currency_scale?: number; // multiplier relative to price fontSize (default 1)
+  currency_font_weight?: string;
+  currency_color?: string;
+  currency_position?: "after" | "before";
+  currency_gap_mm?: number;
+  currency_valign?: "baseline" | "top" | "middle" | "bottom";
+  // Content / field binding
+  content?: string;
+  field?: "name" | "price" | "custom" | "barcode";
+  // Image element (SVG / PNG)
+  image_url?: string;
+  object_fit?: "contain" | "cover" | "fill";
+  opacity?: number;
+};
+
 export type PriceTagTemplate = {
   id: string;
   name: string;
   width_mm: number;
   height_mm: number;
   background_image_url?: string;
+  background_size?: "cover" | "contain" | "100% 100%";
   background_color?: string;
+  font_id?: string;
   font_family?: string;
   font_url?: string;
   show_decimals?: boolean;
-  elements: {
-    id: string;
-    type: "text" | "barcode" | "price";
-    x: number; // in mm
-    y: number; // in mm
-    fontSize?: number;
-    fontWeight?: string;
-    color?: string;
-    font_family?: string;
-    font_url?: string;
-    currency_font_family?: string;
-    currency_font_url?: string;
-    content?: string;
-    field?: "name" | "price" | "barcode";
-    width?: number; // in mm
-    height?: number; // in mm
-    wrap_text?: boolean;
-    auto_scale?: boolean;
-  }[];
+  cut_line_color?: string;
+  page_orientation?: "portrait" | "landscape" | "auto";
+  elements: PriceTagElement[];
 };
 
 export type PriceTagSettings = {
   active_template_id?: string;
+  fonts?: PriceTagFont[];
   templates: PriceTagTemplate[];
 };

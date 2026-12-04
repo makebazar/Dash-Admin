@@ -551,6 +551,7 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                 if (editingProduct.id) {
                     await updateProduct(editingProduct.id, clubId, currentUserId, {
                         name: editingProduct.name!,
+                        price_tag_name: editingProduct.price_tag_name || null,
                         barcode: editingProduct.barcode || null,
                         barcodes: (editingProduct.barcodes || []).filter(b => b.trim() !== ""),
                         category_id: editingProduct.category_id || null,
@@ -565,6 +566,7 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                 } else {
                     await createProduct(clubId, currentUserId, {
                         name: editingProduct.name!,
+                        price_tag_name: editingProduct.price_tag_name || null,
                         barcode: editingProduct.barcode || null,
                         barcodes: (editingProduct.barcodes || []).filter(b => b.trim() !== ""),
                         category_id: editingProduct.category_id || null,
@@ -1202,6 +1204,14 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                                 value={editingProduct?.name || ''} 
                                 onChange={e => setEditingProduct(prev => ({ ...prev!, name: e.target.value }))}
                                 required
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Название для ценника <span className="text-xs font-normal text-muted-foreground">(необязательно)</span></Label>
+                            <Input 
+                                value={editingProduct?.price_tag_name || ''} 
+                                onChange={e => setEditingProduct(prev => ({ ...prev!, price_tag_name: e.target.value }))}
+                                placeholder="Если пусто — используется основное название"
                             />
                         </div>
                         <div className="space-y-2">
@@ -1897,6 +1907,7 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                 onClose={() => setIsPrintDialogOpen(false)} 
                 products={products.filter(p => selectedIds.has(p.id))}
                 template={activeTemplate}
+                settings={priceTagSettings}
             />
 
             {Dialogs}
