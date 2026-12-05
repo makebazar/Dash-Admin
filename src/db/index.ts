@@ -24,7 +24,7 @@ declare global {
   var db_pool: Pool | undefined;
 }
 
-function buildPoolConfig(connectionString: string): PoolConfig {
+export function buildPoolConfig(connectionString: string): PoolConfig {
   const url = new URL(connectionString);
   const config: PoolConfig = {
     host: url.hostname,

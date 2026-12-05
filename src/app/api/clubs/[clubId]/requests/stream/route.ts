@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getClient } from "@/db";
+import { listenChannel } from "@/lib/pg-listen";
 import { requireClubApiAccess } from "@/lib/club-api-access";
 
 export const runtime = "nodejs";
@@ -14,8 +14,7 @@ export async function GET(
 
   const encoder = new TextEncoder();
   let closed = false;
-  let dbClient: Awaited<ReturnType<typeof getClient>> | null = null;
-  let notificationHandler: ((msg: { payload?: string }) => void) | null = null;
+  let unlisten: (() => void) | null = null
   let pingTimer: NodeJS.Timeout | null = null;
 
   const stream = new ReadableStream({
@@ -31,15 +30,14 @@ export async function GET(
 
       const setupListener = async () => {
         try {
-          dbClient = await getClient();
-          notificationHandler = (msg: { payload?: string }) => {
+          unlisten = await listenChannel("employee_requests_updates", (payload) => {
+          const msg = { payload }
             if (!msg.payload) return;
             if (msg.payload === clubId) {
               sendEvent("update", { ts: Date.now() });
             }
-          };
-          dbClient.on("notification", notificationHandler);
-          await dbClient.query(`LISTEN employee_requests_updates`);
+          })
+          if (closed) unlisten?.()
           sendEvent("ready", { ok: true });
         } catch {
           sendEvent("ready", { ok: false });
@@ -54,14 +52,8 @@ export async function GET(
     async cancel() {
       closed = true;
       if (pingTimer) clearInterval(pingTimer);
-      if (dbClient) {
-        if (notificationHandler) {
-          dbClient.off("notification", notificationHandler);
-        }
-        await dbClient.query(`UNLISTEN employee_requests_updates`);
-        dbClient.release();
-        dbClient = null;
-      }
+      unlisten?.()
+      unlisten = null
     },
   });
 

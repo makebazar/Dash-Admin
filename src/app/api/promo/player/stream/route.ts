@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getClient } from "@/db";
+import { listenChannel } from "@/lib/pg-listen";
 import { cookies } from "next/headers";
 
 export const runtime = "nodejs";
@@ -16,8 +16,7 @@ export async function GET(request: Request) {
 
   const encoder = new TextEncoder();
   let closed = false;
-  let dbClient: any = null;
-  let notificationHandler: ((msg: { payload?: string }) => void) | null = null;
+  let unlisten: (() => void) | null = null
   let pingTimer: NodeJS.Timeout | null = null;
 
   const stream = new ReadableStream({
@@ -33,16 +32,15 @@ export async function GET(request: Request) {
 
       const setupListener = async () => {
         try {
-          dbClient = await getClient();
-          notificationHandler = (msg: { payload?: string }) => {
+          unlisten = await listenChannel("promo_queue_updates", (payload) => {
+          const msg = { payload }
             if (!msg.payload) return;
             // When promo_queue_updates is triggered for this club
             if (msg.payload === String(activeClubId)) {
               sendEvent("update", { ts: Date.now() });
             }
-          };
-          dbClient.on("notification", notificationHandler);
-          await dbClient.query(`LISTEN promo_queue_updates`);
+          })
+          if (closed) unlisten?.()
           sendEvent("ready", { ok: true });
         } catch (e) {
           console.error("Player SSE Setup Error:", e);
@@ -58,14 +56,8 @@ export async function GET(request: Request) {
     async cancel() {
       closed = true;
       if (pingTimer) clearInterval(pingTimer);
-      if (dbClient) {
-        if (notificationHandler) {
-          dbClient.off("notification", notificationHandler);
-        }
-        await dbClient.query(`UNLISTEN promo_queue_updates`);
-        dbClient.release();
-        dbClient = null;
-      }
+      unlisten?.()
+      unlisten = null
     },
   });
 

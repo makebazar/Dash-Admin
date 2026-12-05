@@ -1,4 +1,4 @@
-import { getClient } from "@/db";
+import { listenChannel } from "@/lib/pg-listen";
 import { cookies } from "next/headers";
 
 export const runtime = "nodejs";
@@ -16,8 +16,7 @@ export async function GET(
 
   const encoder = new TextEncoder();
   let closed = false;
-  let dbClient: any = null;
-  let notificationHandler: ((msg: { payload?: string }) => void) | null = null;
+  let unlisten: (() => void) | null = null
   let pingTimer: NodeJS.Timeout | null = null;
 
   const stream = new ReadableStream({
@@ -33,17 +32,15 @@ export async function GET(
 
       const setupListener = async () => {
         try {
-          dbClient = await getClient();
-          notificationHandler = (msg: { payload?: string }) => {
+          unlisten = await listenChannel("match_lobby_updates", (payload) => {
+          const msg = { payload }
             if (!msg.payload) return;
             // Notify if update pertains to THIS match
             if (msg.payload === String(parsedMatchId)) {
               sendEvent("update", { ts: Date.now() });
             }
-          };
-
-          dbClient.on("notification", notificationHandler);
-          await dbClient.query(`LISTEN match_lobby_updates`);
+          })
+          if (closed) unlisten?.()
           
           // Send initial event
           sendEvent("ready", { ok: true });
@@ -63,14 +60,8 @@ export async function GET(
     async cancel() {
       closed = true;
       if (pingTimer) clearInterval(pingTimer);
-      if (dbClient) {
-        if (notificationHandler) {
-          dbClient.off("notification", notificationHandler);
-        }
-        await dbClient.query(`UNLISTEN match_lobby_updates`);
-        dbClient.release();
-        dbClient = null;
-      }
+      unlisten?.()
+      unlisten = null
     },
   });
 

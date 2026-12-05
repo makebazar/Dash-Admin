@@ -1,4 +1,4 @@
-import { getClient } from "@/db";
+import { listenChannel } from "@/lib/pg-listen";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,8 +15,7 @@ export async function GET(
 
   const encoder = new TextEncoder();
   let closed = false;
-  let dbClient: any = null;
-  let notificationHandler: ((msg: { channel: string; payload?: string }) => void) | null = null;
+  let unlisten: (() => void) | null = null
   let pingTimer: NodeJS.Timeout | null = null;
 
   const stream = new ReadableStream({
@@ -32,8 +31,8 @@ export async function GET(
 
       const setupListener = async () => {
         try {
-          dbClient = await getClient();
-          notificationHandler = (msg: { channel: string; payload?: string }) => {
+          unlisten = await listenChannel("tournament_updates", (payload) => {
+          const msg = { payload }
             if (!msg.payload) return;
             // Trigger update if notification belongs to this tournament
             if (
@@ -42,10 +41,8 @@ export async function GET(
             ) {
               sendEvent("update", { tournamentId: parsedTournamentId, ts: Date.now() });
             }
-          };
-
-          dbClient.on("notification", notificationHandler);
-          await dbClient.query(`LISTEN tournament_updates`);
+          })
+          if (closed) unlisten?.()
 
           // Send initial ready event
           sendEvent("ready", { ok: true, tournamentId: parsedTournamentId });
@@ -65,14 +62,8 @@ export async function GET(
     async cancel() {
       closed = true;
       if (pingTimer) clearInterval(pingTimer);
-      if (dbClient) {
-        if (notificationHandler) {
-          dbClient.off("notification", notificationHandler);
-        }
-        await dbClient.query(`UNLISTEN tournament_updates`).catch(() => {});
-        dbClient.release();
-        dbClient = null;
-      }
+      unlisten?.()
+      unlisten = null
     },
   });
 

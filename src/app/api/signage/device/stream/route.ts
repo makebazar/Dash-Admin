@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
-import { getClient, query } from "@/db"
+import { query } from "@/db"
+import { listenChannel } from "@/lib/pg-listen"
 import { SIGNAGE_DEVICE_UPDATES_CHANNEL } from "@/lib/signage-events"
 import { formatPairingCode } from "@/lib/signage"
 import { getSignageRemoteBaseUrl, proxyEventStream } from "@/lib/signage-server-url"
@@ -47,8 +48,7 @@ export async function GET(request: Request) {
   const dbDeviceId = String(authResult.rows[0].id)
   const encoder = new TextEncoder()
   let closed = false
-  let dbClient: Awaited<ReturnType<typeof getClient>> | null = null
-  let notificationHandler: ((msg: { payload?: string }) => void) | null = null
+  let unlisten: (() => void) | null = null
   let pingTimer: NodeJS.Timeout | null = null
 
   const stream = new ReadableStream({
@@ -60,15 +60,14 @@ export async function GET(request: Request) {
 
       const setupListener = async () => {
         try {
-          dbClient = await getClient()
-          notificationHandler = (msg: { payload?: string }) => {
+          unlisten = await listenChannel(SIGNAGE_DEVICE_UPDATES_CHANNEL, (payload) => {
+          const msg = { payload }
             if (!msg.payload) return
             if (msg.payload === dbDeviceId) {
               sendEvent("update", { deviceId: dbDeviceId, ts: Date.now() })
             }
-          }
-          dbClient.on("notification", notificationHandler)
-          await dbClient.query(`LISTEN ${SIGNAGE_DEVICE_UPDATES_CHANNEL}`)
+          })
+          if (closed) unlisten?.()
           sendEvent("ready", { ok: true })
         } catch (error) {
           console.error("Signage stream setup error:", error)
@@ -84,14 +83,8 @@ export async function GET(request: Request) {
     async cancel() {
       closed = true
       if (pingTimer) clearInterval(pingTimer)
-      if (dbClient) {
-        if (notificationHandler) {
-          dbClient.off("notification", notificationHandler)
-        }
-        await dbClient.query(`UNLISTEN ${SIGNAGE_DEVICE_UPDATES_CHANNEL}`)
-        dbClient.release()
-        dbClient = null
-      }
+      unlisten?.()
+      unlisten = null
     },
   })
 
