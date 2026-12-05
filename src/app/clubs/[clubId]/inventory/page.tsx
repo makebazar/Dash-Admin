@@ -80,6 +80,7 @@ export default async function InventoryPage({ params, searchParams }: { params: 
     let shifts: any[] = []
     let shiftZoneOverview: any = null
 
+    const loadStartedAt = Date.now()
     try {
         if (inventorySettings.smartshell_integration_enabled && activeTab === "sales") {
             try {
@@ -123,6 +124,10 @@ export default async function InventoryPage({ params, searchParams }: { params: 
         shifts = Array.isArray(results[7]) ? results[7] : []
         shiftZoneOverview = results[8]
         combos = Array.isArray(results[9]) ? results[9] : []
+        const loadMs = Date.now() - loadStartedAt
+        if (loadMs >= 1000) {
+            console.warn(`[InventoryPage Slow] club=${clubId} tab=${activeTab} ${loadMs}ms`)
+        }
     } catch (error: any) {
         const message = error?.message || "Не удалось загрузить данные склада"
         return <InventoryErrorState clubId={clubId} message={message} />

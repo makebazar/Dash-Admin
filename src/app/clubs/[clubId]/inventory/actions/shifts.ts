@@ -567,68 +567,19 @@ export async function saveShiftZoneSnapshot(
   }
 }
 
-export async function getShiftZoneDiscrepancyReportInternal(
-  client: any,
-  clubId: string,
-  shiftId: string,
-  sessionUserId: string,
+function computeShiftDiscrepancies(
+  shift: { id: string; user_id?: string | null; check_in: any; check_out: any },
+  warehouses: Warehouse[],
+  snapshotItems: any[],
+  movements: any[],
   options?: { includeMatched?: boolean },
-) {
-  const shift = await getShiftForZoneAccountability(
-    client,
-    clubId,
-    shiftId,
-    sessionUserId,
-  );
-  const warehouses = await getShiftAccountabilityWarehousesInternal(
-    client,
-    clubId,
-    sessionUserId,
-  );
-  if (warehouses.length === 0) return [] as ShiftZoneDiscrepancyRow[];
-
-  const warehouseIds = warehouses.map((warehouse) => Number(warehouse.id));
+): ShiftZoneDiscrepancyRow[] {
+  const shiftId = String(shift.id);
   const warehouseById = new Map<number, Warehouse>(
     warehouses.map((warehouse) => [
       Number(warehouse.id),
       warehouse as Warehouse,
     ]),
-  );
-  const snapshotItemsRes = await client.query(
-    `
-        SELECT
-            ss.warehouse_id,
-            ss.snapshot_type,
-            ss.created_at as snapshot_created_at,
-            sii.product_id,
-            sii.counted_quantity,
-            sii.system_quantity,
-            p.name as product_name,
-            p.selling_price
-        FROM shift_zone_snapshots ss
-        JOIN shift_zone_snapshot_items sii ON sii.snapshot_id = ss.id
-        JOIN warehouse_products p ON p.id = sii.product_id
-        WHERE ss.shift_id = $1
-          AND ss.warehouse_id = ANY($2::int[])
-        `,
-    [shiftId, warehouseIds],
-  );
-
-  const movementRows = await client.query(
-    `
-            SELECT warehouse_id, product_id, change_amount, type, reason, created_at, user_id, shift_id, related_entity_type, related_entity_id
-        FROM warehouse_stock_movements
-        WHERE club_id = $1
-          AND warehouse_id = ANY($2::int[])
-          AND created_at >= $3
-          AND created_at <= $4
-        `,
-    [
-      clubId,
-      warehouseIds,
-      shift.check_in,
-      shift.check_out || new Date().toISOString(),
-    ],
   );
 
   const byKey = new Map<string, any>();
@@ -672,7 +623,7 @@ export async function getShiftZoneDiscrepancyReportInternal(
     return byKey.get(key);
   };
 
-  for (const row of snapshotItemsRes.rows) {
+  for (const row of snapshotItems) {
     const entry = ensureEntry(
       Number(row.warehouse_id),
       Number(row.product_id),
@@ -692,7 +643,7 @@ export async function getShiftZoneDiscrepancyReportInternal(
     }
   }
 
-  for (const row of movementRows.rows) {
+  for (const row of movements) {
     const entry = ensureEntry(Number(row.warehouse_id), Number(row.product_id));
     const movementType = String(row.type || "");
     const relatedEntityType = String(row.related_entity_type || "");
@@ -866,6 +817,74 @@ export async function getShiftZoneDiscrepancyReportInternal(
     );
 }
 
+export async function getShiftZoneDiscrepancyReportInternal(
+  client: any,
+  clubId: string,
+  shiftId: string,
+  sessionUserId: string,
+  options?: { includeMatched?: boolean },
+) {
+  const shift = await getShiftForZoneAccountability(
+    client,
+    clubId,
+    shiftId,
+    sessionUserId,
+  );
+  const warehouses = await getShiftAccountabilityWarehousesInternal(
+    client,
+    clubId,
+    sessionUserId,
+  );
+  if (warehouses.length === 0) return [] as ShiftZoneDiscrepancyRow[];
+
+  const warehouseIds = warehouses.map((warehouse) => Number(warehouse.id));
+  const [snapshotItemsRes, movementRows] = await Promise.all([
+    client.query(
+      `
+        SELECT
+            ss.warehouse_id,
+            ss.snapshot_type,
+            ss.created_at as snapshot_created_at,
+            sii.product_id,
+            sii.counted_quantity,
+            sii.system_quantity,
+            p.name as product_name,
+            p.selling_price
+        FROM shift_zone_snapshots ss
+        JOIN shift_zone_snapshot_items sii ON sii.snapshot_id = ss.id
+        JOIN warehouse_products p ON p.id = sii.product_id
+        WHERE ss.shift_id = $1
+          AND ss.warehouse_id = ANY($2::int[])
+        `,
+      [shiftId, warehouseIds],
+    ),
+    client.query(
+      `
+        SELECT warehouse_id, product_id, change_amount, type, reason, created_at, user_id, shift_id, related_entity_type, related_entity_id
+        FROM warehouse_stock_movements
+        WHERE club_id = $1
+          AND warehouse_id = ANY($2::int[])
+          AND created_at >= $3
+          AND created_at <= $4
+        `,
+      [
+        clubId,
+        warehouseIds,
+        shift.check_in,
+        shift.check_out || new Date().toISOString(),
+      ],
+    ),
+  ]);
+
+  return computeShiftDiscrepancies(
+    { ...shift, id: shiftId },
+    warehouses as Warehouse[],
+    snapshotItemsRes.rows,
+    movementRows.rows,
+    options,
+  );
+}
+
 export async function getShiftZoneDiscrepancyReport(
   clubId: string,
   shiftId: string,
@@ -931,6 +950,7 @@ export async function getShiftZoneOverview(clubId: string, monthStr?: string) {
       `
             SELECT
                 s.id as shift_id,
+                s.user_id,
                 s.check_in,
                 s.check_out,
                 u.full_name as employee_name
@@ -1134,6 +1154,11 @@ export async function getShiftZoneOverview(clubId: string, monthStr?: string) {
     let discrepancyShiftsCount = 0;
     let discrepancyTotalAbs = 0;
 
+    const shiftRawById = new Map<string, any>(
+      sortedRecentShifts.map((row: any) => [String(row.shift_id), row]),
+    );
+    const activeShiftIds: string[] = [];
+
     for (const shiftId of shiftIds) {
       const shiftEntry = shiftMap.get(shiftId);
       if (!shiftEntry) continue;
@@ -1164,61 +1189,153 @@ export async function getShiftZoneOverview(clubId: string, monthStr?: string) {
         shiftEntry.discrepancy_items_count = 0;
         shiftEntry.discrepancy_total_abs = 0;
         shiftEntry.unresolved_discrepancy_count = 0;
-        continue;
+      } else {
+        activeShiftIds.push(shiftId);
+      }
+    }
+
+    if (activeShiftIds.length > 0) {
+      const warehouseIds = warehouses.map((w) => Number(w.id));
+      const nowIso = new Date().toISOString();
+      const nowMs = Date.now();
+      let minCheckInMs = Infinity;
+      let maxCheckOutMs = 0;
+      for (const sId of activeShiftIds) {
+        const raw = shiftRawById.get(sId);
+        if (!raw) continue;
+        const ci = new Date(raw.check_in).getTime();
+        const co = raw.check_out ? new Date(raw.check_out).getTime() : nowMs;
+        if (ci < minCheckInMs) minCheckInMs = ci;
+        if (co > maxCheckOutMs) maxCheckOutMs = co;
       }
 
-      const discrepancyRows = await getShiftZoneDiscrepancyReportInternal(
-        client,
-        clubId,
-        shiftId,
-        sessionUserId,
-      );
-      const discrepancyItemsCount = discrepancyRows.length;
-      const discrepancyAbs = discrepancyRows.reduce(
-        (sum, row) => sum + Math.abs(Number(row.difference_quantity || 0)),
-        0,
-      );
+      const [allSnapshotItemsRes, allMovementsRes, allResolutionsRes] =
+        await Promise.all([
+          client.query(
+            `
+            SELECT
+                ss.shift_id,
+                ss.warehouse_id,
+                ss.snapshot_type,
+                ss.created_at as snapshot_created_at,
+                sii.product_id,
+                sii.counted_quantity,
+                sii.system_quantity,
+                p.name as product_name,
+                p.selling_price
+            FROM shift_zone_snapshots ss
+            JOIN shift_zone_snapshot_items sii ON sii.snapshot_id = ss.id
+            JOIN warehouse_products p ON p.id = sii.product_id
+            WHERE ss.shift_id = ANY($1::uuid[])
+              AND ss.warehouse_id = ANY($2::int[])
+            `,
+            [activeShiftIds, warehouseIds],
+          ),
+          client.query(
+            `
+            SELECT warehouse_id, product_id, change_amount, type, reason, created_at, user_id, shift_id, related_entity_type, related_entity_id
+            FROM warehouse_stock_movements
+            WHERE club_id = $1
+              AND warehouse_id = ANY($2::int[])
+              AND created_at >= $3
+              AND created_at <= $4
+            `,
+            [
+              clubId,
+              warehouseIds,
+              new Date(minCheckInMs).toISOString(),
+              new Date(maxCheckOutMs).toISOString(),
+            ],
+          ),
+          client.query(
+            `SELECT shift_id, product_id, warehouse_id FROM shift_zone_discrepancy_resolutions WHERE shift_id = ANY($1::uuid[])`,
+            [activeShiftIds],
+          ),
+        ]);
 
-      const resolutionsRes = await client.query(
-        `SELECT product_id, warehouse_id FROM shift_zone_discrepancy_resolutions WHERE shift_id = $1`,
-        [shiftId],
-      );
-      const resolvedKeys = new Set<string>();
-      for (const res of resolutionsRes.rows) {
-        resolvedKeys.add(`${res.warehouse_id}:${res.product_id}`);
+      const snapshotsByShift = new Map<string, any[]>();
+      for (const row of allSnapshotItemsRes.rows) {
+        const sId = String(row.shift_id);
+        let arr = snapshotsByShift.get(sId);
+        if (!arr) snapshotsByShift.set(sId, (arr = []));
+        arr.push(row);
       }
-      const unresolvedCount = discrepancyRows.filter((row) => {
-        const diff = Number(row.difference_quantity || 0);
-        if (diff > 0) return false;
-        const key = `${row.warehouse_id}:${row.product_id}`;
-        return !resolvedKeys.has(key);
-      }).length;
 
-      shiftEntry.discrepancy_items_count = discrepancyItemsCount;
-      shiftEntry.discrepancy_total_abs = discrepancyAbs;
-      shiftEntry.unresolved_discrepancy_count = unresolvedCount;
-
-      if (discrepancyItemsCount > 0) {
-        discrepancyShiftsCount += 1;
-        discrepancyTotalAbs += discrepancyAbs;
+      const resolutionsByShift = new Map<string, Set<string>>();
+      for (const row of allResolutionsRes.rows) {
+        const sId = String(row.shift_id);
+        let set = resolutionsByShift.get(sId);
+        if (!set) resolutionsByShift.set(sId, (set = new Set()));
+        set.add(`${row.warehouse_id}:${row.product_id}`);
       }
 
-      const discrepancyWarehouses = new Set<number>();
-      for (const row of discrepancyRows) {
-        const zoneEntry =
-          zoneMap.get(Number(row.warehouse_id)) ||
-          warehouseById.get(Number(row.warehouse_id));
-        if (!zoneEntry || !("discrepancy_items_count" in zoneEntry)) continue;
-        zoneEntry.discrepancy_items_count += 1;
-        zoneEntry.discrepancy_total_abs += Math.abs(
-          Number(row.difference_quantity || 0),
+      const movementsWithMs = allMovementsRes.rows.map((row: any) => ({
+        row,
+        ms: new Date(row.created_at).getTime(),
+      }));
+
+      for (const shiftId of activeShiftIds) {
+        const shiftEntry = shiftMap.get(shiftId);
+        const raw = shiftRawById.get(shiftId);
+        if (!shiftEntry || !raw) continue;
+
+        const ciMs = new Date(raw.check_in).getTime();
+        const coMs = raw.check_out ? new Date(raw.check_out).getTime() : nowMs;
+        const shiftMovements = movementsWithMs
+          .filter((m: { ms: number }) => m.ms >= ciMs && m.ms <= coMs)
+          .map((m: { row: any }) => m.row);
+
+        const discrepancyRows = computeShiftDiscrepancies(
+          {
+            id: shiftId,
+            user_id: raw.user_id,
+            check_in: raw.check_in,
+            check_out: raw.check_out || nowIso,
+          },
+          warehouses as Warehouse[],
+          snapshotsByShift.get(shiftId) || [],
+          shiftMovements,
         );
-        discrepancyWarehouses.add(Number(row.warehouse_id));
-      }
-      for (const warehouseId of discrepancyWarehouses) {
-        const zoneEntry = zoneMap.get(warehouseId);
-        if (zoneEntry) {
-          zoneEntry.discrepancy_shifts_count += 1;
+
+        const discrepancyItemsCount = discrepancyRows.length;
+        const discrepancyAbs = discrepancyRows.reduce(
+          (sum, row) => sum + Math.abs(Number(row.difference_quantity || 0)),
+          0,
+        );
+        const resolvedKeys = resolutionsByShift.get(shiftId) || new Set<string>();
+        const unresolvedCount = discrepancyRows.filter((row) => {
+          const diff = Number(row.difference_quantity || 0);
+          if (diff > 0) return false;
+          const key = `${row.warehouse_id}:${row.product_id}`;
+          return !resolvedKeys.has(key);
+        }).length;
+
+        shiftEntry.discrepancy_items_count = discrepancyItemsCount;
+        shiftEntry.discrepancy_total_abs = discrepancyAbs;
+        shiftEntry.unresolved_discrepancy_count = unresolvedCount;
+
+        if (discrepancyItemsCount > 0) {
+          discrepancyShiftsCount += 1;
+          discrepancyTotalAbs += discrepancyAbs;
+        }
+
+        const discrepancyWarehouses = new Set<number>();
+        for (const row of discrepancyRows) {
+          const zoneEntry =
+            zoneMap.get(Number(row.warehouse_id)) ||
+            warehouseById.get(Number(row.warehouse_id));
+          if (!zoneEntry || !("discrepancy_items_count" in zoneEntry)) continue;
+          zoneEntry.discrepancy_items_count += 1;
+          zoneEntry.discrepancy_total_abs += Math.abs(
+            Number(row.difference_quantity || 0),
+          );
+          discrepancyWarehouses.add(Number(row.warehouse_id));
+        }
+        for (const warehouseId of discrepancyWarehouses) {
+          const zoneEntry = zoneMap.get(warehouseId);
+          if (zoneEntry) {
+            zoneEntry.discrepancy_shifts_count += 1;
+          }
         }
       }
     }

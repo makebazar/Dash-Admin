@@ -1025,7 +1025,7 @@ export function ProductsTab({ products, categories, warehouses, currentUserId, p
                                     </TableCell>
                                     <TableCell>
                                         <div className="flex justify-end">
-                                            <DropdownMenu>
+                                            <DropdownMenu modal={false}>
                                                 <DropdownMenuTrigger asChild>
                                                     <Button
                                                         variant="ghost"

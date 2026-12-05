@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { Tabs } from "@/components/ui/tabs"
 import { PillTabs } from "@/components/layout/PageShell"
 import { useRouter } from "next/navigation"
+import { cn } from "@/lib/utils"
 
 export type InventoryGroupTab = "catalog" | "operations" | "audit" | "sales" | "abc-analysis" | "settings"
 
@@ -31,6 +32,8 @@ export function InventoryTabsWrapper({
     defaultAuditTab?: string
 }) {
     const router = useRouter()
+    const [isPending, startTransition] = useTransition()
+    const serverGroup = getInventoryGroup(activeTab)
 
     const handleTabChange = (group: string) => {
         const targetTab =
@@ -43,14 +46,17 @@ export function InventoryTabsWrapper({
                     : group
         const url = new URL(window.location.href)
         url.searchParams.set("tab", targetTab)
-        router.push(url.pathname + url.search, { scroll: false })
+        startTransition(() => {
+            router.push(url.pathname + url.search, { scroll: false })
+        })
     }
 
     return (
         <Tabs
-            value={getInventoryGroup(activeTab)}
+            value={serverGroup}
             onValueChange={handleTabChange}
-            className="w-full space-y-6"
+            className={cn("w-full space-y-6 transition-opacity", isPending && "opacity-60 cursor-wait")}
+            aria-busy={isPending}
         >
             {children}
         </Tabs>
@@ -65,17 +71,26 @@ export function InventorySubTabs({
     value: string
 }) {
     const router = useRouter()
+    const [isPending, startTransition] = useTransition()
+    const [pendingValue, setPendingValue] = useState<string | null>(null)
+
+    useEffect(() => {
+        setPendingValue(null)
+    }, [value])
 
     if (items.length <= 1) return null
 
     return (
         <PillTabs
             items={items}
-            value={value}
+            value={isPending && pendingValue ? pendingValue : value}
             onChange={(val) => {
                 const url = new URL(window.location.href)
                 url.searchParams.set("tab", val)
-                router.push(url.pathname + url.search, { scroll: false })
+                setPendingValue(val)
+                startTransition(() => {
+                    router.push(url.pathname + url.search, { scroll: false })
+                })
             }}
         />
     )
