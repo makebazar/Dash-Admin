@@ -46,7 +46,17 @@ export type SignageLayout = {
   slides: SignageSlide[];
 };
 
+export type ScreenSummary = {
+  screenId: string;
+  pairingCode: string;
+  pairedClubName: string | null;
+  selectedDisplayId: string | null;
+  fullscreen: boolean;
+  orientation: "landscape" | "portrait";
+};
+
 export type BootstrapPayload = {
+  screenId?: string;
   deviceId: string;
   pairingCode: string;
   deviceToken: string | null;
@@ -65,6 +75,7 @@ export type BootstrapPayload = {
   contentWidth: number;
   contentHeight: number;
   displays: DisplayInfo[];
+  screens?: ScreenSummary[];
   version: string;
   platform: string;
 };
@@ -86,10 +97,27 @@ export type ElectronSignageApi = {
   onBootstrapUpdated: (
     callback: (payload: BootstrapPayload) => void,
   ) => () => void;
+  createScreen?: (displayId?: string | null) => Promise<string>;
+  closeScreen?: (screenId: string) => Promise<boolean>;
+  focusScreen?: (screenId: string) => Promise<boolean>;
 };
 
 declare global {
   interface Window {
     electronSignage?: ElectronSignageApi;
+    __TAURI__?: {
+      core: {
+        invoke: <T = unknown>(
+          cmd: string,
+          args?: Record<string, unknown>,
+        ) => Promise<T>;
+      };
+      event: {
+        listen: <T = unknown>(
+          event: string,
+          handler: (event: { payload: T }) => void,
+        ) => Promise<() => void>;
+      };
+    };
   }
 }

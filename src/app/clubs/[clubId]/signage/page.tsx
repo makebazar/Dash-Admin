@@ -22,6 +22,7 @@ import {
 } from "@/lib/signage-layout";
 import { cn } from "@/lib/utils";
 import {
+  Download,
   LayoutGrid,
   Loader2,
   MoreVertical,
@@ -280,6 +281,16 @@ export default function ClubSignagePage({
         description="Управление устройствами трансляции"
         hideMobileBar
       >
+        <Button
+          asChild
+          variant="outline"
+          className="h-10 rounded-xl px-3 gap-2 border-slate-200 text-slate-600 hover:bg-slate-50"
+        >
+          <a href="/api/signage/download" download>
+            <Download className="h-4 w-4" />
+            Скачать приложение
+          </a>
+        </Button>
         <Button
           variant="outline"
           onClick={() => void fetchDevices(clubId)}

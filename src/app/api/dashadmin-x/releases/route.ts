@@ -59,7 +59,14 @@ async function ensureSuperAdmin() {
 }
 
 // GET: list releases
-export async function GET() {
+const APPS = ["dashfrag", "dashadmin-screen"];
+const getAppName = (req: Request) => {
+  const app = new URL(req.url).searchParams.get("app") || "dashfrag";
+  return APPS.includes(app) ? app : "dashfrag";
+};
+
+export async function GET(req: NextRequest) {
+  const appName = getAppName(req);
   try {
     const auth = await ensureSuperAdmin();
     if (!auth.ok) return auth.response;
@@ -70,8 +77,9 @@ export async function GET() {
       `SELECT id, app_name, version, download_url, file_size_bytes, original_filename,
               checksum_sha256, changelog, is_active, created_at
        FROM app_releases
-       WHERE app_name = 'dashfrag'
-       ORDER BY created_at DESC`
+       WHERE app_name = $1
+       ORDER BY created_at DESC`,
+      [appName]
     );
 
     return NextResponse.json({
@@ -96,6 +104,7 @@ export async function GET() {
 
 // POST: upload and publish new release
 export async function POST(req: NextRequest) {
+  const appName = getAppName(req);
   try {
     const auth = await ensureSuperAdmin();
     if (!auth.ok) return auth.response;
@@ -122,7 +131,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (isActive) {
-        await query(`UPDATE app_releases SET is_active = false WHERE app_name = 'dashfrag'`);
+        await query(`UPDATE app_releases SET is_active = false WHERE app_name = $1`, [appName]);
       }
 
       const insertRes = await query(
@@ -131,7 +140,7 @@ export async function POST(req: NextRequest) {
          )
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING *`,
-        ["dashfrag", version, downloadUrl, fileSizeBytes, originalFilename, changelog, isActive]
+        [appName, version, downloadUrl, fileSizeBytes, originalFilename, changelog, isActive]
       );
 
       const created = insertRes.rows[0];
@@ -193,14 +202,14 @@ export async function POST(req: NextRequest) {
         buffer,
         originalFilename,
         "application/octet-stream",
-        "releases/dashfrag",
+        `releases/${appName}`,
         {
           contentDisposition: `attachment; filename="${encodeURIComponent(originalFilename)}"`,
         }
       );
 
       if (isActive) {
-        await query(`UPDATE app_releases SET is_active = false WHERE app_name = 'dashfrag'`);
+        await query(`UPDATE app_releases SET is_active = false WHERE app_name = $1`, [appName]);
       }
 
       const insertRes = await query(
@@ -212,7 +221,7 @@ export async function POST(req: NextRequest) {
          RETURNING id, app_name, version, download_url, file_size_bytes, original_filename,
                    checksum_sha256, changelog, is_active, created_at`,
         [
-          "dashfrag",
+          appName,
           version,
           downloadUrl,
           fileSizeBytes,
@@ -281,14 +290,14 @@ export async function POST(req: NextRequest) {
       buffer,
       originalFilename,
       mimeType,
-      "releases/dashfrag",
+      `releases/${appName}`,
       {
         contentDisposition: `attachment; filename="${encodeURIComponent(originalFilename)}"`,
       }
     );
 
     if (isActive) {
-      await query(`UPDATE app_releases SET is_active = false WHERE app_name = 'dashfrag'`);
+      await query(`UPDATE app_releases SET is_active = false WHERE app_name = $1`, [appName]);
     }
 
     const insertRes = await query(
@@ -300,7 +309,7 @@ export async function POST(req: NextRequest) {
        RETURNING id, app_name, version, download_url, file_size_bytes, original_filename,
                  checksum_sha256, changelog, is_active, created_at`,
       [
-        "dashfrag",
+        appName,
         version,
         downloadUrl,
         fileSizeBytes,

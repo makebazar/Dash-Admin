@@ -95,3 +95,6 @@ vite.log
 *.jks
 *.keystore
 
+
+/src-tauri/target/
+/src-tauri/gen/

@@ -15,6 +15,7 @@ import {
   PhoneCall,
   Headphones,
   Crosshair,
+  Monitor,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { label: "Клубы", href: "/dashadmin-x/clubs", icon: Store },
   { label: "Роли", href: "/dashadmin-x/roles", icon: Shield, superAdminOnly: true },
   { label: "DashFrag", href: "/dashadmin-x/frag", icon: Crosshair, superAdminOnly: true },
+  { label: "DashAdmin экран", href: "/dashadmin-x/screen", icon: Monitor, superAdminOnly: true },
   { label: "Поддержка", href: "/dashadmin-x/support", icon: Headphones },
 ];
 

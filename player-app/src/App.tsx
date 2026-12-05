@@ -57,7 +57,47 @@ const browserConfig: RuntimeConfig = {
 
 function getElectronApi(): ElectronSignageApi | null {
   if (typeof window === "undefined") return null;
-  return window.electronSignage ?? null;
+  if (window.electronSignage) return window.electronSignage;
+
+  const tauri = window.__TAURI__;
+  if (!tauri) return null;
+
+  return {
+    getBootstrap: () => tauri.core.invoke<BootstrapPayload>("signage_get_bootstrap"),
+    getRuntimeConfig: () => tauri.core.invoke<RuntimeConfig>("signage_get_runtime_config"),
+    selectDisplay: (displayId) =>
+      tauri.core.invoke<BootstrapPayload>("signage_select_display", { displayId }),
+    setFullscreen: (enabled) =>
+      tauri.core.invoke<BootstrapPayload>("signage_set_fullscreen", { enabled }),
+    reloadWindow: () => tauri.core.invoke<boolean>("signage_reload_window"),
+    syncRemote: () => tauri.core.invoke<BootstrapPayload>("signage_sync_remote"),
+    reportCurrentSlide: (currentSlideId) =>
+      tauri.core.invoke<boolean>("signage_report_current_slide", { currentSlideId }),
+    onBootstrapUpdated: (callback) => {
+      let unlisten: (() => void) | null = null;
+      let cancelled = false;
+      void tauri.event
+        .listen<BootstrapPayload>("signage:bootstrap-updated", (event) => {
+          callback(event.payload);
+        })
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisten = fn;
+        });
+      return () => {
+        cancelled = true;
+        unlisten?.();
+      };
+    },
+    createScreen: (displayId) =>
+      tauri.core.invoke<string>("signage_create_screen", {
+        displayId: displayId ?? null,
+      }),
+    closeScreen: (screenId) =>
+      tauri.core.invoke<boolean>("signage_close_screen", { screenId }),
+    focusScreen: (screenId) =>
+      tauri.core.invoke<boolean>("signage_focus_screen", { screenId }),
+  };
 }
 
 export default function App() {
@@ -112,32 +152,43 @@ export default function App() {
         return;
       }
 
-      const [config, payload] = await Promise.all([
-        electronApi.getRuntimeConfig(),
-        electronApi.getBootstrap(),
-      ]);
+      try {
+        const [config, payload] = await Promise.all([
+          electronApi.getRuntimeConfig(),
+          electronApi.getBootstrap(),
+        ]);
 
-      if (disposed) return;
-
-      setRuntimeConfig(config);
-      setBootstrap({
-        ...payload,
-        layoutJson: payload.layoutJson
-          ? normalizeSignageLayout(payload.layoutJson)
-          : null,
-      });
-
-      unsubscribe = electronApi.onBootstrapUpdated((nextPayload) => {
         if (disposed) return;
+
+        setRuntimeConfig(config);
         setBootstrap({
-          ...nextPayload,
-          layoutJson: nextPayload.layoutJson
-            ? normalizeSignageLayout(nextPayload.layoutJson)
+          ...payload,
+          layoutJson: payload.layoutJson
+            ? normalizeSignageLayout(payload.layoutJson)
             : null,
         });
-      });
 
-      await electronApi.syncRemote();
+        unsubscribe = electronApi.onBootstrapUpdated((nextPayload) => {
+          if (disposed) return;
+          if (
+            nextPayload.screenId &&
+            payload.screenId &&
+            nextPayload.screenId !== payload.screenId
+          ) {
+            return;
+          }
+          setBootstrap({
+            ...nextPayload,
+            layoutJson: nextPayload.layoutJson
+              ? normalizeSignageLayout(nextPayload.layoutJson)
+              : null,
+          });
+        });
+
+        await electronApi.syncRemote();
+      } catch (err) {
+        console.error("Failed to load signage bootstrap:", err);
+      }
     }
 
     void load();
@@ -292,7 +343,10 @@ export default function App() {
       <div className={`setup-frame ${isPortrait ? "is-portrait" : ""}`}>
         <div className="setup-header">
           <div>
-            <div className="chip">{runtimeConfig.appName}</div>
+            <div className="chip">
+              {runtimeConfig.appName}
+              {bootstrap.screenId ? ` · ${bootstrap.screenId}` : ""}
+            </div>
             <div className="eyebrow">Сервер</div>
             <div className="server-url">{runtimeConfig.serverUrl}</div>
           </div>
@@ -304,6 +358,22 @@ export default function App() {
                 onClick={() => setIsSetupVisible(false)}
               >
                 Вернуться к просмотру
+              </button>
+            ) : null}
+            {electronApi?.createScreen ? (
+              <button
+                className="action-button"
+                onClick={() => {
+                  const usedIds = new Set(
+                    (bootstrap.screens ?? []).map((s) => s.selectedDisplayId),
+                  );
+                  const freeDisplay = bootstrap.displays.find(
+                    (d) => !usedIds.has(d.id),
+                  );
+                  void electronApi.createScreen?.(freeDisplay?.id ?? null);
+                }}
+              >
+                + Добавить экран
               </button>
             ) : null}
             <button
@@ -339,7 +409,7 @@ export default function App() {
           </div>
 
           <div className="display-panel">
-            <div className="eyebrow">Выбор экрана</div>
+            <div className="eyebrow">Выбор монитора для этого окна</div>
             <div className="display-list">
               {bootstrap.displays.map((display, index) => (
                 <DisplayButton
@@ -352,6 +422,55 @@ export default function App() {
                 />
               ))}
             </div>
+
+            {bootstrap.screens && bootstrap.screens.length > 0 ? (
+              <div className="screens-section">
+                <div className="eyebrow">
+                  Независимые экраны ({bootstrap.screens.length})
+                </div>
+                <div className="screens-list">
+                  {bootstrap.screens.map((screen) => {
+                    const isCurrent = screen.screenId === bootstrap.screenId;
+                    return (
+                      <div
+                        key={screen.screenId}
+                        className={`screen-row ${isCurrent ? "is-current" : ""}`}
+                      >
+                        <button
+                          type="button"
+                          className="screen-row-main"
+                          onClick={() =>
+                            void electronApi?.focusScreen?.(screen.screenId)
+                          }
+                        >
+                          <span className="screen-row-id">
+                            {screen.screenId}
+                            {isCurrent ? " (текущий)" : ""}
+                          </span>
+                          <span className="screen-row-meta">
+                            {screen.pairingCode} ·{" "}
+                            {screen.pairedClubName || "не привязан"}
+                          </span>
+                        </button>
+                        {bootstrap.screens!.length > 1 &&
+                        electronApi?.closeScreen ? (
+                          <button
+                            type="button"
+                            className="screen-row-close"
+                            title="Закрыть экран"
+                            onClick={() =>
+                              void electronApi.closeScreen?.(screen.screenId)
+                            }
+                          >
+                            ✕
+                          </button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
         </section>
 

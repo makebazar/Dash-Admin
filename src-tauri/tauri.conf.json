@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DashAdmin экран",
+  "version": "0.1.0",
+  "identifier": "com.dashadmin.screen",
+  "build": {
+    "beforeDevCommand": "npm run dev:player",
+    "devUrl": "http://127.0.0.1:3020",
+    "beforeBuildCommand": "npm run build:player",
+    "frontendDist": "../player-app/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
+  }
+}
