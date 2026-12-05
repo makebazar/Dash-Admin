@@ -71,10 +71,7 @@ export function MobileNav({
                             <div
                                 className="h-full"
                                 onClick={(e) => {
-                                    if (
-                                        (e.target as HTMLElement).closest('a') ||
-                                        (e.target as HTMLElement).closest('button')
-                                    ) {
+                                     if ((e.target as HTMLElement).closest('a')) {
                                         setOpen(false)
                                     }
                                 }}

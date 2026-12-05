@@ -246,7 +246,7 @@ export function ClubSidebarContent({
     },
     {
       id: "growth",
-      label: "Рост и ивенты",
+      label: "Маркетинг и акции",
       collapsible: true,
       items: [
         {
