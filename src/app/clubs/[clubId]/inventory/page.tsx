@@ -147,6 +147,14 @@ export default async function InventoryPage({ params, searchParams }: { params: 
         ...(isStockEnabled ? [{ value: "inventory", label: "Инвентаризации" }] : []),
     ]
 
+    const activeGroup =
+        ["stock", "combos", "pricetags"].includes(activeTab) ? "catalog"
+        : ["supplies", "transfers"].includes(activeTab) ? "operations"
+        : ["inventory", "zones"].includes(activeTab) ? "audit"
+        : activeTab === "sales" ? "sales"
+        : activeTab === "abc-analysis" ? "abc-analysis"
+        : "settings"
+
     return (
         <PageShell maxWidth="6xl">
             <div className="space-y-6">
@@ -184,40 +192,42 @@ export default async function InventoryPage({ params, searchParams }: { params: 
                         )}
                     </TabsList>
 
-                    <TabsContent value="catalog" className="mt-0 space-y-5">
-                        <InventoryCatalogSubTabs
-                            items={catalogSubTabs}
-                            initialTab={activeTab}
-                            stockContent={
-                                <ProductsTab
-                                    products={products}
-                                    categories={categories}
-                                    warehouses={warehouses}
-                                    currentUserId={userId}
-                                    priceTagSettings={clubSettings.inventory_settings?.price_tag_settings}
-                                    smartshellEnabled={Boolean(inventorySettings.smartshell_integration_enabled)}
-                                />
-                            }
-                            combosContent={
-                                <CombosTab
-                                    clubId={clubId}
-                                    combos={combos}
-                                    products={products}
-                                    smartshellEnabled={Boolean(inventorySettings.smartshell_integration_enabled)}
-                                />
-                            }
-                            pricetagsContent={
-                                <PriceTagTemplateTab
-                                    products={products}
-                                    currentUserId={userId}
-                                    initialSettings={clubSettings.inventory_settings?.price_tag_settings}
-                                    inventorySettings={clubSettings.inventory_settings}
-                                />
-                            }
-                        />
-                    </TabsContent>
+                    {activeGroup === "catalog" && (
+                        <TabsContent value="catalog" className="mt-0 space-y-5">
+                            <InventoryCatalogSubTabs
+                                items={catalogSubTabs}
+                                initialTab={activeTab}
+                                stockContent={
+                                    <ProductsTab
+                                        products={products}
+                                        categories={categories}
+                                        warehouses={warehouses}
+                                        currentUserId={userId}
+                                        priceTagSettings={clubSettings.inventory_settings?.price_tag_settings}
+                                        smartshellEnabled={Boolean(inventorySettings.smartshell_integration_enabled)}
+                                    />
+                                }
+                                combosContent={
+                                    <CombosTab
+                                        clubId={clubId}
+                                        combos={combos}
+                                        products={products}
+                                        smartshellEnabled={Boolean(inventorySettings.smartshell_integration_enabled)}
+                                    />
+                                }
+                                pricetagsContent={
+                                    <PriceTagTemplateTab
+                                        products={products}
+                                        currentUserId={userId}
+                                        initialSettings={clubSettings.inventory_settings?.price_tag_settings}
+                                        inventorySettings={clubSettings.inventory_settings}
+                                    />
+                                }
+                            />
+                        </TabsContent>
+                    )}
 
-                    {operationsSubTabs.length > 0 && (
+                    {activeGroup === "operations" && operationsSubTabs.length > 0 && (
                         <TabsContent value="operations" className="mt-0 space-y-5">
                             <InventorySubTabs items={operationsSubTabs} value={activeTab} />
                             {activeTab === "transfers" && isStockEnabled ? (
@@ -240,7 +250,7 @@ export default async function InventoryPage({ params, searchParams }: { params: 
                         </TabsContent>
                     )}
 
-                    {auditSubTabs.length > 0 && (
+                    {activeGroup === "audit" && auditSubTabs.length > 0 && (
                         <TabsContent value="audit" className="mt-0 space-y-5">
                             <InventorySubTabs items={auditSubTabs} value={activeTab} />
                             {activeTab === "zones" && isShiftAccountabilityEnabled ? (
@@ -262,7 +272,7 @@ export default async function InventoryPage({ params, searchParams }: { params: 
                         </TabsContent>
                     )}
 
-                    {isCashboxEnabled && (
+                    {activeGroup === "sales" && isCashboxEnabled && (
                         <TabsContent value="sales" className="mt-0">
                             <SalesTab
                                 sales={sales}
@@ -277,21 +287,23 @@ export default async function InventoryPage({ params, searchParams }: { params: 
                         </TabsContent>
                     )}
 
-                    {isStockEnabled && (
+                    {activeGroup === "abc-analysis" && isStockEnabled && (
                         <TabsContent value="abc-analysis" className="mt-0">
                             <AbcAnalysisTab clubId={clubId} products={products} />
                         </TabsContent>
                     )}
 
-                    <TabsContent value="settings" className="mt-0">
-                        <SettingsTab
-                            products={products}
-                            categories={categories}
-                            warehouses={warehouses}
-                            currentUserId={userId}
-                            inventorySettings={clubSettings.inventory_settings}
-                        />
-                    </TabsContent>
+                    {activeGroup === "settings" && (
+                        <TabsContent value="settings" className="mt-0">
+                            <SettingsTab
+                                products={products}
+                                categories={categories}
+                                warehouses={warehouses}
+                                currentUserId={userId}
+                                inventorySettings={clubSettings.inventory_settings}
+                            />
+                        </TabsContent>
+                    )}
                 </InventoryTabsWrapper>
             </div>
         </PageShell>
