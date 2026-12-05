@@ -730,30 +730,137 @@ export async function generateMonthlySalaryReport(
     }
   });
 
+  // Batch-fetch per-club data once instead of 4 queries per employee in Promise.all
+  const [allBarPurchasesRes, allScopedTasksRes, allCompletedTasksRes] =
+    await Promise.all([
+      query(
+        `
+        SELECT
+            r.salary_target_user_id,
+            r.id,
+            r.created_at as date,
+            p.name as product_name,
+            i.quantity,
+            r.salary_target_shift_id as shift_id,
+            i.selling_price_snapshot as price
+        FROM shift_receipts r
+        JOIN shift_receipt_items i ON i.receipt_id = r.id
+        JOIN warehouse_products p ON p.id = i.product_id
+        WHERE r.club_id = $3
+          AND r.payment_type = 'salary'
+          AND r.voided_at IS NULL
+          AND r.created_at >= $1 AND r.created_at <= $2
+        ORDER BY r.created_at DESC, r.id DESC
+        `,
+        [startOfMonth.toISOString(), endOfMonth.toISOString(), clubId],
+      ),
+      query(
+        `
+        SELECT
+            mt.status,
+            mt.completed_by,
+            mt.verification_status,
+            COALESCE(
+                mt.assigned_user_id,
+                CASE
+                    WHEN e.assignment_mode = 'DIRECT' THEN e.assigned_user_id
+                    WHEN e.assignment_mode = 'FREE_POOL' THEN NULL
+                    ELSE COALESCE(w.assigned_user_id, z.assigned_user_id)
+                END
+            ) AS effective_assignee,
+            (mt.due_date >= $1::text::date AND mt.due_date <= $2::text::date) AS in_month_due,
+            (mt.due_date < $1::text::date) AS due_before_month,
+            (mt.due_date < CURRENT_DATE) AS due_before_today,
+            (mt.completed_at >= $1::text::timestamptz AND mt.completed_at <= $2::text::timestamptz) AS completed_in_month,
+            (COALESCE(mt.verified_at::date, CURRENT_DATE) <= CURRENT_DATE - 3) AS verified_stale
+        FROM equipment_maintenance_tasks mt
+        JOIN equipment e ON mt.equipment_id = e.id
+        LEFT JOIN club_workstations w ON e.workstation_id = w.id
+        LEFT JOIN club_zones z ON z.club_id = e.club_id AND z.name = w.zone
+        WHERE e.club_id = $3
+          AND (
+              (mt.due_date >= $1::text::date AND mt.due_date <= $2::text::date)
+              OR
+              (mt.status = 'COMPLETED' AND mt.completed_at >= $1::text::timestamptz AND mt.completed_at <= $2::text::timestamptz AND mt.due_date < $1::text::date)
+          )
+        `,
+        [startOfMonth, endOfMonth, clubId],
+      ),
+      query(
+        `
+        SELECT mt.id, mt.bonus_earned, mt.completed_at, mt.completed_by, mt.overdue_days_at_completion, mt.was_overdue,
+               mt.overdue_penalty, mt.due_date, mt.responsible_user_id_at_completion,
+               mt.penalty_override_status, mt.penalty_override_amount, mt.penalty_override_reason,
+               e.name as equipment_name, e.type as equipment_type_code, et.name_ru as equipment_type_name,
+               w.name as workstation_name,
+               u_comp.full_name as completed_by_name
+        FROM equipment_maintenance_tasks mt
+        JOIN equipment e ON mt.equipment_id = e.id
+        LEFT JOIN equipment_types et ON e.type = et.code
+        LEFT JOIN club_workstations w ON e.workstation_id = w.id
+        LEFT JOIN users u_comp ON mt.completed_by = u_comp.id
+        WHERE mt.status = 'COMPLETED'
+          AND e.club_id = $3
+          AND mt.completed_at >= $1 AND mt.completed_at <= $2
+        `,
+        [startOfMonth.toISOString(), endOfMonth.toISOString(), clubId],
+      ),
+    ]);
+
+  const barPurchasesByUser = new Map<string, any[]>();
+  for (const row of allBarPurchasesRes.rows) {
+    if (!row.salary_target_user_id) continue;
+    const uid = String(row.salary_target_user_id);
+    let arr = barPurchasesByUser.get(uid);
+    if (!arr) barPurchasesByUser.set(uid, (arr = []));
+    arr.push(row);
+  }
+
+  const scopedTasksByUser = new Map<string, any[]>();
+  for (const row of allScopedTasksRes.rows) {
+    const eff = row.effective_assignee ? String(row.effective_assignee) : null;
+    const comp = row.completed_by ? String(row.completed_by) : null;
+    if (row.in_month_due) {
+      if (eff) {
+        let arr = scopedTasksByUser.get(eff);
+        if (!arr) scopedTasksByUser.set(eff, (arr = []));
+        arr.push(row);
+      }
+      if (comp && comp !== eff) {
+        let arr = scopedTasksByUser.get(comp);
+        if (!arr) scopedTasksByUser.set(comp, (arr = []));
+        arr.push(row);
+      }
+    } else if (comp && row.status === "COMPLETED" && row.completed_in_month && row.due_before_month) {
+      let arr = scopedTasksByUser.get(comp);
+      if (!arr) scopedTasksByUser.set(comp, (arr = []));
+      arr.push(row);
+    }
+  }
+
+  const paymentTasksByUser = new Map<string, any[]>();
+  const rescuedTasksByUser = new Map<string, any[]>();
+  for (const row of allCompletedTasksRes.rows) {
+    const comp = row.completed_by ? String(row.completed_by) : null;
+    const resp = row.responsible_user_id_at_completion
+      ? String(row.responsible_user_id_at_completion)
+      : null;
+    if (comp) {
+      let arr = paymentTasksByUser.get(comp);
+      if (!arr) paymentTasksByUser.set(comp, (arr = []));
+      arr.push(row);
+    }
+    if (resp && (!comp || comp !== resp)) {
+      let arr = rescuedTasksByUser.get(resp);
+      if (!arr) rescuedTasksByUser.set(resp, (arr = []));
+      arr.push(row);
+    }
+  }
+
   const summary = await Promise.all(
     employees.map(async (emp: any) => {
-      // Fetch detailed bar purchases for this employee and month
-      const barPurchasesRes = await query(
-        `
-                SELECT
-                    r.id,
-                    r.created_at as date,
-                    p.name as product_name,
-                    i.quantity,
-                    r.salary_target_shift_id as shift_id,
-                    i.selling_price_snapshot as price
-                FROM shift_receipts r
-                JOIN shift_receipt_items i ON i.receipt_id = r.id
-                JOIN warehouse_products p ON p.id = i.product_id
-                WHERE r.salary_target_user_id = $1
-                  AND r.club_id = $4
-                  AND r.payment_type = 'salary'
-                  AND r.voided_at IS NULL
-                  AND r.created_at >= $2 AND r.created_at <= $3
-                ORDER BY r.created_at DESC, r.id DESC
-            `,
-        [emp.id, startOfMonth.toISOString(), endOfMonth.toISOString(), clubId],
-      );
+      const empIdStr = String(emp.id);
+      const barPurchasesRes = { rows: barPurchasesByUser.get(empIdStr) || [] };
 
       const empShifts = shiftsRes.rows.filter((s: any) => s.user_id === emp.id);
       const empPayment = paymentsRes.rows.find(
@@ -830,72 +937,39 @@ export async function generateMonthlySalaryReport(
       // Fetch maintenance bonuses for this month
       // KPI plan is only tasks due in the current month.
       // Closed old debt is tracked separately and does not inflate the month plan.
-      const efficiencyRes = await query(
-        `WITH scoped_tasks AS (
-                    SELECT
-                        mt.*,
-                        COALESCE(
-                            mt.assigned_user_id,
-                            CASE
-                                WHEN e.assignment_mode = 'DIRECT' THEN e.assigned_user_id
-                                WHEN e.assignment_mode = 'FREE_POOL' THEN NULL
-                                ELSE COALESCE(w.assigned_user_id, z.assigned_user_id)
-                            END
-                        ) AS effective_assignee
-                    FROM equipment_maintenance_tasks mt
-                    JOIN equipment e ON mt.equipment_id = e.id
-                    LEFT JOIN club_workstations w ON e.workstation_id = w.id
-                    LEFT JOIN club_zones z ON z.club_id = e.club_id AND z.name = w.zone
-                    WHERE e.club_id = $4
-                    AND (
-                        (mt.due_date >= $2::text::date AND mt.due_date <= $3::text::date)
-                        OR
-                        (mt.completed_by = $1 AND mt.status = 'COMPLETED' AND mt.completed_at >= $2::text::timestamptz AND mt.completed_at <= $3::text::timestamptz AND mt.due_date < $2::text::date)
-                    )
-                    AND (
-                        COALESCE(
-                            mt.assigned_user_id,
-                            CASE
-                                WHEN e.assignment_mode = 'DIRECT' THEN e.assigned_user_id
-                                WHEN e.assignment_mode = 'FREE_POOL' THEN NULL
-                                ELSE COALESCE(w.assigned_user_id, z.assigned_user_id)
-                            END
-                        ) = $1
-                        OR mt.completed_by = $1
-                    )
-                )
-                SELECT
-                    COUNT(*) FILTER (WHERE due_date >= $2::text::date AND due_date <= $3::text::date AND status != 'CANCELLED' AND (effective_assignee = $1 OR status = 'COMPLETED')) as total_tasks,
-                    COUNT(*) FILTER (WHERE due_date >= $2::text::date AND due_date <= $3::text::date AND status = 'COMPLETED' AND completed_at >= $2::text::timestamptz AND completed_at <= $3::text::timestamptz) as completed_tasks,
-                    COUNT(*) FILTER (WHERE status = 'COMPLETED' AND completed_at >= $2::text::timestamptz AND completed_at <= $3::text::timestamptz AND due_date < $2::text::date) as old_debt_closed_tasks,
-                    COUNT(*) FILTER (WHERE status IN ('PENDING', 'IN_PROGRESS', 'REWORK') AND due_date < CURRENT_DATE AND effective_assignee = $1) as overdue_open_tasks,
-                    COUNT(*) FILTER (WHERE (status = 'REWORK' OR (status = 'IN_PROGRESS' AND verification_status = 'REJECTED')) AND effective_assignee = $1) as rework_open_tasks,
-                    COUNT(*) FILTER (
-                        WHERE (status = 'REWORK' OR (status = 'IN_PROGRESS' AND verification_status = 'REJECTED'))
-                          AND effective_assignee = $1
-                          AND COALESCE(verified_at::date, CURRENT_DATE) <= CURRENT_DATE - 3
-                    ) as stale_rework_tasks
-                 FROM scoped_tasks`,
-        [emp.id, startOfMonth, endOfMonth, clubId],
-      );
-      const monthTotalTasks = parseInt(
-        efficiencyRes.rows[0]?.total_tasks || "0",
-      );
-      const monthCompletedTasks = parseInt(
-        efficiencyRes.rows[0]?.completed_tasks || "0",
-      );
-      const oldDebtClosedTasks = parseInt(
-        efficiencyRes.rows[0]?.old_debt_closed_tasks || "0",
-      );
-      const overdueOpenTasks = parseInt(
-        efficiencyRes.rows[0]?.overdue_open_tasks || "0",
-      );
-      const reworkOpenTasks = parseInt(
-        efficiencyRes.rows[0]?.rework_open_tasks || "0",
-      );
-      const staleReworkTasks = parseInt(
-        efficiencyRes.rows[0]?.stale_rework_tasks || "0",
-      );
+      const empScopedTasks = scopedTasksByUser.get(empIdStr) || [];
+      let monthTotalTasks = 0;
+      let monthCompletedTasks = 0;
+      let oldDebtClosedTasks = 0;
+      let overdueOpenTasks = 0;
+      let reworkOpenTasks = 0;
+      let staleReworkTasks = 0;
+      for (const t of empScopedTasks) {
+        const isEff = t.effective_assignee && String(t.effective_assignee) === empIdStr;
+        const isRework =
+          t.status === "REWORK" ||
+          (t.status === "IN_PROGRESS" && t.verification_status === "REJECTED");
+        if (t.in_month_due && t.status !== "CANCELLED" && (isEff || t.status === "COMPLETED")) {
+          monthTotalTasks++;
+        }
+        if (t.in_month_due && t.status === "COMPLETED" && t.completed_in_month) {
+          monthCompletedTasks++;
+        }
+        if (t.status === "COMPLETED" && t.completed_in_month && t.due_before_month) {
+          oldDebtClosedTasks++;
+        }
+        if (
+          isEff &&
+          t.due_before_today &&
+          (t.status === "PENDING" || t.status === "IN_PROGRESS" || t.status === "REWORK")
+        ) {
+          overdueOpenTasks++;
+        }
+        if (isEff && isRework) {
+          reworkOpenTasks++;
+          if (t.verified_stale) staleReworkTasks++;
+        }
+      }
       const qualityMetrics = calculateMaintenanceQualityMetrics({
         assigned: monthTotalTasks,
         completed: monthCompletedTasks,
@@ -907,46 +981,10 @@ export async function generateMonthlySalaryReport(
       });
 
       // 2. Completed Tasks for Payment (Accrual) - for distributing to shifts
-      const paymentTasksRes = await query(
-        `SELECT mt.id, mt.bonus_earned, mt.completed_at, mt.overdue_days_at_completion, mt.was_overdue, 
-                mt.overdue_penalty, mt.due_date, mt.responsible_user_id_at_completion,
-                mt.penalty_override_status, mt.penalty_override_amount, mt.penalty_override_reason,
-                e.name as equipment_name, e.type as equipment_type_code, et.name_ru as equipment_type_name,
-                w.name as workstation_name,
-                u_comp.full_name as completed_by_name
-         FROM equipment_maintenance_tasks mt
-         JOIN equipment e ON mt.equipment_id = e.id
-         LEFT JOIN equipment_types et ON e.type = et.code
-         LEFT JOIN club_workstations w ON e.workstation_id = w.id
-         LEFT JOIN users u_comp ON mt.completed_by = u_comp.id
-         WHERE mt.completed_by = $1 AND mt.status = 'COMPLETED'
-           AND e.club_id = $4
-           AND mt.completed_at >= $2 AND mt.completed_at <= $3`,
-        [emp.id, startOfMonth.toISOString(), endOfMonth.toISOString(), clubId],
-      );
-      const paymentTasks = paymentTasksRes.rows;
+      const paymentTasks = paymentTasksByUser.get(empIdStr) || [];
 
       // 2b. Rescued Tasks: where employee was responsible, but completed by someone else (50% overdue penalty applies to responsible)
-      const rescuedTasksRes = await query(
-        `SELECT mt.id, mt.bonus_earned, mt.completed_at, mt.overdue_days_at_completion, mt.was_overdue, 
-                mt.overdue_penalty, mt.due_date, mt.responsible_user_id_at_completion,
-                mt.penalty_override_status, mt.penalty_override_amount, mt.penalty_override_reason,
-                e.name as equipment_name, e.type as equipment_type_code, et.name_ru as equipment_type_name,
-                w.name as workstation_name,
-                u_comp.full_name as completed_by_name
-         FROM equipment_maintenance_tasks mt
-         JOIN equipment e ON mt.equipment_id = e.id
-         LEFT JOIN equipment_types et ON e.type = et.code
-         LEFT JOIN club_workstations w ON e.workstation_id = w.id
-         LEFT JOIN users u_comp ON mt.completed_by = u_comp.id
-         WHERE mt.responsible_user_id_at_completion = $1
-           AND (mt.completed_by IS NULL OR mt.completed_by != $1)
-           AND mt.status = 'COMPLETED'
-           AND e.club_id = $4
-           AND mt.completed_at >= $2 AND mt.completed_at <= $3`,
-        [emp.id, startOfMonth.toISOString(), endOfMonth.toISOString(), clubId],
-      );
-      const rescuedTasks = rescuedTasksRes.rows;
+      const rescuedTasks = rescuedTasksByUser.get(empIdStr) || [];
 
       const getEffectiveTaskPenalty = (t: any): number => {
         if (t.penalty_override_status === "WAIVED") return 0;

@@ -9,21 +9,35 @@ export async function GET(
   const { clubId } = await params;
   const encoder = new TextEncoder();
 
+  let interval: NodeJS.Timeout | null = null;
+  let closed = false;
+
   const stream = new ReadableStream({
     async start(controller) {
-      let isAborted = false;
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        if (interval) {
+          clearInterval(interval);
+          interval = null;
+        }
+        try {
+          controller.close();
+        } catch {
+          // Controller already closed
+        }
+      };
 
-      request.signal.addEventListener("abort", () => {
-        isAborted = true;
-      });
+      request.signal.addEventListener("abort", cleanup);
 
       let lastFingerprint = "";
 
       const runSync = async () => {
-        if (isAborted) return;
+        if (closed) return;
         try {
           const result = await syncSmartShellShifts(clubId);
-          
+          if (closed) return;
+
           // Вычисление фингерпринта для отправки только изменившихся данных
           const fingerprint = JSON.stringify({
             synced: result.synced,
@@ -41,25 +55,36 @@ export async function GET(
           if (fingerprint !== lastFingerprint) {
             lastFingerprint = fingerprint;
             const eventData = `data: ${JSON.stringify(result)}\n\n`;
-            controller.enqueue(encoder.encode(eventData));
+            try {
+              controller.enqueue(encoder.encode(eventData));
+            } catch {
+              cleanup();
+            }
           }
         } catch (error: any) {
-          console.error("SSE Sync Error:", error);
+          if (!closed) console.error("SSE Sync Error:", error);
         }
       };
 
       // Первичная синхронизация при подключении клиента
       await runSync();
+      if (closed) return;
 
       // Живая проверка смены каждые 10 секунд
-      const interval = setInterval(async () => {
-        if (isAborted) {
-          clearInterval(interval);
-          controller.close();
+      interval = setInterval(() => {
+        if (closed) {
+          cleanup();
           return;
         }
-        await runSync();
+        void runSync();
       }, 10000);
+    },
+    cancel() {
+      closed = true;
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
     },
   });
 

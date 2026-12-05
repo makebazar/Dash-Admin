@@ -20,10 +20,6 @@ export async function GET(
 
     // Use unified access helper - getClubApiAccess is already designed to re-fetch on every call.
     const access = await getClubApiAccess(clubId);
-    console.log(
-      `[DEBUG] my-permissions for userId=${access.userId}:`,
-      JSON.stringify(access.permissions.modules),
-    );
 
     const ownerSubscriptionRes = await query(
       `SELECT
