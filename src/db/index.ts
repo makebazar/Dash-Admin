@@ -70,6 +70,29 @@ pool.on("error", (err) => {
   console.warn("[DB Pool Background Warning]", err.message);
 });
 
+// Diagnostics: log queries slower than SLOW_QUERY_MS and pool saturation (queued requests).
+const SLOW_QUERY_MS = Number(process.env.DB_SLOW_QUERY_MS) || 1000;
+async function timed<T>(text: any, run: () => Promise<T>): Promise<T> {
+  const start = Date.now();
+  try {
+    return await run();
+  } finally {
+    const ms = Date.now() - start;
+    if (ms >= SLOW_QUERY_MS) {
+      const sql = String(typeof text === "string" ? text : text?.text || "").replace(/\s+/g, " ").trim();
+      console.warn(`[DB Slow Query] ${ms}ms pool=${pool.totalCount}/${pool.idleCount}idle/${pool.waitingCount}waiting :: ${sql.slice(0, 160)}`);
+    }
+  }
+}
+if (!(globalThis as any).__dbPoolMonitor) {
+  (globalThis as any).__dbPoolMonitor = setInterval(() => {
+    if (pool.waitingCount > 0) {
+      console.warn(`[DB Pool Saturated] total=${pool.totalCount} idle=${pool.idleCount} waiting=${pool.waitingCount}`);
+    }
+  }, 5000);
+  (globalThis as any).__dbPoolMonitor.unref?.();
+}
+
 // Patch pool.query to automatically sanitize signed session cookies globally and retry on connection drops/timeouts
 if (!(pool as any).__isPatched) {
   (pool as any).__isPatched = true;
@@ -93,9 +116,9 @@ if (!(pool as any).__isPatched) {
     const executeWithRetry = async (attempts = 3) => {
       for (let i = 0; i < attempts; i++) {
         try {
-          return newParams !== undefined
-            ? await originalPoolQuery(newText, newParams)
-            : await originalPoolQuery(newText);
+          return await timed(newText, () => newParams !== undefined
+            ? originalPoolQuery(newText, newParams)
+            : originalPoolQuery(newText));
         } catch (err: any) {
           const isConnectionError = 
             err.message?.includes('terminated') || 
@@ -167,9 +190,9 @@ export const getClient = async () => {
       const executeWithRetry = async (attempts = 3) => {
         for (let j = 0; j < attempts; j++) {
           try {
-            return newParams !== undefined
-              ? await originalQuery(newText, newParams)
-              : await originalQuery(newText);
+            return await timed(newText, () => newParams !== undefined
+              ? originalQuery(newText, newParams)
+              : originalQuery(newText));
           } catch (err: any) {
             const isConnectionError = 
               err.message?.includes('terminated') || 
@@ -188,6 +211,16 @@ export const getClient = async () => {
       return executeWithRetry();
     } as any;
   }
+
+  const checkoutStack = new Error().stack?.split("\n").slice(2, 6).join("\n");
+  const holdTimer = setTimeout(() => {
+    console.warn(`[DB Client Held] connection checked out >10s, pool=${pool.totalCount}/${pool.idleCount}idle/${pool.waitingCount}waiting\n${checkoutStack}`);
+  }, 10000);
+  const originalRelease = client.release.bind(client);
+  client.release = (...args: any[]) => {
+    clearTimeout(holdTimer);
+    return originalRelease(...args);
+  };
 
   return client;
 };

@@ -110,10 +110,6 @@ export async function getApiAccess(): Promise<{ userId: string }> {
 export const getClubApiAccess = cache(
   async (clubId: string): Promise<ClubApiAccess> => {
   const { userId } = await getApiAccess();
-
-  console.log(
-    `[DEBUG] Executing getClubApiAccess for clubId=${clubId}, userId=${userId}`,
-  );
   const accessRes = await query(
     `
         SELECT
@@ -148,7 +144,6 @@ export const getClubApiAccess = cache(
         `,
     [clubId, userId],
   );
-  console.log(`[DEBUG] accessRes.rowCount:`, accessRes.rowCount);
 
   if ((accessRes.rowCount || 0) === 0) {
     const error = new Error("Forbidden") as AccessError;
@@ -157,25 +152,14 @@ export const getClubApiAccess = cache(
   }
 
   const accessRow = accessRes.rows[0];
-  console.log(
-    `[DEBUG] getClubApiAccess for userId=${userId}, clubId=${clubId}. Found row:`,
-    !!accessRow,
-  );
-  if (accessRow) {
-    console.log(
-      `[DEBUG] accessRow: role_id=${accessRow.role_id}, club_role=${accessRow.club_role}`,
-    );
-  }
 
   const clubRole = accessRow?.club_role || accessRow?.club_role_name || null;
   const roleName = accessRow?.global_role_name || null;
   const isOwner = String(accessRow?.owner_id) === String(userId);
   const rawPerms = accessRow?.permissions || {};
-  console.log(`[DEBUG] rawPerms:`, JSON.stringify(rawPerms));
 
   const isFullAccess =
     isOwner || hasFullAccessRole(clubRole, roleName, rawPerms, clubId);
-  console.log(`[DEBUG] isFullAccess: ${isFullAccess}, isOwner: ${isOwner}`);
 
   const modules: Record<ModuleAccessKey, AccessLevel> = {
     dashboard: resolveAccessLevel(
@@ -241,7 +225,6 @@ export const getClubApiAccess = cache(
       rawPerms.can_edit_settings,
     ),
   };
-  console.log(`[DEBUG] Resolved modules:`, JSON.stringify(modules));
 
   const permissions = {
     is_full_access: isFullAccess,
@@ -302,9 +285,6 @@ export function hasModuleAccess(
   if (access.isOwner || access.permissions.is_full_access) return true;
 
   const level = access.permissions.modules[module] || "none";
-  console.log(
-    `[DEBUG] Permission check: module=${module}, required=${requiredLevel}, current=${level}`,
-  );
 
   if (requiredLevel === "view") return level === "view" || level === "edit";
   if (requiredLevel === "edit") return level === "edit";

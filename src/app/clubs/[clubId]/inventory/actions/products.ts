@@ -63,9 +63,9 @@ export async function getProducts(
   clubId: string,
   opts?: { includeArchived?: boolean; onlyArchived?: boolean },
 ) {
+  const userId = await requireClubAccess(clubId);
   const client = await import("@/db").then((m) => m.getClient());
   try {
-    const userId = await requireClubAccess(clubId);
     const scope = await getInventoryAccessScope(client, clubId, userId);
     const stockFilter =
       !scope.canManageInventory && scope.allowedWarehouseIds.length > 0
@@ -767,9 +767,9 @@ export async function getProductByBarcode(clubId: string, barcode: string) {
 }
 
 export async function getProduct(clubId: string, productId: number) {
+  const userId = await requireClubAccess(clubId);
   const client = await import("@/db").then((m) => m.getClient());
   try {
-    const userId = await requireClubAccess(clubId);
     const scope = await getInventoryAccessScope(client, clubId, userId);
     const stockFilter =
       !scope.canManageInventory && scope.allowedWarehouseIds.length > 0
