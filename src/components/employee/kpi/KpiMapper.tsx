@@ -7,6 +7,8 @@ import {
   Trophy,
   Coins,
   Percent,
+  Sun,
+  Moon,
   LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -445,40 +447,141 @@ export function mapKpiToUnifiedProps(
         footerLabel: "Правила начисления",
         children: (
           <div className="space-y-3">
-            {data.thresholds && Array.isArray(data.thresholds) && data.thresholds.length > 0 && (
-              <div className="mb-4">
-                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">
-                  Пороги за смену
+            {data.split_by_shift_type &&
+            ((Array.isArray(data.day_thresholds) && data.day_thresholds.length > 0) ||
+              (Array.isArray(data.night_thresholds) && data.night_thresholds.length > 0)) ? (
+              <div className="mb-4 space-y-3">
+                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Пороги за смену (День / Ночь)
                 </h4>
-                <div className="grid gap-2">
-                  {[...data.thresholds]
-                    .sort((a: any, b: any) => (a.from || 0) - (b.from || 0))
-                    .map((t: any, i: number) => {
-                      const labelKey = t.label || `Ступень ${i + 1}`;
-                      const countReached = data.threshold_counts?.[labelKey] || 0;
-                      return (
-                        <div
-                          key={i}
-                          className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100"
-                        >
-                          <div className="space-y-0.5">
-                            <div className="text-xs font-bold text-slate-700">
-                              {t.label || `Ступень ${i + 1}`} (от {formatCurrency(t.from || 0)})
-                            </div>
-                            {countReached > 0 && (
-                              <div className="text-[10px] text-slate-500 font-medium">
-                                Достигнуто в этом месяце: <span className="font-black text-emerald-600">{countReached} раз</span>
+                {[
+                  {
+                    prefix: "День",
+                    title: "Дневная смена",
+                    icon: <Sun className="h-3.5 w-3.5 text-orange-500" />,
+                    list: data.day_thresholds || [],
+                  },
+                  {
+                    prefix: "Ночь",
+                    title: "Ночная смена",
+                    icon: <Moon className="h-3.5 w-3.5 text-indigo-500" />,
+                    list: data.night_thresholds || [],
+                  },
+                ]
+                  .filter((g) => g.list.length > 0)
+                  .map((group) => (
+                    <div key={group.prefix} className="space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+                        {group.icon}
+                        <span>{group.title}</span>
+                      </div>
+                      <div className="grid gap-2">
+                        {[...group.list]
+                          .sort((a: any, b: any) => (a.from || 0) - (b.from || 0))
+                          .map((t: any, i: number) => {
+                            const baseLabel = t.label || `Ступень ${i + 1}`;
+                            const countReached =
+                              data.threshold_counts?.[`${group.prefix} · ${baseLabel}`] || 0;
+                            return (
+                              <div
+                                key={i}
+                                className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100"
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="text-xs font-bold text-slate-700">
+                                    {baseLabel} (от {formatCurrency(t.from || 0)})
+                                  </div>
+                                  {countReached > 0 && (
+                                    <div className="text-[10px] text-slate-500 font-medium">
+                                      Достигнуто в этом месяце:{" "}
+                                      <span className="font-black text-emerald-600">
+                                        {countReached} раз
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+                                <span className="text-xs font-black text-slate-900">
+                                  {t.percent
+                                    ? `${t.percent}% от выручки`
+                                    : `+${formatCurrency(t.amount || t.bonus || 0)}`}
+                                </span>
                               </div>
-                            )}
-                          </div>
-                          <span className="text-xs font-black text-slate-900">
-                            {t.percent ? `${t.percent}% от выручки` : `+${formatCurrency(t.amount || t.bonus || 0)}`}
-                          </span>
-                        </div>
-                      );
-                    })}
+                            );
+                          })}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            ) : data.split_by_shift_type &&
+              (data.day_percent !== undefined || data.night_percent !== undefined) ? (
+              <div className="mb-4 space-y-2">
+                <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Ставки за смену (День / Ночь)
+                </h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                      <Sun className="h-3.5 w-3.5 text-orange-500" />
+                      День
+                    </span>
+                    <span className="text-xs font-black text-slate-900">
+                      {Number(data.day_percent ?? 0)}%
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                      <Moon className="h-3.5 w-3.5 text-indigo-500" />
+                      Ночь
+                    </span>
+                    <span className="text-xs font-black text-slate-900">
+                      {Number(data.night_percent ?? 0)}%
+                    </span>
+                  </div>
                 </div>
               </div>
+            ) : (
+              data.thresholds &&
+              Array.isArray(data.thresholds) &&
+              data.thresholds.length > 0 && (
+                <div className="mb-4">
+                  <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">
+                    Пороги за смену
+                  </h4>
+                  <div className="grid gap-2">
+                    {[...data.thresholds]
+                      .sort((a: any, b: any) => (a.from || 0) - (b.from || 0))
+                      .map((t: any, i: number) => {
+                        const labelKey = t.label || `Ступень ${i + 1}`;
+                        const countReached = data.threshold_counts?.[labelKey] || 0;
+                        return (
+                          <div
+                            key={i}
+                            className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100"
+                          >
+                            <div className="space-y-0.5">
+                              <div className="text-xs font-bold text-slate-700">
+                                {t.label || `Ступень ${i + 1}`} (от {formatCurrency(t.from || 0)})
+                              </div>
+                              {countReached > 0 && (
+                                <div className="text-[10px] text-slate-500 font-medium">
+                                  Достигнуто в этом месяце:{" "}
+                                  <span className="font-black text-emerald-600">
+                                    {countReached} раз
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                            <span className="text-xs font-black text-slate-900">
+                              {t.percent
+                                ? `${t.percent}% от выручки`
+                                : `+${formatCurrency(t.amount || t.bonus || 0)}`}
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )
             )}
 
             <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">

@@ -97,6 +97,12 @@ export async function GET(
         mode: "SHIFT",
         metric_key: isPercent ? "sum" : undefined,
         thresholds: b.thresholds || undefined,
+        split_by_shift_type: b.split_by_shift_type || undefined,
+        use_thresholds: b.use_thresholds || undefined,
+        day_thresholds: b.day_thresholds || undefined,
+        night_thresholds: b.night_thresholds || undefined,
+        day_percent: b.day_percent,
+        night_percent: b.night_percent,
         threshold_counts: b.threshold_counts || undefined,
         metric_breakdown: [
           {

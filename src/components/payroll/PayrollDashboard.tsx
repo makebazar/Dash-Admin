@@ -19,6 +19,8 @@ import {
   RotateCcw,
   ShieldAlert,
   Wrench,
+  Sun,
+  Moon,
   X,
 } from "lucide-react";
 import { EmptyState, PageHeader, PageSkeleton, PillTabs, StatCard } from "@/components/layout/PageShell";
@@ -817,6 +819,12 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
         original_type: b.original_type,
         source_key: b.source_key,
         thresholds: b.thresholds,
+        split_by_shift_type: b.split_by_shift_type,
+        use_thresholds: b.use_thresholds,
+        day_thresholds: b.day_thresholds,
+        night_thresholds: b.night_thresholds,
+        day_percent: b.day_percent,
+        night_percent: b.night_percent,
         threshold_counts: b.threshold_counts,
       }));
 
@@ -832,6 +840,12 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
         original_type: b.original_type,
         source_key: b.source_key,
         thresholds: b.thresholds,
+        split_by_shift_type: b.split_by_shift_type,
+        use_thresholds: b.use_thresholds,
+        day_thresholds: b.day_thresholds,
+        night_thresholds: b.night_thresholds,
+        day_percent: b.day_percent,
+        night_percent: b.night_percent,
         threshold_counts: b.threshold_counts,
       }));
 
@@ -897,6 +911,12 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
         is_met: true,
         metric_key: isPercent ? "sum" : undefined,
         thresholds: sb.thresholds || undefined,
+        split_by_shift_type: sb.split_by_shift_type || undefined,
+        use_thresholds: sb.use_thresholds || undefined,
+        day_thresholds: sb.day_thresholds || undefined,
+        night_thresholds: sb.night_thresholds || undefined,
+        day_percent: sb.day_percent,
+        night_percent: sb.night_percent,
         threshold_counts: sb.threshold_counts || undefined,
         metric_breakdown: [
           {
@@ -1245,6 +1265,26 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                   (metricBreakdown[0]?.source === "За смены" ||
                     metricBreakdown[0]?.source?.includes("Выручка"));
 
+                const hasDayNightThresholds =
+                  Boolean(k?.split_by_shift_type) &&
+                  ((Array.isArray(k?.day_thresholds) && k.day_thresholds.length > 0) ||
+                    (Array.isArray(k?.night_thresholds) && k.night_thresholds.length > 0));
+
+                const hasDayNightFlat =
+                  Boolean(k?.split_by_shift_type) &&
+                  !hasDayNightThresholds &&
+                  (k?.day_percent !== undefined || k?.night_percent !== undefined);
+
+                const effectiveTierLabel = isShiftBonus
+                  ? hasDayNightThresholds
+                    ? `День (${k?.day_thresholds?.length || 0} ст.) / Ночь (${k?.night_thresholds?.length || 0} ст.)`
+                    : hasDayNightFlat
+                      ? `День ${k?.day_percent ?? 0}% / Ночь ${k?.night_percent ?? 0}%`
+                      : sortedThresholds.length > 0
+                        ? `За смену (${sortedThresholds.length} ст.)`
+                        : "—"
+                  : currentTierLabel;
+
                 return (
                   <PayrollManagerKpiCard
                     key={k?.id || idx}
@@ -1256,9 +1296,9 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                     bonusAmount={bonusAmount}
                     progressPercent={percent}
                     formatCurrency={formatCurrency}
-                    tierLabel={currentTierLabel}
-                    tierPosition={tierPos || undefined}
-                    tierReward={currentTierReward || undefined}
+                    tierLabel={effectiveTierLabel}
+                    tierPosition={isShiftBonus ? undefined : tierPos || undefined}
+                    tierReward={isShiftBonus ? undefined : currentTierReward || undefined}
                     expandLabel="Детали и расчет"
                     showProgress={!isPerUnit}
                   >
@@ -1285,7 +1325,7 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                                     }).format(m.count)}{" "}
                                     {m.source.includes("sum") ? "₽" : "ед."} ×{" "}
                                     {m.reward_type === "PERCENT"
-                                      ? `${m.reward_value}%`
+                                      ? `${Number(m.reward_value || 0).toFixed(2).replace(/\.?0+$/, "")}%`
                                       : formatCurrency(m.reward_value)}
                                   </div>
                                 </div>
@@ -1348,7 +1388,102 @@ export default function PayrollDashboard({ clubId }: { clubId: string }) {
                       </div>
 
                       {/* Shift-level Progressive Thresholds */}
-                      {isShiftBonus && sortedThresholds.length > 0 && (
+                      {isShiftBonus && hasDayNightThresholds && (
+                        <div className="space-y-3">
+                          <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                            Пороги сменных начислений (День / Ночь)
+                          </span>
+                          {[
+                            {
+                              prefix: "День",
+                              title: "Дневная смена",
+                              icon: <Sun className="h-3.5 w-3.5 text-orange-500" />,
+                              list: [...(k.day_thresholds || [])].sort(
+                                (a: any, b: any) => Number(a?.from || 0) - Number(b?.from || 0),
+                              ),
+                            },
+                            {
+                              prefix: "Ночь",
+                              title: "Ночная смена",
+                              icon: <Moon className="h-3.5 w-3.5 text-indigo-500" />,
+                              list: [...(k.night_thresholds || [])].sort(
+                                (a: any, b: any) => Number(a?.from || 0) - Number(b?.from || 0),
+                              ),
+                            },
+                          ]
+                            .filter((g) => g.list.length > 0)
+                            .map((group) => (
+                              <div key={group.prefix} className="space-y-1.5">
+                                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+                                  {group.icon}
+                                  <span>{group.title}</span>
+                                </div>
+                                <div className="grid gap-2">
+                                  {group.list.map((t: any, ti: number) => {
+                                    const baseLabel = t.label || `Ступень ${ti + 1}`;
+                                    const countReached =
+                                      k.threshold_counts?.[`${group.prefix} · ${baseLabel}`] || 0;
+                                    return (
+                                      <div
+                                        key={ti}
+                                        className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100"
+                                      >
+                                        <div className="space-y-0.5">
+                                          <div className="text-[11px] font-bold text-slate-700">
+                                            {baseLabel} (от {formatCurrency(t.from || 0)})
+                                          </div>
+                                          {countReached > 0 && (
+                                            <div className="text-[10px] text-slate-500 font-medium">
+                                              Достигнуто в этом месяце:{" "}
+                                              <span className="font-black text-emerald-600">
+                                                {countReached} раз
+                                              </span>
+                                            </div>
+                                          )}
+                                        </div>
+                                        <div className="text-[11px] font-black text-slate-900">
+                                          {t.percent
+                                            ? `${t.percent}%`
+                                            : formatCurrency(t.amount || t.bonus || 0)}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+
+                      {isShiftBonus && hasDayNightFlat && (
+                        <div className="space-y-2">
+                          <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                            Ставки по типу смены (День / Ночь)
+                          </span>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                              <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                                <Sun className="h-3.5 w-3.5 text-orange-500" />
+                                Дневная смена
+                              </span>
+                              <span className="text-[11px] font-black text-slate-900">
+                                {Number(k.day_percent ?? 0)}%
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                              <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                                <Moon className="h-3.5 w-3.5 text-indigo-500" />
+                                Ночная смена
+                              </span>
+                              <span className="text-[11px] font-black text-slate-900">
+                                {Number(k.night_percent ?? 0)}%
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {isShiftBonus && !hasDayNightThresholds && !hasDayNightFlat && sortedThresholds.length > 0 && (
                         <div className="space-y-2">
                           <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
                             Пороги сменных начислений

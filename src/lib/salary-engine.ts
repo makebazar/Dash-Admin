@@ -1950,16 +1950,58 @@ export async function generateMonthlySalaryReport(
               const configBonus = activeScheme?.bonuses?.find(
                 (cb: any) => cb.name === b.name
               );
-              const thresholds = configBonus?.thresholds || undefined;
+              const splitByShiftType = Boolean(configBonus?.split_by_shift_type);
+              const useThresholds =
+                configBonus?.type === "progressive_percent"
+                  ? true
+                  : Boolean(configBonus?.use_thresholds);
+              const thresholds = useThresholds
+                ? configBonus?.thresholds || undefined
+                : undefined;
+              const dayThresholds =
+                useThresholds && splitByShiftType
+                  ? configBonus?.day_thresholds || undefined
+                  : undefined;
+              const nightThresholds =
+                useThresholds && splitByShiftType
+                  ? configBonus?.night_thresholds || undefined
+                  : undefined;
+              const dayPercent = splitByShiftType
+                ? configBonus?.day_percent
+                : undefined;
+              const nightPercent = splitByShiftType
+                ? configBonus?.night_percent
+                : undefined;
 
               // Retrospectively resolve met_threshold_label if it is null or missing
               let metLabel = b.met_threshold_label;
-              if (!metLabel && thresholds && Array.isArray(thresholds) && thresholds.length > 0 && b.source_value !== undefined) {
-                const sorted = [...thresholds].sort((a: any, b: any) => (a.from || 0) - (b.from || 0));
-                const met = [...sorted].reverse().find((t: any) => b.source_value >= (t.from || 0));
+              const isNightShift =
+                String(s.shift_type || "DAY").toUpperCase() === "NIGHT";
+              const activeShiftThresholds = splitByShiftType
+                ? isNightShift
+                  ? nightThresholds || thresholds
+                  : dayThresholds || thresholds
+                : thresholds;
+
+              if (
+                !metLabel &&
+                activeShiftThresholds &&
+                Array.isArray(activeShiftThresholds) &&
+                activeShiftThresholds.length > 0 &&
+                b.source_value !== undefined
+              ) {
+                const sorted = [...activeShiftThresholds].sort(
+                  (a: any, b: any) => (a.from || 0) - (b.from || 0),
+                );
+                const met = [...sorted]
+                  .reverse()
+                  .find((t: any) => b.source_value >= (t.from || 0));
                 if (met) {
                   const metIdx = sorted.indexOf(met);
-                  metLabel = met.label || `Ступень ${metIdx + 1}`;
+                  const baseLabel = met.label || `Ступень ${metIdx + 1}`;
+                  metLabel = splitByShiftType
+                    ? `${isNightShift ? "Ночь" : "День"} · ${baseLabel}`
+                    : baseLabel;
                 }
               }
 
@@ -1972,9 +2014,13 @@ export async function generateMonthlySalaryReport(
                 if (b.source_key) {
                   existing.source_key = b.source_key;
                 }
-                if (thresholds) {
-                  existing.thresholds = thresholds;
-                }
+                if (thresholds) existing.thresholds = thresholds;
+                if (splitByShiftType) existing.split_by_shift_type = true;
+                if (useThresholds) existing.use_thresholds = true;
+                if (dayThresholds) existing.day_thresholds = dayThresholds;
+                if (nightThresholds) existing.night_thresholds = nightThresholds;
+                if (dayPercent !== undefined) existing.day_percent = dayPercent;
+                if (nightPercent !== undefined) existing.night_percent = nightPercent;
                 if (metLabel) {
                   existing.threshold_counts = existing.threshold_counts || {};
                   existing.threshold_counts[metLabel] =
@@ -1993,7 +2039,13 @@ export async function generateMonthlySalaryReport(
                   source_value: b.source_value || 0,
                   original_type: b.original_type,
                   source_key: b.source_key,
-                  thresholds: thresholds,
+                  thresholds,
+                  split_by_shift_type: splitByShiftType || undefined,
+                  use_thresholds: useThresholds || undefined,
+                  day_thresholds: dayThresholds,
+                  night_thresholds: nightThresholds,
+                  day_percent: dayPercent,
+                  night_percent: nightPercent,
                   threshold_counts: metLabel ? { [metLabel]: 1 } : {},
                 });
               }
