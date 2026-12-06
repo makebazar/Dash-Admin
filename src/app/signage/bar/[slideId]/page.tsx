@@ -24,6 +24,24 @@ export default function PublicSignageBarPage() {
   const [catalog, setCatalog] = useState<SignageBarCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!slideId) return;
+    try {
+      const raw = window.localStorage.getItem(`dashadmin:signage-bar:${slideId}`);
+      if (!raw) return;
+      const cached = JSON.parse(raw) as {
+        config?: SignageBarConfig;
+        catalog?: SignageBarCatalog;
+      };
+      if (cached?.config && cached?.catalog) {
+        setConfig(cached.config);
+        setCatalog(cached.catalog);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [slideId]);
+
   const loadData = useCallback(async () => {
     if (!slideId) return;
     try {
@@ -38,8 +56,16 @@ export default function PublicSignageBarPage() {
       setConfig(data.slide.config);
       setCatalog(data.catalog);
       setError(null);
+      try {
+        window.localStorage.setItem(
+          `dashadmin:signage-bar:${slideId}`,
+          JSON.stringify({ config: data.slide.config, catalog: data.catalog }),
+        );
+      } catch {
+        // Ignore quota/storage errors
+      }
     } catch {
-      // Keep last known good data on transient network error
+      // Keep cached/last known good data on transient network error
     }
   }, [slideId]);
 
