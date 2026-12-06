@@ -341,7 +341,9 @@ async fn sync_remote_screen(app: &AppHandle, state: &Arc<AppState>, screen_id: &
             };
 
             if let Some(s) = updated_screen {
-                apply_window_placement(&window, &s);
+                if s.orientation != snapshot.orientation {
+                    apply_window_placement(&window, &s);
+                }
                 emit_bootstrap_to_screen(app, state, screen_id);
             }
         }

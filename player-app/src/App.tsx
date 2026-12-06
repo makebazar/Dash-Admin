@@ -554,12 +554,12 @@ function SignageStage({
     [layout, scheduleNow],
   );
   const [index, setIndex] = useState(0);
-  const [transitionTick, setTransitionTick] = useState(0);
   const [hasMediaError, setHasMediaError] = useState(false);
   const [controlNow, setControlNow] = useState(() => Date.now());
   const [visibleSlide, setVisibleSlide] = useState<SignageSlide | null>(null);
   const [pendingSlide, setPendingSlide] = useState<SignageSlide | null>(null);
   const [pendingReady, setPendingReady] = useState(false);
+  const lastHandledJumpKeyRef = useRef<string | null>(null);
   const forcedUntilTimestamp = useMemo(() => {
     if (!forcedUntil) return null;
     const parsed = new Date(forcedUntil).getTime();
@@ -578,6 +578,10 @@ function SignageStage({
   const targetSlide =
     (isForced ? forcedSlide : null) ?? activeSlides[index] ?? null;
   const hasMultipleSlides = activeSlides.length > 1;
+  const activeSlideIdsKey = useMemo(
+    () => activeSlides.map((s) => s.id).join("|"),
+    [activeSlides],
+  );
 
   useEffect(() => {
     if (activeSlides.length === 0) {
@@ -586,28 +590,22 @@ function SignageStage({
     }
 
     setIndex((current) => {
-      if (visibleSlide?.id) {
-        const currentIndex = activeSlides.findIndex(
-          (item) => item.id === visibleSlide.id,
-        );
-        if (currentIndex >= 0) return currentIndex;
-      }
-
-      return Math.min(current, activeSlides.length - 1);
+      if (current < activeSlides.length) return current;
+      return activeSlides.length - 1;
     });
-  }, [activeSlides, visibleSlide?.id]);
+  }, [activeSlideIdsKey, activeSlides.length]);
 
   useEffect(() => {
     setHasMediaError(false);
-  }, [targetSlide?.id, transitionTick]);
+  }, [targetSlide?.id]);
 
   useEffect(() => {
     onCurrentSlideChangeAction?.(visibleSlide?.id || null);
   }, [onCurrentSlideChangeAction, visibleSlide?.id]);
 
   useEffect(() => {
+    setControlNow(Date.now());
     if (!forcedUntilTimestamp || forcedUntilTimestamp <= Date.now()) {
-      setControlNow(Date.now());
       return;
     }
 
@@ -619,7 +617,7 @@ function SignageStage({
     );
 
     return () => window.clearTimeout(timeoutId);
-  }, [forcedUntilTimestamp]);
+  }, [forcedSlideId, forcedUntilTimestamp]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -630,20 +628,22 @@ function SignageStage({
   }, []);
 
   useEffect(() => {
-    if (!forcedSlide) return;
+    if (!isForced || !forcedSlide) return;
 
     const nextIndex = activeSlides.findIndex(
       (item) => item.id === forcedSlide.id,
     );
     if (nextIndex === -1) return;
     setIndex(nextIndex);
-  }, [activeSlides, forcedSlide]);
+  }, [activeSlideIdsKey, forcedSlide, isForced]);
 
   useEffect(() => {
     if (!jumpRequestKey || !jumpSlideId || isForced) return;
+    if (lastHandledJumpKeyRef.current === jumpRequestKey) return;
 
     const nextIndex = activeSlides.findIndex((item) => item.id === jumpSlideId);
     if (nextIndex === -1) return;
+    lastHandledJumpKeyRef.current = jumpRequestKey;
     setIndex(nextIndex);
   }, [activeSlides, isForced, jumpRequestKey, jumpSlideId]);
 
@@ -661,9 +661,9 @@ function SignageStage({
     });
 
     setPendingSlide((current) => {
-      if (visibleSlide?.id === targetSlide.id) return null;
+      if (!visibleSlide || visibleSlide.id === targetSlide.id) return null;
       if (current?.id === targetSlide.id) return current;
-      return visibleSlide?.id !== targetSlide.id ? targetSlide : null;
+      return targetSlide;
     });
   }, [targetSlide, visibleSlide?.id]);
 
@@ -674,7 +674,6 @@ function SignageStage({
   const advanceSlide = useCallback(() => {
     if (isForced || !hasMultipleSlides) return;
     setIndex((current) => (current + 1) % activeSlides.length);
-    setTransitionTick((current) => current + 1);
   }, [activeSlides.length, hasMultipleSlides, isForced]);
 
   const handleMediaError = useCallback(() => {
@@ -702,18 +701,22 @@ function SignageStage({
       setVisibleSlide(pendingSlide);
       setPendingSlide(null);
       setPendingReady(false);
-      setTransitionTick((current) => current + 1);
     }, 220);
 
     return () => window.clearTimeout(timeoutId);
   }, [pendingReady, pendingSlide]);
 
+  const visibleSlideId = visibleSlide?.id ?? null;
+  const visibleSlideMediaType = visibleSlide?.mediaType ?? null;
+  const visibleSlideDurationSec = visibleSlide?.durationSec ?? 8;
+  const pendingSlideId = pendingSlide?.id ?? null;
+
   useEffect(() => {
     if (
       isForced ||
-      pendingSlide ||
-      !visibleSlide ||
-      visibleSlide.mediaType === "video" ||
+      pendingSlideId ||
+      !visibleSlideId ||
+      visibleSlideMediaType === "video" ||
       !hasMultipleSlides
     )
       return;
@@ -721,10 +724,18 @@ function SignageStage({
       () => {
         advanceSlide();
       },
-      Math.max(3, visibleSlide.durationSec) * 1000,
+      Math.max(3, visibleSlideDurationSec) * 1000,
     );
     return () => window.clearTimeout(timeoutId);
-  }, [advanceSlide, hasMultipleSlides, isForced, pendingSlide, visibleSlide]);
+  }, [
+    advanceSlide,
+    hasMultipleSlides,
+    isForced,
+    pendingSlideId,
+    visibleSlideDurationSec,
+    visibleSlideId,
+    visibleSlideMediaType,
+  ]);
 
   if (!visibleSlide || hasMediaError) {
     const hasAnySlides = layout.slides.length > 0;
@@ -755,7 +766,7 @@ function SignageStage({
   return (
     <div className="slide-stage" style={{ background: layout.background }}>
       <SlideFrame
-        key={`${visibleSlide.id}:${transitionTick}`}
+        key={visibleSlide.id}
         slide={visibleSlide}
         loop={isForced || !hasMultipleSlides}
         onEnded={advanceSlide}
@@ -766,10 +777,10 @@ function SignageStage({
       />
       {pendingSlide && pendingSlide.id !== visibleSlide.id ? (
         <SlideFrame
-          key={`pending:${pendingSlide.id}:${pendingReady ? "ready" : "loading"}`}
+          key={`pending:${pendingSlide.id}`}
           slide={pendingSlide}
           loop={isForced || !hasMultipleSlides}
-          onEnded={advanceSlide}
+          onEnded={() => {}}
           onError={handleMediaError}
           onReady={handlePendingReady}
           overlay

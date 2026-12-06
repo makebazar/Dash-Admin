@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   getActiveSlides,
@@ -30,19 +30,23 @@ export function SignageStage({
   onCurrentSlideChangeAction?: (slide: SignageSlide | null) => void;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [transitionTick, setTransitionTick] = useState(0);
   const [hasMediaError, setHasMediaError] = useState(false);
   const [controlNow, setControlNow] = useState(() => Date.now());
   const [scheduleNow, setScheduleNow] = useState(() => Date.now());
   const [visibleSlide, setVisibleSlide] = useState<SignageSlide | null>(null);
   const [pendingSlide, setPendingSlide] = useState<SignageSlide | null>(null);
   const [pendingReady, setPendingReady] = useState(false);
+  const lastHandledJumpKeyRef = useRef<string | null>(null);
   const activeSlides = useMemo(
     () =>
       preview
         ? layout.slides.slice().sort((a, b) => a.order - b.order)
         : getActiveSlides(layout, new Date(scheduleNow)),
     [layout, preview, scheduleNow],
+  );
+  const activeSlideIdsKey = useMemo(
+    () => activeSlides.map((s) => s.id).join("|"),
+    [activeSlides],
   );
   const hasAnySlides = layout.slides.length > 0;
   const forcedUntilTimestamp = useMemo(() => {
@@ -82,20 +86,14 @@ export function SignageStage({
     }
 
     setActiveIndex((current) => {
-      if (visibleSlide?.id) {
-        const visibleIndex = activeSlides.findIndex(
-          (slide) => slide.id === visibleSlide.id,
-        );
-        if (visibleIndex >= 0) return visibleIndex;
-      }
-
-      return Math.min(current, activeSlides.length - 1);
+      if (current < activeSlides.length) return current;
+      return activeSlides.length - 1;
     });
-  }, [activeSlides, preview, visibleSlide?.id]);
+  }, [activeSlideIdsKey, activeSlides.length]);
 
   useEffect(() => {
+    setControlNow(Date.now());
     if (!forcedUntilTimestamp || forcedUntilTimestamp <= Date.now()) {
-      setControlNow(Date.now());
       return;
     }
 
@@ -107,7 +105,7 @@ export function SignageStage({
     );
 
     return () => window.clearTimeout(timeoutId);
-  }, [forcedUntilTimestamp]);
+  }, [forcedSlideId, forcedUntilTimestamp]);
 
   useEffect(() => {
     if (preview) return;
@@ -120,7 +118,7 @@ export function SignageStage({
   }, [preview]);
 
   useEffect(() => {
-    if (!forcedSlide) return;
+    if (!isForced || !forcedSlide) return;
 
     const forcedIndex = activeSlides.findIndex(
       (slide) => slide.id === forcedSlide.id,
@@ -128,11 +126,11 @@ export function SignageStage({
     if (forcedIndex === -1) return;
 
     setActiveIndex(forcedIndex);
-  }, [activeSlides, forcedSlide]);
+  }, [activeSlideIdsKey, forcedSlide, isForced]);
 
   useEffect(() => {
     setHasMediaError(false);
-  }, [targetSlide?.id, transitionTick]);
+  }, [targetSlide?.id]);
 
   useEffect(() => {
     if (!targetSlide) {
@@ -148,9 +146,9 @@ export function SignageStage({
     });
 
     setPendingSlide((current) => {
-      if (visibleSlide?.id === targetSlide.id) return null;
+      if (!visibleSlide || visibleSlide.id === targetSlide.id) return null;
       if (current?.id === targetSlide.id) return current;
-      return visibleSlide?.id !== targetSlide.id ? targetSlide : null;
+      return targetSlide;
     });
   }, [targetSlide, visibleSlide?.id]);
 
@@ -166,7 +164,6 @@ export function SignageStage({
     if (isForced || !hasMultipleSlides) return;
 
     setActiveIndex((current) => (current + 1) % activeSlides.length);
-    setTransitionTick((current) => current + 1);
   }, [activeSlides.length, hasMultipleSlides, isForced]);
 
   const handleMediaError = useCallback(() => {
@@ -194,7 +191,6 @@ export function SignageStage({
       setVisibleSlide(pendingSlide);
       setPendingSlide(null);
       setPendingReady(false);
-      setTransitionTick((current) => current + 1);
     }, 220);
 
     return () => window.clearTimeout(timeoutId);
@@ -202,22 +198,27 @@ export function SignageStage({
 
   useEffect(() => {
     if (!jumpRequestKey || !jumpSlideId || isForced) return;
+    if (lastHandledJumpKeyRef.current === jumpRequestKey) return;
 
     const nextIndex = activeSlides.findIndex(
       (slide) => slide.id === jumpSlideId,
     );
     if (nextIndex === -1) return;
 
+    lastHandledJumpKeyRef.current = jumpRequestKey;
     setActiveIndex(nextIndex);
-    setTransitionTick((current) => current + 1);
   }, [activeSlides, isForced, jumpRequestKey, jumpSlideId]);
+
+  const visibleSlideId = visibleSlide?.id ?? null;
+  const visibleSlideMediaType = visibleSlide?.mediaType ?? null;
+  const pendingSlideId = pendingSlide?.id ?? null;
 
   useEffect(() => {
     if (
       isForced ||
-      pendingSlide ||
-      !visibleSlide ||
-      visibleSlide.mediaType === "video" ||
+      pendingSlideId ||
+      !visibleSlideId ||
+      visibleSlideMediaType === "video" ||
       !hasMultipleSlides
     )
       return;
@@ -232,8 +233,9 @@ export function SignageStage({
     currentDuration,
     hasMultipleSlides,
     isForced,
-    pendingSlide,
-    visibleSlide,
+    pendingSlideId,
+    visibleSlideId,
+    visibleSlideMediaType,
   ]);
 
   return (
@@ -241,7 +243,7 @@ export function SignageStage({
       {visibleSlide && !hasMediaError ? (
         <>
           <SlideFrame
-            key={`${visibleSlide.id}:${transitionTick}`}
+            key={visibleSlide.id}
             slide={visibleSlide}
             loop={isForced || !hasMultipleSlides}
             onEnded={advanceSlide}
@@ -249,10 +251,10 @@ export function SignageStage({
           />
           {pendingSlide && pendingSlide.id !== visibleSlide.id ? (
             <SlideFrame
-              key={`pending:${pendingSlide.id}:${pendingReady ? "ready" : "loading"}`}
+              key={`pending:${pendingSlide.id}`}
               slide={pendingSlide}
               loop={isForced || !hasMultipleSlides}
-              onEnded={advanceSlide}
+              onEnded={() => {}}
               onError={handleMediaError}
               onReady={handlePendingReady}
               overlay

@@ -9,7 +9,7 @@ import {
 } from "@/lib/signage-runtime"
 import { notifySignageDevice } from "@/lib/signage-events"
 
-type ControlAction = "next" | "prev" | "stop"
+type ControlAction = "next" | "prev" | "stop" | "resume"
 
 function formatDevicePayload(device: any, slides: any[], overrideCurrentSlideId?: string | null) {
   const activePause = isActivePauseControl(device)
@@ -113,7 +113,7 @@ export async function POST(
       typeof body?.currentSlideId === "string" && body.currentSlideId.trim()
         ? body.currentSlideId.trim()
         : null
-    if (action !== "next" && action !== "prev" && action !== "stop") {
+    if (action !== "next" && action !== "prev" && action !== "stop" && action !== "resume") {
       return NextResponse.json({ error: "Некорректное действие" }, { status: 400 })
     }
 
@@ -178,6 +178,59 @@ export async function POST(
         : slides.findIndex((slide) => slide.id === fallbackSlideId)
     )
 
+    if (action === "resume") {
+      const currentSlide = slides[currentIndex]
+      const updateResult = await query(
+        `
+        UPDATE club_signage_devices
+        SET
+          current_slide_id = COALESCE(current_slide_id, $3),
+          control_action = NULL,
+          control_slide_id = NULL,
+          control_until = NULL,
+          control_updated_at = NOW(),
+          updated_at = NOW()
+        WHERE id = $1
+          AND club_id = $2
+        RETURNING
+          id,
+          name,
+          orientation,
+          screen_label,
+          selected_display_id,
+          current_slide_id,
+          control_action,
+          control_slide_id,
+          control_until,
+          control_updated_at
+        `,
+        [deviceId, clubId, currentSlide.id]
+      )
+
+      await notifySignageDevice(deviceId)
+
+      return NextResponse.json({
+        success: true,
+        device: formatDevicePayload(
+          {
+            ...device,
+            ...updateResult.rows[0],
+            is_online: device.is_online,
+          },
+          slides,
+          updateResult.rows[0]?.current_slide_id || currentSlide.id
+        ),
+        slides: slides.map((slide) => ({
+          id: slide.id,
+          title: slide.title,
+          imageUrl: slide.imageUrl,
+          mediaType: slide.mediaType,
+          durationSec: slide.durationSec,
+          order: slide.order,
+        })),
+      })
+    }
+
     const targetIndex =
       action === "next"
         ? (currentIndex + 1) % slides.length
@@ -186,6 +239,7 @@ export async function POST(
           : currentIndex
 
     const targetSlide = slides[targetIndex]
+    const pauseUntil = action === "stop" ? new Date(Date.now() + 2 * 60 * 1000) : null
     const updateResult = await query(
       `
       UPDATE club_signage_devices
@@ -193,10 +247,7 @@ export async function POST(
         current_slide_id = $4,
         control_action = $3::varchar,
         control_slide_id = $4,
-        control_until = CASE
-          WHEN $3::varchar = 'pause' THEN NOW() + INTERVAL '2 minutes'
-          ELSE NULL
-        END,
+        control_until = $5,
         control_updated_at = NOW(),
         updated_at = NOW()
       WHERE id = $1
@@ -213,7 +264,7 @@ export async function POST(
         control_until,
         control_updated_at
       `,
-      [deviceId, clubId, action === "stop" ? "pause" : "jump", targetSlide.id]
+      [deviceId, clubId, action === "stop" ? "pause" : "jump", targetSlide.id, pauseUntil]
     )
 
     await notifySignageDevice(deviceId)

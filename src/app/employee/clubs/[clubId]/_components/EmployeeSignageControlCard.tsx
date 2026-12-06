@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ChevronLeft, ChevronRight, Loader2, PauseCircle } from "lucide-react"
+import { ChevronLeft, ChevronRight, Loader2, PauseCircle, PlayCircle } from "lucide-react"
 
 type SignageDeviceListItem = {
   id: number
@@ -70,7 +70,7 @@ export function EmployeeSignageControlCard({
   const [slides, setSlides] = useState<SignageSlideItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isDeviceLoading, setIsDeviceLoading] = useState(false)
-  const [isActionLoading, setIsActionLoading] = useState<"next" | "prev" | "stop" | null>(null)
+  const [isActionLoading, setIsActionLoading] = useState<"next" | "prev" | "stop" | "resume" | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
@@ -239,9 +239,10 @@ export function EmployeeSignageControlCard({
   const currentSlide =
     slides[currentSlideIndex >= 0 ? currentSlideIndex : 0] ?? null
   const stopLeft = formatStopLeft(device?.stopUntil || null, now)
+  const isPaused = Boolean(device?.isStopped && (!device?.stopUntil || stopLeft))
 
   const handleAction = useCallback(
-    async (action: "next" | "prev" | "stop") => {
+    async (action: "next" | "prev" | "stop" | "resume") => {
       if (!selectedDeviceId) return
 
       setIsActionLoading(action)
@@ -338,9 +339,9 @@ export function EmployeeSignageControlCard({
                   </div>
 
                   <div className="flex items-center gap-2 xl:shrink-0">
-                    {device?.isStopped && stopLeft && (
+                    {isPaused && stopLeft && (
                       <Badge variant="outline" className="h-9 rounded-xl border-rose-500/30 bg-rose-500/10 px-3 text-rose-600 dark:text-rose-400">
-                        Стоп {stopLeft}
+                        Пауза {stopLeft}
                       </Badge>
                     )}
                     <Button
@@ -357,20 +358,37 @@ export function EmployeeSignageControlCard({
                         <ChevronLeft className="h-4 w-4" />
                       )}
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-9 rounded-xl border-rose-500/30 bg-rose-500/10 px-3 text-rose-600 hover:bg-rose-500/15 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
-                      disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
-                      onClick={() => void handleAction("stop")}
-                    >
-                      {isActionLoading === "stop" ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <PauseCircle className="mr-2 h-4 w-4" />
-                      )}
-                      Стоп
-                    </Button>
+                    {isPaused ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-9 rounded-xl border-emerald-500/30 bg-emerald-500/10 px-3 text-emerald-600 hover:bg-emerald-500/15 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
+                        disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
+                        onClick={() => void handleAction("resume")}
+                      >
+                        {isActionLoading === "resume" ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <PlayCircle className="mr-2 h-4 w-4" />
+                        )}
+                        Снять с паузы
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-9 rounded-xl border-rose-500/30 bg-rose-500/10 px-3 text-rose-600 hover:bg-rose-500/15 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
+                        disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
+                        onClick={() => void handleAction("stop")}
+                      >
+                        {isActionLoading === "stop" ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <PauseCircle className="mr-2 h-4 w-4" />
+                        )}
+                        Пауза
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="icon"
