@@ -61,6 +61,7 @@ export function middleware(req: NextRequest) {
     if (
       pathname.startsWith("/api") ||
       pathname.startsWith("/_next") ||
+      pathname.startsWith("/signage") ||
       pathname.startsWith("/login") ||
       pathname.startsWith("/legal-consent") ||
       pathname.startsWith("/help") ||

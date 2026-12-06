@@ -123,7 +123,7 @@ function isWeekdayAllowed(weekday: number, allowedWeekdays: number[]) {
 }
 
 function normalizeSignageMediaType(value: unknown, imageUrl = ""): SignageMediaType {
-  if (value === "video" || value === "image") return value
+  if (value === "video" || value === "image" || value === "website") return value
   return inferSignageMediaTypeFromUrl(imageUrl)
 }
 
@@ -134,9 +134,22 @@ function inferSignageMediaTypeFromUrl(imageUrl: string): SignageMediaType {
     if (/\.(mp4|webm|mov|m4v|ogg|ogv)$/i.test(pathname)) {
       return "video"
     }
+    if (/\.(jpg|jpeg|png|gif|webp|avif|svg|bmp)$/i.test(pathname)) {
+      return "image"
+    }
+    if (imageUrl.startsWith("http")) {
+      return "website"
+    }
   } catch {
-    if (/\.(mp4|webm|mov|m4v|ogg|ogv)(\?.*)?$/i.test(imageUrl.toLowerCase())) {
+    const lower = imageUrl.toLowerCase()
+    if (/\.(mp4|webm|mov|m4v|ogg|ogv)(\?.*)?$/i.test(lower)) {
       return "video"
+    }
+    if (/\.(jpg|jpeg|png|gif|webp|avif|svg|bmp)(\?.*)?$/i.test(lower)) {
+      return "image"
+    }
+    if (lower.startsWith("http")) {
+      return "website"
     }
   }
 
