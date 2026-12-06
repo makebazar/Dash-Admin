@@ -231,7 +231,12 @@ export async function GET(
 
             const schemeWithRewards = { ...employeeScheme, period_bonuses: bonusesStatus };
             const calc = await calculateSalary(
-                { id: s.id, total_hours: parseFloat(s.total_hours || 0), report_data: s.report_data },
+                {
+                    id: s.id,
+                    total_hours: parseFloat(s.total_hours || 0),
+                    report_data: s.report_data,
+                    shift_type: String(s.shift_type || 'DAY').toUpperCase() === 'NIGHT' ? 'NIGHT' : 'DAY'
+                },
                 schemeWithRewards,
                 reportMetricsForShift
             );

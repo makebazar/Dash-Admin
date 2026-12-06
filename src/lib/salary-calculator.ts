@@ -197,9 +197,50 @@ export async function calculateSalary(
             (Number(bonus.amount_per_unit) || Number(bonus.amount) || 0);
         }
       } else if (bonus.type === "percent_revenue") {
-        appliedRate = Number(bonus.percent) || 0;
-        appliedRateType = "PERCENT";
-        bonusAmount = metricValue * (appliedRate / 100);
+        const isNight =
+          String(shift.shift_type || "DAY").toUpperCase() === "NIGHT";
+        const activeThresholds = bonus.split_by_shift_type
+          ? isNight
+            ? bonus.night_thresholds || bonus.thresholds
+            : bonus.day_thresholds || bonus.thresholds
+          : bonus.thresholds;
+
+        if (
+          bonus.use_thresholds &&
+          Array.isArray(activeThresholds) &&
+          activeThresholds.length > 0
+        ) {
+          const sortedAsc = [...activeThresholds].sort(
+            (a, b) => (Number(a.from) || 0) - (Number(b.from) || 0),
+          );
+          const sorted = [...activeThresholds].sort(
+            (a, b) => (Number(b.from) || 0) - (Number(a.from) || 0),
+          );
+          for (const t of sorted) {
+            if (metricValue >= (Number(t.from) || 0)) {
+              const idx = sortedAsc.indexOf(t);
+              const baseLabel = t.label || `Ступень ${idx + 1}`;
+              metThresholdLabel = bonus.split_by_shift_type
+                ? `${isNight ? "Ночь" : "День"} · ${baseLabel}`
+                : baseLabel;
+              matchedThresholdFrom = Number(t.from) || 0;
+              appliedRate = Number(t.percent) || 0;
+              appliedRateType = "PERCENT";
+              bonusAmount = metricValue * (appliedRate / 100);
+              break;
+            }
+          }
+        } else {
+          appliedRate = bonus.split_by_shift_type
+            ? Number(
+                isNight
+                  ? (bonus.night_percent ?? bonus.percent)
+                  : (bonus.day_percent ?? bonus.percent),
+              ) || 0
+            : Number(bonus.percent) || 0;
+          appliedRateType = "PERCENT";
+          bonusAmount = metricValue * (appliedRate / 100);
+        }
       } else if (bonus.type === "progressive_percent") {
         if (bonus.mode === "MONTH") {
           // Handle as period bonus contribution (if reward value is provided)
@@ -215,29 +256,42 @@ export async function calculateSalary(
             appliedRateType = "FIXED";
           }
           // For FIXED monthly bonuses, we don't add per-shift contribution usually
-        } else if (bonus.thresholds) {
-          // Daily progressive logic
-          const sortedAsc = [...bonus.thresholds].sort(
-            (a, b) => (Number(a.from) || 0) - (Number(b.from) || 0),
-          );
-          const sorted = [...bonus.thresholds].sort(
-            (a, b) => (Number(b.from) || 0) - (Number(a.from) || 0),
-          );
-          for (const t of sorted) {
-            if (metricValue >= (Number(t.from) || 0)) {
-              const idx = sortedAsc.indexOf(t);
-              metThresholdLabel = t.label || `Ступень ${idx + 1}`;
-              matchedThresholdFrom = Number(t.from) || 0;
-              if (bonus.reward_type === "FIXED") {
-                bonusAmount = Number(t.amount) || 0;
-                appliedRate = bonusAmount;
-                appliedRateType = "FIXED";
-              } else {
-                appliedRate = Number(t.percent) || 0;
-                appliedRateType = "PERCENT";
-                bonusAmount = metricValue * (appliedRate / 100);
+        } else {
+          const isNight =
+            String(shift.shift_type || "DAY").toUpperCase() === "NIGHT";
+          const activeThresholds = bonus.split_by_shift_type
+            ? isNight
+              ? bonus.night_thresholds || bonus.thresholds
+              : bonus.day_thresholds || bonus.thresholds
+            : bonus.thresholds;
+
+          if (Array.isArray(activeThresholds) && activeThresholds.length > 0) {
+            // Daily progressive logic
+            const sortedAsc = [...activeThresholds].sort(
+              (a, b) => (Number(a.from) || 0) - (Number(b.from) || 0),
+            );
+            const sorted = [...activeThresholds].sort(
+              (a, b) => (Number(b.from) || 0) - (Number(a.from) || 0),
+            );
+            for (const t of sorted) {
+              if (metricValue >= (Number(t.from) || 0)) {
+                const idx = sortedAsc.indexOf(t);
+                const baseLabel = t.label || `Ступень ${idx + 1}`;
+                metThresholdLabel = bonus.split_by_shift_type
+                  ? `${isNight ? "Ночь" : "День"} · ${baseLabel}`
+                  : baseLabel;
+                matchedThresholdFrom = Number(t.from) || 0;
+                if (bonus.reward_type === "FIXED") {
+                  bonusAmount = Number(t.amount) || 0;
+                  appliedRate = bonusAmount;
+                  appliedRateType = "FIXED";
+                } else {
+                  appliedRate = Number(t.percent) || 0;
+                  appliedRateType = "PERCENT";
+                  bonusAmount = metricValue * (appliedRate / 100);
+                }
+                break;
               }
-              break;
             }
           }
         }

@@ -167,11 +167,26 @@ export interface Bonus {
   name?: string;
   source?: string;
   percent?: number;
+  day_percent?: number;
+  night_percent?: number;
+  split_by_shift_type?: boolean;
   amount?: number;
   amount_per_unit?: number;
   rules?: CalculationRule[];
 
   thresholds?: {
+    from: number;
+    percent?: number;
+    amount?: number;
+    label?: string;
+  }[];
+  day_thresholds?: {
+    from: number;
+    percent?: number;
+    amount?: number;
+    label?: string;
+  }[];
+  night_thresholds?: {
     from: number;
     percent?: number;
     amount?: number;
@@ -687,6 +702,14 @@ export default function SalarySchemeForm({
       ...prev,
       bonuses: prev.bonuses.map((b, i) =>
         i === index ? { ...b, [field]: value } : b,
+      ),
+    }));
+
+  const updateBonusFields = (index: number, patch: Partial<Bonus>) =>
+    setFormula((prev) => ({
+      ...prev,
+      bonuses: prev.bonuses.map((b, i) =>
+        i === index ? { ...b, ...patch } : b,
       ),
     }));
 
@@ -1549,7 +1572,35 @@ export default function SalarySchemeForm({
         const metricValue = Number(
           exampleReportMetricsForPreview[metricKey] || 0,
         );
-        const percent = Number(bonus.percent || 0);
+        const isNight = exampleShiftType === "NIGHT";
+        if (bonus.use_thresholds) {
+          const thresholds = bonus.split_by_shift_type
+            ? isNight
+              ? bonus.night_thresholds || bonus.thresholds || []
+              : bonus.day_thresholds || bonus.thresholds || []
+            : bonus.thresholds || [];
+          if (!thresholds.length) {
+            notes.push({ name, reason: "Нет ступеней" });
+          } else {
+            const minFrom = Math.min(
+              ...thresholds.map((t) => Number(t.from) || 0),
+            );
+            if (metricValue < minFrom) {
+              notes.push({
+                name,
+                reason: `${describeMetric(metricKey, metricValue)} ниже порога ${minFrom.toLocaleString("ru-RU")} ₽`,
+              });
+            }
+          }
+          continue;
+        }
+        const percent = bonus.split_by_shift_type
+          ? Number(
+              isNight
+                ? (bonus.night_percent ?? bonus.percent)
+                : (bonus.day_percent ?? bonus.percent),
+            ) || 0
+          : Number(bonus.percent || 0);
         if (metricValue <= 0)
           notes.push({
             name,
@@ -1576,7 +1627,12 @@ export default function SalarySchemeForm({
         const metricValue = Number(
           exampleReportMetricsForPreview[metricKey] || 0,
         );
-        const thresholds = bonus.thresholds || [];
+        const isNight = exampleShiftType === "NIGHT";
+        const thresholds = bonus.split_by_shift_type
+          ? isNight
+            ? bonus.night_thresholds || bonus.thresholds || []
+            : bonus.day_thresholds || bonus.thresholds || []
+          : bonus.thresholds || [];
         if (!thresholds.length) {
           notes.push({ name, reason: "Нет порогов" });
           continue;
@@ -1694,14 +1750,56 @@ export default function SalarySchemeForm({
     }
 
     if (cfg.type === "percent_revenue") {
-      const percent = Number(cfg.percent || 0);
-      return `${percent.toFixed(1).replace(/\\.0$/, "")}% от ${describeMetric(metricKey, metricValue)}`;
+      const isNight = exampleShiftType === "NIGHT";
+      const shiftTag = cfg.split_by_shift_type
+        ? isNight
+          ? "Ночь: "
+          : "День: "
+        : "";
+      if (cfg.use_thresholds) {
+        const thresholds = cfg.split_by_shift_type
+          ? isNight
+            ? cfg.night_thresholds || cfg.thresholds || []
+            : cfg.day_thresholds || cfg.thresholds || []
+          : cfg.thresholds || [];
+        if (!thresholds.length || metricValue === undefined) {
+          return `${shiftTag}Ступенчатый % от ${describeMetric(metricKey)}`;
+        }
+        const sorted = [...thresholds].sort(
+          (a, c) => (Number(c.from) || 0) - (Number(a.from) || 0),
+        );
+        const hit = sorted.find((t) => metricValue >= (Number(t.from) || 0));
+        if (!hit) {
+          const minFrom = Math.min(...thresholds.map((t) => Number(t.from) || 0));
+          return `${shiftTag}Ниже порога ${minFrom.toLocaleString("ru-RU")} ₽`;
+        }
+        const perc = Number(hit.percent || 0);
+        return `${shiftTag}Порог от ${Number(hit.from || 0).toLocaleString("ru-RU")} ₽, ${perc.toFixed(1).replace(/\.0$/, "")}% от ${describeMetric(metricKey, metricValue)}`;
+      }
+      const percent = cfg.split_by_shift_type
+        ? Number(
+            isNight
+              ? (cfg.night_percent ?? cfg.percent)
+              : (cfg.day_percent ?? cfg.percent),
+          ) || 0
+        : Number(cfg.percent || 0);
+      return `${shiftTag}${percent.toFixed(1).replace(/\.0$/, "")}% от ${describeMetric(metricKey, metricValue)}`;
     }
 
     if (cfg.type === "progressive_percent") {
-      const thresholds = cfg.thresholds || [];
+      const isNight = exampleShiftType === "NIGHT";
+      const shiftTag = cfg.split_by_shift_type
+        ? isNight
+          ? "Ночь: "
+          : "День: "
+        : "";
+      const thresholds = cfg.split_by_shift_type
+        ? isNight
+          ? cfg.night_thresholds || cfg.thresholds || []
+          : cfg.day_thresholds || cfg.thresholds || []
+        : cfg.thresholds || [];
       if (!thresholds.length || metricValue === undefined) {
-        return `Ступенчатый бонус от ${describeMetric(metricKey)}`;
+        return `${shiftTag}Ступенчатый бонус от ${describeMetric(metricKey)}`;
       }
       const sorted = [...thresholds].sort(
         (a, c) => (Number(c.from) || 0) - (Number(a.from) || 0),
@@ -1709,15 +1807,15 @@ export default function SalarySchemeForm({
       const hit = sorted.find((t) => metricValue >= (Number(t.from) || 0));
       if (!hit) {
         const minFrom = Math.min(...thresholds.map((t) => Number(t.from) || 0));
-        return `Текущая метрика ниже первого порога ${minFrom.toLocaleString("ru-RU")} ₽`;
+        return `${shiftTag}Текущая метрика ниже первого порога ${minFrom.toLocaleString("ru-RU")} ₽`;
       }
       const rt = cfg.reward_type || "PERCENT";
       if (rt === "FIXED") {
         const amt = Number(hit.amount || 0);
-        return `Порог от ${Number(hit.from || 0).toLocaleString("ru-RU")} ₽, фиксированный бонус ${amt.toLocaleString("ru-RU")} ₽`;
+        return `${shiftTag}Порог от ${Number(hit.from || 0).toLocaleString("ru-RU")} ₽, фиксированный бонус ${amt.toLocaleString("ru-RU")} ₽`;
       }
       const perc = Number(hit.percent || cfg.percent || 0);
-      return `Порог от ${Number(hit.from || 0).toLocaleString("ru-RU")} ₽, ${perc.toFixed(1).replace(/\\.0$/, "")}% от ${describeMetric(metricKey, metricValue)}`;
+      return `${shiftTag}Порог от ${Number(hit.from || 0).toLocaleString("ru-RU")} ₽, ${perc.toFixed(1).replace(/\.0$/, "")}% от ${describeMetric(metricKey, metricValue)}`;
     }
 
     if (cfg.type === "personal_overplan") {
@@ -3123,65 +3221,321 @@ export default function SalarySchemeForm({
                                 Настройки расчёта
                               </Label>
                               {bonus.type === "percent_revenue" && (
-                                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                                  <div className="relative w-24">
-                                    <NumericInput
-                                      value={Number(bonus.percent ?? 0)}
-                                      onValueChange={(v) =>
-                                        updateBonus(index, "percent", v)
-                                      }
-                                      className="h-11 rounded-xl text-center font-medium text-lg border-slate-200"
-                                    />
-                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 font-medium text-muted-foreground">
-                                      %
-                                    </span>
-                                  </div>
-                                  <span className="text-xs font-medium text-muted-foreground">
-                                    от
-                                  </span>
-                                  <Select
-                                    value={bonus.source || "total"}
-                                    onValueChange={(value) =>
-                                      updateBonus(index, "source", value as any)
-                                    }
-                                  >
-                                    <SelectTrigger className="flex-1 h-11 rounded-xl border-slate-200 bg-white font-medium text-sm">
-                                      <SelectValue placeholder="Выберите показатель" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {reportMetrics.length > 0 ? (
-                                        <>
-                                          {!reportMetrics.some(
-                                            (m) => m.key === "total_revenue",
-                                          ) && (
-                                            <SelectItem value="total_revenue">
-                                              Общая выручка
-                                            </SelectItem>
+                                <div className="space-y-4">
+                                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                                    <div className="flex items-center gap-2 flex-1">
+                                      <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
+                                        Показатель:
+                                      </span>
+                                      <Select
+                                        value={bonus.source || "total"}
+                                        onValueChange={(value) =>
+                                          updateBonus(index, "source", value as any)
+                                        }
+                                      >
+                                        <SelectTrigger className="flex-1 h-10 rounded-xl border-slate-200 bg-white font-medium text-sm">
+                                          <SelectValue placeholder="Выберите показатель" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {reportMetrics.length > 0 ? (
+                                            <>
+                                              {!reportMetrics.some(
+                                                (m) => m.key === "total_revenue",
+                                              ) && (
+                                                <SelectItem value="total_revenue">
+                                                  Общая выручка
+                                                </SelectItem>
+                                              )}
+                                              {reportMetrics.map((m) => (
+                                                <SelectItem
+                                                  key={m.key}
+                                                  value={m.key}
+                                                >
+                                                  {m.label}
+                                                </SelectItem>
+                                              ))}
+                                            </>
+                                          ) : (
+                                            <>
+                                              <SelectItem value="total_revenue">
+                                                Общая выручка
+                                              </SelectItem>
+                                              <SelectItem value="cash">
+                                                Наличных
+                                              </SelectItem>
+                                              <SelectItem value="card">
+                                                Безналичных
+                                              </SelectItem>
+                                            </>
                                           )}
-                                          {reportMetrics.map((m) => (
-                                            <SelectItem
-                                              key={m.key}
-                                              value={m.key}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-4 pt-1 sm:pt-0">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs font-medium text-slate-600">
+                                          Ступени
+                                        </span>
+                                        <Switch
+                                          checked={!!bonus.use_thresholds}
+                                          onCheckedChange={(checked) => {
+                                            if (checked) {
+                                              const basePct = Number(bonus.percent ?? 2) || 2;
+                                              const dayPct = Number(bonus.day_percent ?? basePct) || basePct;
+                                              const nightPct = Number(bonus.night_percent ?? basePct) || basePct;
+                                              updateBonusFields(index, {
+                                                use_thresholds: true,
+                                                thresholds:
+                                                  bonus.thresholds && bonus.thresholds.length > 0
+                                                    ? bonus.thresholds
+                                                    : [{ from: 10000, percent: basePct }],
+                                                ...(bonus.split_by_shift_type
+                                                  ? {
+                                                      day_thresholds:
+                                                        bonus.day_thresholds && bonus.day_thresholds.length > 0
+                                                          ? bonus.day_thresholds
+                                                          : [{ from: 20000, percent: dayPct }],
+                                                      night_thresholds:
+                                                        bonus.night_thresholds && bonus.night_thresholds.length > 0
+                                                          ? bonus.night_thresholds
+                                                          : [{ from: 14000, percent: nightPct }],
+                                                    }
+                                                  : {}),
+                                              });
+                                            } else {
+                                              updateBonus(index, "use_thresholds", false);
+                                            }
+                                          }}
+                                          className="data-[state=checked]:bg-slate-900"
+                                        />
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs font-medium text-slate-600">
+                                          День / Ночь
+                                        </span>
+                                        <Switch
+                                          checked={!!bonus.split_by_shift_type}
+                                          onCheckedChange={(checked) => {
+                                            if (checked) {
+                                              const basePct = Number(bonus.percent ?? 1);
+                                              const baseT =
+                                                bonus.thresholds && bonus.thresholds.length > 0
+                                                  ? bonus.thresholds.map((t) => ({ ...t }))
+                                                  : [{ from: 15000, percent: basePct || 2 }];
+                                              updateBonusFields(index, {
+                                                split_by_shift_type: true,
+                                                day_percent: bonus.day_percent ?? basePct,
+                                                night_percent: bonus.night_percent ?? basePct,
+                                                day_thresholds:
+                                                  bonus.day_thresholds && bonus.day_thresholds.length > 0
+                                                    ? bonus.day_thresholds
+                                                    : baseT.map((t) => ({ ...t })),
+                                                night_thresholds:
+                                                  bonus.night_thresholds && bonus.night_thresholds.length > 0
+                                                    ? bonus.night_thresholds
+                                                    : baseT.map((t) => ({ ...t })),
+                                              });
+                                            } else {
+                                              updateBonus(index, "split_by_shift_type", false);
+                                            }
+                                          }}
+                                          className="data-[state=checked]:bg-slate-900"
+                                        />
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {!bonus.use_thresholds ? (
+                                    bonus.split_by_shift_type ? (
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div className="flex items-center gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                                          <Sun className="h-4 w-4 text-orange-500 shrink-0" />
+                                          <span className="text-xs font-medium text-slate-700 flex-1">
+                                            Дневная смена
+                                          </span>
+                                          <div className="relative w-24">
+                                            <NumericInput
+                                              value={Number(bonus.day_percent ?? bonus.percent ?? 0)}
+                                              onValueChange={(v) =>
+                                                updateBonus(index, "day_percent", v)
+                                              }
+                                              className="h-9 rounded-lg text-center font-semibold text-sm border-slate-200 bg-white pr-6"
+                                            />
+                                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
+                                              %
+                                            </span>
+                                          </div>
+                                        </div>
+                                        <div className="flex items-center gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                                          <Moon className="h-4 w-4 text-indigo-500 shrink-0" />
+                                          <span className="text-xs font-medium text-slate-700 flex-1">
+                                            Ночная смена
+                                          </span>
+                                          <div className="relative w-24">
+                                            <NumericInput
+                                              value={Number(bonus.night_percent ?? bonus.percent ?? 0)}
+                                              onValueChange={(v) =>
+                                                updateBonus(index, "night_percent", v)
+                                              }
+                                              className="h-9 rounded-lg text-center font-semibold text-sm border-slate-200 bg-white pr-6"
+                                            />
+                                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
+                                              %
+                                            </span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                                        <span className="text-xs font-medium text-slate-600">
+                                          Процент:
+                                        </span>
+                                        <div className="relative w-28">
+                                          <NumericInput
+                                            value={Number(bonus.percent ?? 0)}
+                                            onValueChange={(v) =>
+                                              updateBonus(index, "percent", v)
+                                            }
+                                            className="h-10 rounded-xl text-center font-semibold text-base border-slate-200 bg-white pr-7"
+                                          />
+                                          <span className="absolute right-3 top-1/2 -translate-y-1/2 font-medium text-muted-foreground">
+                                            %
+                                          </span>
+                                        </div>
+                                      </div>
+                                    )
+                                  ) : (
+                                    <div className="space-y-4">
+                                      {(bonus.split_by_shift_type
+                                        ? ([
+                                            {
+                                              field: "day_thresholds" as const,
+                                              title: "Дневная смена",
+                                              icon: <Sun className="h-4 w-4 text-orange-500" />,
+                                              list: bonus.day_thresholds || [],
+                                            },
+                                            {
+                                              field: "night_thresholds" as const,
+                                              title: "Ночная смена",
+                                              icon: <Moon className="h-4 w-4 text-indigo-500" />,
+                                              list: bonus.night_thresholds || [],
+                                            },
+                                          ] as const)
+                                        : ([
+                                            {
+                                              field: "thresholds" as const,
+                                              title: "Ступени процента",
+                                              icon: null,
+                                              list: bonus.thresholds || [],
+                                            },
+                                          ] as const)
+                                      ).map((group) => (
+                                        <div key={group.field} className="space-y-2.5">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                              {group.icon}
+                                              <Label className="text-xs font-semibold text-slate-700">
+                                                {group.title}
+                                              </Label>
+                                            </div>
+                                            <Button
+                                              type="button"
+                                              variant="outline"
+                                              size="sm"
+                                              className="h-8 rounded-lg px-3 border-slate-200 text-xs font-medium"
+                                              onClick={() => {
+                                                const last = group.list[group.list.length - 1];
+                                                updateBonus(index, group.field, [
+                                                  ...group.list,
+                                                  {
+                                                    from: last ? (Number(last.from) || 0) + 5000 : 10000,
+                                                    percent: last ? (Number(last.percent) || 0) + 1 : 2,
+                                                  },
+                                                ]);
+                                              }}
                                             >
-                                              {m.label}
-                                            </SelectItem>
-                                          ))}
-                                        </>
-                                      ) : (
-                                        <>
-                                          <SelectItem value="total_revenue">
-                                            Общая выручка
-                                          </SelectItem>
-                                          <SelectItem value="cash">
-                                            Наличных
-                                          </SelectItem>
-                                          <SelectItem value="card">
-                                            Безналичных
-                                          </SelectItem>
-                                        </>
-                                      )}
-                                    </SelectContent>
-                                  </Select>
+                                              <Plus className="mr-1.5 h-3.5 w-3.5" />
+                                              Добавить ступень
+                                            </Button>
+                                          </div>
+                                          <div className="space-y-2">
+                                            {group.list.map((thresh, tIdx) => (
+                                              <div
+                                                key={tIdx}
+                                                className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3"
+                                              >
+                                                <div className="flex-1 flex items-center gap-2">
+                                                  <span className="text-xs text-slate-500 whitespace-nowrap">
+                                                    От
+                                                  </span>
+                                                  <div className="relative flex-1">
+                                                    <NumericInput
+                                                      value={Number(thresh.from || 0)}
+                                                      onValueChange={(v) => {
+                                                        const next = [...group.list];
+                                                        next[tIdx] = { ...thresh, from: v };
+                                                        updateBonus(index, group.field, next);
+                                                      }}
+                                                      className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-medium"
+                                                    />
+                                                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                                                      ₽
+                                                    </span>
+                                                  </div>
+                                                </div>
+                                                <ArrowRight className="hidden sm:block h-4 w-4 text-slate-400 shrink-0" />
+                                                <div className="flex items-center gap-2 sm:w-44">
+                                                  <span className="text-xs text-slate-500 whitespace-nowrap">
+                                                    Ставка
+                                                  </span>
+                                                  <div className="relative flex-1">
+                                                    <NumericInput
+                                                      value={Number(thresh.percent || 0)}
+                                                      onValueChange={(v) => {
+                                                        const next = [...group.list];
+                                                        next[tIdx] = { ...thresh, percent: v };
+                                                        updateBonus(index, group.field, next);
+                                                      }}
+                                                      className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-semibold text-slate-900"
+                                                    />
+                                                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
+                                                      %
+                                                    </span>
+                                                  </div>
+                                                  <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-9 w-9 rounded-lg hover:bg-rose-50 text-rose-500 shrink-0"
+                                                    onClick={() =>
+                                                      updateBonus(
+                                                        index,
+                                                        group.field,
+                                                        group.list.filter((_, i) => i !== tIdx),
+                                                      )
+                                                    }
+                                                  >
+                                                    <Trash2 className="h-4 w-4" />
+                                                  </Button>
+                                                </div>
+                                              </div>
+                                            ))}
+                                            {group.list.length === 0 && (
+                                              <div className="rounded-xl border border-slate-200 bg-slate-50/50 py-3 text-center text-xs text-slate-500">
+                                                Добавьте хотя бы одну ступень
+                                              </div>
+                                            )}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {bonus.split_by_shift_type && (
+                                    <p className="text-xs text-muted-foreground leading-snug">
+                                      Расчёт подстраивается автоматически по типу смены (день или ночь) — даже если дневной сотрудник вышел в ночную смену и наоборот.
+                                    </p>
+                                  )}
                                 </div>
                               )}
                               {bonus.type === "fixed" && (
@@ -4100,151 +4454,207 @@ export default function SalarySchemeForm({
                                   </div>
 
                                   <div className="space-y-3 pt-2">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <Label className="text-xs font-medium text-slate-600">
-                                        Настройка порогов
-                                      </Label>
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        className="h-8 rounded-lg px-3 border-slate-200 text-xs font-medium"
-                                        onClick={() => {
-                                          updateBonus(index, "thresholds", [
-                                            ...(bonus.thresholds || []),
-                                            { from: 0, percent: 5, amount: 500 },
-                                          ]);
-                                        }}
-                                      >
-                                        <Plus className="mr-1.5 h-3.5 w-3.5" />
-                                        Добавить порог
-                                      </Button>
-                                    </div>
+                                    {bonus.mode !== "MONTH" && (
+                                      <div className="flex items-center justify-between gap-2 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-100">
+                                        <span className="text-xs font-medium text-slate-700">
+                                          Разные пороги для Дня и Ночи
+                                        </span>
+                                        <Switch
+                                          checked={!!bonus.split_by_shift_type}
+                                          onCheckedChange={(checked) => {
+                                            if (checked) {
+                                              const baseT =
+                                                bonus.thresholds && bonus.thresholds.length > 0
+                                                  ? bonus.thresholds.map((t) => ({ ...t }))
+                                                  : [{ from: 0, percent: 5, amount: 500 }];
+                                              updateBonusFields(index, {
+                                                split_by_shift_type: true,
+                                                day_thresholds:
+                                                  bonus.day_thresholds && bonus.day_thresholds.length > 0
+                                                    ? bonus.day_thresholds
+                                                    : baseT.map((t) => ({ ...t })),
+                                                night_thresholds:
+                                                  bonus.night_thresholds && bonus.night_thresholds.length > 0
+                                                    ? bonus.night_thresholds
+                                                    : baseT.map((t) => ({ ...t })),
+                                              });
+                                            } else {
+                                              updateBonus(index, "split_by_shift_type", false);
+                                            }
+                                          }}
+                                          className="data-[state=checked]:bg-slate-900"
+                                        />
+                                      </div>
+                                    )}
 
-                                    <div className="space-y-2.5">
-                                      {bonus.thresholds?.map((thresh, tIdx) => (
-                                        <div
-                                          key={tIdx}
-                                          className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3"
-                                        >
-                                          <div className="flex-1 flex items-center gap-2">
-                                            <span className="text-xs text-slate-500 whitespace-nowrap">
-                                              {bonus.mode === "MONTH"
-                                                ? "За месяц от"
-                                                : "Порог от"}
-                                            </span>
-                                            <div className="relative flex-1">
-                                              <NumericInput
-                                                value={Number(thresh.from || 0)}
-                                                onValueChange={(v) => {
-                                                  const newT = [
-                                                    ...bonus.thresholds!,
-                                                  ];
-                                                  newT[tIdx] = {
-                                                    ...thresh,
-                                                    from: v,
-                                                  };
-                                                  updateBonus(
-                                                    index,
-                                                    "thresholds",
-                                                    newT,
-                                                  );
-                                                }}
-                                                className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-medium"
-                                              />
-                                              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
-                                                ₽
-                                              </span>
-                                            </div>
+                                    {(bonus.mode !== "MONTH" && bonus.split_by_shift_type
+                                      ? ([
+                                          {
+                                            field: "day_thresholds" as const,
+                                            title: "Пороги: Дневная смена",
+                                            icon: <Sun className="h-4 w-4 text-orange-500" />,
+                                            list: bonus.day_thresholds || [],
+                                          },
+                                          {
+                                            field: "night_thresholds" as const,
+                                            title: "Пороги: Ночная смена",
+                                            icon: <Moon className="h-4 w-4 text-indigo-500" />,
+                                            list: bonus.night_thresholds || [],
+                                          },
+                                        ] as const)
+                                      : ([
+                                          {
+                                            field: "thresholds" as const,
+                                            title: "Настройка порогов",
+                                            icon: null,
+                                            list: bonus.thresholds || [],
+                                          },
+                                        ] as const)
+                                    ).map((group) => (
+                                      <div key={group.field} className="space-y-2.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <div className="flex items-center gap-2">
+                                            {group.icon}
+                                            <Label className="text-xs font-medium text-slate-600">
+                                              {group.title}
+                                            </Label>
                                           </div>
-                                          <ArrowRight className="hidden sm:block h-4 w-4 text-slate-400 shrink-0" />
-                                          <div className="flex items-center gap-2 sm:w-44">
-                                            <span className="text-xs text-slate-500 whitespace-nowrap">
-                                              Награда
-                                            </span>
-                                            <div className="relative flex-1">
-                                              {!bonus.reward_type ||
-                                              bonus.reward_type === "PERCENT" ? (
-                                                <>
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-8 rounded-lg px-3 border-slate-200 text-xs font-medium"
+                                            onClick={() => {
+                                              updateBonus(index, group.field, [
+                                                ...group.list,
+                                                { from: 0, percent: 5, amount: 500 },
+                                              ]);
+                                            }}
+                                          >
+                                            <Plus className="mr-1.5 h-3.5 w-3.5" />
+                                            Добавить порог
+                                          </Button>
+                                        </div>
+
+                                        <div className="space-y-2.5">
+                                          {group.list.map((thresh, tIdx) => (
+                                            <div
+                                              key={tIdx}
+                                              className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3"
+                                            >
+                                              <div className="flex-1 flex items-center gap-2">
+                                                <span className="text-xs text-slate-500 whitespace-nowrap">
+                                                  {bonus.mode === "MONTH"
+                                                    ? "За месяц от"
+                                                    : "Порог от"}
+                                                </span>
+                                                <div className="relative flex-1">
                                                   <NumericInput
-                                                    value={Number(
-                                                      thresh.percent || 0,
-                                                    )}
+                                                    value={Number(thresh.from || 0)}
                                                     onValueChange={(v) => {
-                                                      const newT = [
-                                                        ...bonus.thresholds!,
-                                                      ];
+                                                      const newT = [...group.list];
                                                       newT[tIdx] = {
                                                         ...thresh,
-                                                        percent: v,
+                                                        from: v,
                                                       };
                                                       updateBonus(
                                                         index,
-                                                        "thresholds",
+                                                        group.field,
                                                         newT,
                                                       );
                                                     }}
-                                                    className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-semibold text-slate-900"
+                                                    className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-medium"
                                                   />
-                                                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
-                                                    %
-                                                  </span>
-                                                </>
-                                              ) : (
-                                                <>
-                                                  <NumericInput
-                                                    value={Number(
-                                                      thresh.amount || 0,
-                                                    )}
-                                                    onValueChange={(v) => {
-                                                      const newT = [
-                                                        ...bonus.thresholds!,
-                                                      ];
-                                                      newT[tIdx] = {
-                                                        ...thresh,
-                                                        amount: v,
-                                                      };
-                                                      updateBonus(
-                                                        index,
-                                                        "thresholds",
-                                                        newT,
-                                                      );
-                                                    }}
-                                                    className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-semibold text-slate-900"
-                                                  />
-                                                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
+                                                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
                                                     ₽
                                                   </span>
-                                                </>
-                                              )}
+                                                </div>
+                                              </div>
+                                              <ArrowRight className="hidden sm:block h-4 w-4 text-slate-400 shrink-0" />
+                                              <div className="flex items-center gap-2 sm:w-44">
+                                                <span className="text-xs text-slate-500 whitespace-nowrap">
+                                                  Награда
+                                                </span>
+                                                <div className="relative flex-1">
+                                                  {!bonus.reward_type ||
+                                                  bonus.reward_type === "PERCENT" ? (
+                                                    <>
+                                                      <NumericInput
+                                                        value={Number(
+                                                          thresh.percent || 0,
+                                                        )}
+                                                        onValueChange={(v) => {
+                                                          const newT = [...group.list];
+                                                          newT[tIdx] = {
+                                                            ...thresh,
+                                                            percent: v,
+                                                          };
+                                                          updateBonus(
+                                                            index,
+                                                            group.field,
+                                                            newT,
+                                                          );
+                                                        }}
+                                                        className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-semibold text-slate-900"
+                                                      />
+                                                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
+                                                        %
+                                                      </span>
+                                                    </>
+                                                  ) : (
+                                                    <>
+                                                      <NumericInput
+                                                        value={Number(
+                                                          thresh.amount || 0,
+                                                        )}
+                                                        onValueChange={(v) => {
+                                                          const newT = [...group.list];
+                                                          newT[tIdx] = {
+                                                            ...thresh,
+                                                            amount: v,
+                                                          };
+                                                          updateBonus(
+                                                            index,
+                                                            group.field,
+                                                            newT,
+                                                          );
+                                                        }}
+                                                        className="h-9 rounded-lg border-slate-200 bg-white pr-7 text-sm font-semibold text-slate-900"
+                                                      />
+                                                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
+                                                        ₽
+                                                      </span>
+                                                    </>
+                                                  )}
+                                                </div>
+                                                <Button
+                                                  type="button"
+                                                  variant="ghost"
+                                                  size="icon"
+                                                  className="h-9 w-9 rounded-lg hover:bg-rose-50 text-rose-500 shrink-0"
+                                                  onClick={() => {
+                                                    updateBonus(
+                                                      index,
+                                                      group.field,
+                                                      group.list.filter(
+                                                        (_, i) => i !== tIdx,
+                                                      ),
+                                                    );
+                                                  }}
+                                                >
+                                                  <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                              </div>
                                             </div>
-                                            <Button
-                                              type="button"
-                                              variant="ghost"
-                                              size="icon"
-                                              className="h-9 w-9 rounded-lg hover:bg-rose-50 text-rose-500 shrink-0"
-                                              onClick={() => {
-                                                updateBonus(
-                                                  index,
-                                                  "thresholds",
-                                                  bonus.thresholds?.filter(
-                                                    (_, i) => i !== tIdx,
-                                                  ),
-                                                );
-                                              }}
-                                            >
-                                              <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                          </div>
+                                          ))}
+                                          {group.list.length === 0 && (
+                                            <div className="rounded-xl border border-slate-200 bg-slate-50/50 py-4 text-center text-xs text-slate-500">
+                                              Добавьте хотя бы один порог расчёта
+                                            </div>
+                                          )}
                                         </div>
-                                      ))}
-                                      {(!bonus.thresholds ||
-                                        bonus.thresholds.length === 0) && (
-                                        <div className="rounded-xl border border-slate-200 bg-slate-50/50 py-4 text-center text-xs text-slate-500">
-                                          Добавьте хотя бы один порог расчёта
-                                        </div>
-                                      )}
-                                    </div>
+                                      </div>
+                                    ))}
                                   </div>
                                 </div>
                               )}
@@ -5066,7 +5476,8 @@ export default function SalarySchemeForm({
 
                     {(hasPersonalOverplan ||
                       formula.base.day_rate !== undefined ||
-                      formula.base.night_rate !== undefined) && (
+                      formula.base.night_rate !== undefined ||
+                      formula.bonuses.some((b) => b.split_by_shift_type)) && (
                       <div className="grid sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
                           <Label className="text-sm font-medium">

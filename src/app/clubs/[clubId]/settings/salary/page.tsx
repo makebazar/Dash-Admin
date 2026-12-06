@@ -77,11 +77,28 @@ export default function SalarySettingsPage({ params }: { params: Promise<{ clubI
             const name = b.name || (b.type === 'percent_revenue' ? `% от ${sourceMap[b.source || 'total'] || 'выручки'}` : 'Бонус')
 
             if (b.type === 'percent_revenue') {
-                parts.push({ label: name, value: `${b.percent ?? 0}%`, icon: TrendingUp })
+                const anyB = b as any
+                let val = `${b.percent ?? 0}%`
+                if (anyB.use_thresholds) {
+                    if (anyB.split_by_shift_type) {
+                        const d = anyB.day_thresholds?.length || 0
+                        const n = anyB.night_thresholds?.length || 0
+                        val = `День ${d} / Ночь ${n} ст.`
+                    } else {
+                        val = `${b.thresholds?.length || 0} ст.`
+                    }
+                } else if (anyB.split_by_shift_type) {
+                    val = `День ${anyB.day_percent ?? b.percent ?? 0}% / Ночь ${anyB.night_percent ?? b.percent ?? 0}%`
+                }
+                parts.push({ label: name, value: val, icon: TrendingUp })
             } else if (b.type === 'fixed') {
                 parts.push({ label: name, value: `${b.amount ?? 0} ₽`, icon: Coins })
             } else if (b.type === 'progressive_percent') {
-                parts.push({ label: name, value: `${b.thresholds?.length || 0} пор.`, icon: TrendingUp })
+                const anyB = b as any
+                const val = anyB.split_by_shift_type
+                    ? `День ${anyB.day_thresholds?.length || 0} / Ночь ${anyB.night_thresholds?.length || 0} пор.`
+                    : `${b.thresholds?.length || 0} пор.`
+                parts.push({ label: name, value: val, icon: TrendingUp })
             } else if (b.type === 'checklist') {
                 parts.push({ label: b.name || 'Чек-лист', value: `+${b.amount ?? 0} ₽ (> ${b.min_score ?? 0}%)`, icon: ClipboardCheck })
             } else if (b.type === 'maintenance_kpi') {

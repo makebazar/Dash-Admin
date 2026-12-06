@@ -212,6 +212,7 @@ export async function GET(
           report_data: shift.report_data || {},
           evaluations: evaluationsRes.rows,
           bar_purchases: totalBarPurchases,
+          shift_type: String(shift.shift_type || "DAY").toUpperCase() === "NIGHT" ? "NIGHT" : "DAY",
         },
         scheme,
         {
