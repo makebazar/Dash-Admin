@@ -338,7 +338,7 @@ export function EmployeeSignageControlCard({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 xl:shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
                     {isPaused && stopLeft && (
                       <Badge variant="outline" className="h-9 rounded-xl border-rose-500/30 bg-rose-500/10 px-3 text-rose-600 dark:text-rose-400">
                         Пауза {stopLeft}

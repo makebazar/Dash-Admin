@@ -17,6 +17,7 @@ import {
   ClipboardCheck,
   Monitor,
   BookOpen,
+  HelpCircle,
   Headphones,
   Gamepad2,
   Briefcase,
@@ -173,7 +174,7 @@ export default function EmployeeLayout({
 
   return (
     <div
-      className="dark flex min-h-dvh bg-background text-foreground relative flex-col selection:bg-white/10"
+      className="dark flex min-h-dvh w-full max-w-full overflow-x-hidden bg-background text-foreground relative flex-col selection:bg-white/10"
       style={themeVars}
     >
       {/* Minimalist Dark Header (hidden on mobile full-screen chat to avoid double header) */}
@@ -233,7 +234,16 @@ export default function EmployeeLayout({
                 </Button>
               </Link>
             )}
-            <Link href="/support">
+            <Link href="/help?role=employee" title="Руководство">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 px-0 text-muted-foreground hover:text-foreground hover:bg-white/5"
+              >
+                <HelpCircle className="h-4 w-4" />
+              </Button>
+            </Link>
+            <Link href="/support" title="Поддержка">
               <Button
                 variant="ghost"
                 size="sm"
@@ -444,6 +454,23 @@ export default function EmployeeLayout({
                   })}
                 </nav>
               </div>
+
+              <div className="border-t border-border p-3 space-y-1">
+                <Link
+                  href="/help?role=employee"
+                  className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-white/5 hover:text-foreground transition-colors"
+                >
+                  <HelpCircle className="h-4 w-4 text-muted-foreground" />
+                  <span>Руководство</span>
+                </Link>
+                <Link
+                  href="/support"
+                  className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-white/5 hover:text-foreground transition-colors"
+                >
+                  <Headphones className="h-4 w-4 text-muted-foreground" />
+                  <span>Поддержка</span>
+                </Link>
+              </div>
             </div>
           </aside>
         )}
@@ -451,7 +478,7 @@ export default function EmployeeLayout({
         {/* Main Content */}
         <main
           className={cn(
-            "w-full min-w-0 flex-1 pointer-events-auto",
+            "w-full min-w-0 flex-1 overflow-x-hidden pointer-events-auto",
             pathname.includes("/employee/clubs/") ? "md:ml-64" : "ml-0",
           )}
         >

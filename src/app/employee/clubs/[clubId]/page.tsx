@@ -1235,7 +1235,7 @@ export default function EmployeeClubPage({
 
         <div className="grid gap-12 lg:grid-cols-[1fr_320px]">
           {/* Main Content */}
-          <div className="space-y-10">
+          <div className="min-w-0 space-y-10">
             {/* Shift Control */}
             <section className="space-y-6">
               <div className="flex items-center justify-between">
@@ -1712,7 +1712,7 @@ export default function EmployeeClubPage({
           </div>
 
           {/* Sidebar (Stats) */}
-          <div className="space-y-8 lg:border-l lg:pl-8">
+          <div className="min-w-0 space-y-8 lg:border-l lg:pl-8">
             {stats?.breakdown && (
               <SalarySummaryWidget
                 stats={stats as any}

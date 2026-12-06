@@ -289,6 +289,11 @@ export default function SupportPage() {
               <ArrowLeft className="h-4 w-4" />
               На лендинг
             </Link>
+            <Link href="/help">
+              <Button variant="outline" className="border-white/15 bg-white/5 text-white hover:bg-white/10">
+                Руководство
+              </Button>
+            </Link>
             <Link href={viewer ? "/dashboard" : "/login"}>
               <Button variant="outline" className="border-white/15 bg-white/5 text-white hover:bg-white/10">
                 {viewer ? "В кабинет" : "Войти"}

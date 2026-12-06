@@ -89,56 +89,13 @@ export async function POST(request: Request) {
     const finalWardsPlaced = dotaStats.wardsPlaced ?? wardsPlaced;
     const finalWardsDestroyed = dotaStats.wardsDestroyed ?? wardsDestroyed;
 
-    await client.query(
-      `INSERT INTO promo_frag_matches
-         (player_id, club_id, game, map, score, kills, deaths, assists, headshots, last_hits, earned, events,
-          total_damage, rounds_played, bombs_planted, bombs_defused, clutch_kills, flash_kills, smoke_kills, eco_kills, round_results, weapon_kills,
-          hero_name, denies, gpm, xpm, net_worth, wards_placed, wards_destroyed, dota_stats)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30)`,
-      [
-        playerId,
-        activeClubId,
-        game,
-        map,
-        score,
-        kills,
-        deaths,
-        assists,
-        headshots,
-        lastHits,
-        earnedBonuses,
-        JSON.stringify(events),
-        totalDamage,
-        roundsPlayed,
-        bombsPlanted,
-        bombsDefused,
-        clutchKills,
-        flashKills,
-        smokeKills,
-        ecoKills,
-        JSON.stringify(roundResults),
-        JSON.stringify(weaponKills),
-        finalHeroName,
-        finalDenies,
-        finalGpm,
-        finalXpm,
-        finalNetWorth,
-        finalWardsPlaced,
-        finalWardsDestroyed,
-        JSON.stringify(dotaStats),
-      ]
-    );
+    // Ignore Dota 2 demo/sandbox/custom sessions with impossible GPM
+    if (String(game).toLowerCase().includes("dota") && Number(finalGpm) > 2000) {
+      return NextResponse.json({ success: true, ignored: true, message: "Custom/demo Dota 2 session ignored" });
+    }
 
-    // Ensure player has a balance record for this club
-    await client.query(
-      `INSERT INTO promo_player_balances (player_id, club_id, total_xp, bonus_balance)
-       VALUES ($1, $2, 0, 0)
-       ON CONFLICT DO NOTHING`,
-      [playerId, activeClubId]
-    );
-
-    // Fetch club's max_bonus_per_match tariff setting if configured
-    let finalEarned = Number(earnedBonuses) || 0;
+    // Fetch club's max_bonus_per_match tariff setting BEFORE inserting so stored earned matches credited balance
+    let finalEarned = Math.max(0, Number(earnedBonuses) || 0);
     const clubSettingsRes = await client.query(
       `SELECT promo_settings, promo_settings->'frag'->'tariffs' as frag_tariffs FROM clubs WHERE id = $1`,
       [activeClubId]
@@ -151,34 +108,108 @@ export async function POST(request: Request) {
       }
     }
 
-    // Credit match earnings to player's balance
-    if (finalEarned > 0) {
-      await client.query(
-        `UPDATE promo_player_balances
-         SET bonus_balance = COALESCE(bonus_balance, 0) + $1
-         WHERE player_id = $2 AND club_id = $3`,
-        [finalEarned, playerId, activeClubId]
+    // Atomic transaction with advisory lock to prevent concurrent duplicate submissions & double crediting
+    await client.query("BEGIN");
+    try {
+      const dedupKey = `frag:${playerId}:${activeClubId}:${game}:${map}:${score}:${kills}:${deaths}`;
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [dedupKey]);
+
+      const dupCheck = await client.query(
+        `SELECT id FROM promo_frag_matches
+         WHERE player_id = $1 AND club_id = $2 AND game = $3 AND map = $4
+           AND score = $5 AND kills = $6 AND deaths = $7
+           AND played_at > NOW() - INTERVAL '60 seconds'
+         LIMIT 1`,
+        [playerId, activeClubId, game, map, score, kills, deaths]
       );
 
-      // Record in promo_history
+      if (dupCheck.rows.length > 0) {
+        await client.query("ROLLBACK");
+        return NextResponse.json({ success: true, duplicate: true });
+      }
+
       await client.query(
-        `INSERT INTO promo_history (player_id, club_id, game_type, result_data)
-         VALUES ($1, $2, 'frag', $3)`,
+        `INSERT INTO promo_frag_matches
+           (player_id, club_id, game, map, score, kills, deaths, assists, headshots, last_hits, earned, events,
+            total_damage, rounds_played, bombs_planted, bombs_defused, clutch_kills, flash_kills, smoke_kills, eco_kills, round_results, weapon_kills,
+            hero_name, denies, gpm, xpm, net_worth, wards_placed, wards_destroyed, dota_stats)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30)`,
         [
           playerId,
           activeClubId,
-          JSON.stringify({
-            action: `frag_${game.toLowerCase()}_match`,
-            amount: earnedBonuses,
-            game: game,
-            map: map,
-            score: score,
-            kills: kills,
-            deaths: deaths,
-            timestamp: new Date().toISOString()
-          })
+          game,
+          map,
+          score,
+          kills,
+          deaths,
+          assists,
+          headshots,
+          lastHits,
+          finalEarned,
+          JSON.stringify(events),
+          totalDamage,
+          roundsPlayed,
+          bombsPlanted,
+          bombsDefused,
+          clutchKills,
+          flashKills,
+          smokeKills,
+          ecoKills,
+          JSON.stringify(roundResults),
+          JSON.stringify(weaponKills),
+          finalHeroName,
+          finalDenies,
+          finalGpm,
+          finalXpm,
+          finalNetWorth,
+          finalWardsPlaced,
+          finalWardsDestroyed,
+          JSON.stringify(dotaStats),
         ]
       );
+
+      // Ensure player has a balance record for this club
+      await client.query(
+        `INSERT INTO promo_player_balances (player_id, club_id, total_xp, bonus_balance)
+         VALUES ($1, $2, 0, 0)
+         ON CONFLICT DO NOTHING`,
+        [playerId, activeClubId]
+      );
+
+      // Credit match earnings to player's balance
+      if (finalEarned > 0) {
+        await client.query(
+          `UPDATE promo_player_balances
+           SET bonus_balance = COALESCE(bonus_balance, 0) + $1
+           WHERE player_id = $2 AND club_id = $3`,
+          [finalEarned, playerId, activeClubId]
+        );
+
+        // Record in promo_history
+        await client.query(
+          `INSERT INTO promo_history (player_id, club_id, game_type, result_data)
+           VALUES ($1, $2, 'frag', $3)`,
+          [
+            playerId,
+            activeClubId,
+            JSON.stringify({
+              action: `frag_${game.toLowerCase()}_match`,
+              amount: finalEarned,
+              game: game,
+              map: map,
+              score: score,
+              kills: kills,
+              deaths: deaths,
+              timestamp: new Date().toISOString()
+            })
+          ]
+        );
+      }
+
+      await client.query("COMMIT");
+    } catch (txErr) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw txErr;
     }
 
     return NextResponse.json({ success: true });

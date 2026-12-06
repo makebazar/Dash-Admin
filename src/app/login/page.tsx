@@ -683,7 +683,9 @@ export default function LoginPage() {
 
                     {/* Footer Links */}
                     <div className="mt-16 text-center text-xs text-gray-500 space-y-2">
-                        <div className="flex justify-center gap-4">
+                        <div className="flex flex-wrap justify-center gap-3">
+                            <Link href="/help" className="hover:text-gray-300 transition-colors">Руководство</Link>
+                            <span>•</span>
                             <Link href="/terms" className="hover:text-gray-400 transition-colors">Условия использования</Link>
                             <span>•</span>
                             <Link href="/privacy" className="hover:text-gray-400 transition-colors">Политика конфиденциальности</Link>

@@ -29,6 +29,7 @@ import {
   Check,
   Menu,
   MessageSquare,
+  HelpCircle,
 } from "lucide-react";
 import {
   Sheet,
@@ -490,6 +491,14 @@ export default function DashboardPage() {
                 <span className="hidden md:inline">Выйти на смену</span>
               </Link>
             )}
+            <Link
+              href="/help?role=owner"
+              className="text-slate-500 hover:text-slate-700 transition-colors flex items-center gap-2"
+              title="Руководство"
+            >
+              <HelpCircle className="h-5 w-5 sm:h-4 sm:w-4" />
+              <span className="hidden md:inline">Руководство</span>
+            </Link>
             <button
               onClick={() => setIsProfileModalOpen(true)}
               className="text-slate-500 hover:text-slate-700 transition-colors flex items-center gap-2"

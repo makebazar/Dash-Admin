@@ -21,6 +21,7 @@ import {
   Shield,
   MessageSquare,
   BookOpen,
+  HelpCircle,
   Headphones,
   PanelLeftClose,
   PanelLeftOpen,
@@ -536,7 +537,21 @@ export function ClubSidebarContent({
       </div>
 
       {/* Footer */}
-      <div className="mt-auto border-t border-slate-100 p-2 shrink-0">
+      <div className="mt-auto border-t border-slate-100 p-2 shrink-0 space-y-0.5">
+        <Link
+          href="/help?role=owner"
+          onClick={onLinkClick}
+          title={isCollapsed ? "Руководство" : undefined}
+          className={cn(
+            "flex items-center rounded-xl transition-colors font-medium text-[13px] text-slate-500 hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap",
+            isCollapsed
+              ? "mx-auto h-9 w-9 justify-center"
+              : "gap-2.5 px-2.5 py-2",
+          )}
+        >
+          <HelpCircle className={iconCls} />
+          {!isCollapsed && "Руководство"}
+        </Link>
         <Link
           href="/support"
           onClick={onLinkClick}

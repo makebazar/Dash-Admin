@@ -57,12 +57,15 @@ export function middleware(req: NextRequest) {
       return NextResponse.redirect(new URL(cleanPath, req.url), 307);
     }
 
-    // Don't rewrite API, static files, auth routes, or internal Next.js routes
+    // Don't rewrite API, static files, auth routes, public help/support, or internal Next.js routes
     if (
       pathname.startsWith("/api") ||
       pathname.startsWith("/_next") ||
       pathname.startsWith("/login") ||
       pathname.startsWith("/legal-consent") ||
+      pathname.startsWith("/help") ||
+      pathname.startsWith("/docs") ||
+      pathname.startsWith("/support") ||
       pathname.startsWith("/favicon.ico") ||
       pathname.includes(".")
     ) {

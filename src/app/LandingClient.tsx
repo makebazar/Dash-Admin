@@ -16,6 +16,12 @@ export default function LandingClient({ plans }: { plans: any[] }) {
         </div>
         <div className="flex items-center gap-6 text-sm font-medium">
           <Link
+            href="/help"
+            className="hover:text-white/70 transition-colors hidden sm:block"
+          >
+            Руководство
+          </Link>
+          <Link
             href="/login"
             className="hover:text-white/70 transition-colors hidden sm:block"
           >
@@ -234,6 +240,9 @@ export default function LandingClient({ plans }: { plans: any[] }) {
       <footer className="px-6 py-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center gap-6 text-sm text-gray-500">
         <div>&copy; {new Date().getFullYear()} DashAdmin.</div>
         <div className="flex flex-wrap justify-center gap-6">
+          <Link href="/help" className="hover:text-white transition-colors">
+            Руководство
+          </Link>
           <Link href="/support" className="hover:text-white transition-colors">
             Поддержка
           </Link>

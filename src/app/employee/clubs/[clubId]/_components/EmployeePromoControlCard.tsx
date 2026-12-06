@@ -437,12 +437,12 @@ export function EmployeePromoControlCard({
   return (
     <Card className="overflow-hidden border-border bg-card shadow-none">
       <CardContent className="p-4 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-            <Ticket className="w-4 h-4 text-orange-500" />
+            <Ticket className="w-4 h-4 text-orange-500 shrink-0" />
             Лояльность
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {clubCode && (
               <div
                 onClick={() => copyToClipboard(clubCode, "Код клуба")}
