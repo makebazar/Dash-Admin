@@ -25,12 +25,16 @@ import {
   Download,
   LayoutGrid,
   Loader2,
+  Monitor,
   MoreVertical,
   PencilLine,
   Plus,
   RefreshCw,
+  Sparkles,
   Unplug,
+  UtensilsCrossed,
 } from "lucide-react";
+import { SignageBarEditor } from "./_components/SignageBarEditor";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -83,6 +87,7 @@ export default function ClubSignagePage({
   );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPairing, setIsPairing] = useState(false);
+  const [activeTab, setActiveTab] = useState<"devices" | "editor">("devices");
 
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
@@ -275,10 +280,10 @@ export default function ClubSignagePage({
   }
 
   return (
-    <PageShell maxWidth="6xl">
+    <PageShell maxWidth={activeTab === "editor" ? "full" : "6xl"}>
       <PageHeader
         title="Экраны"
-        description="Управление устройствами трансляции"
+        description="Управление устройствами трансляции и редактор слайдов"
         hideMobileBar
       >
         <Button
@@ -302,18 +307,68 @@ export default function ClubSignagePage({
         </Button>
       </PageHeader>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        <StatCard label="Всего экранов" value={devices.length} />
-        <StatCard
-          label="В сети"
-          value={devices.filter((d) => d.is_online).length}
-          tone="success"
-        />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab("devices")}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition",
+              activeTab === "devices"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900",
+            )}
+          >
+            <Monitor className="h-4 w-4" />
+            Экраны ({devices.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("editor")}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition",
+              activeTab === "editor"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900",
+            )}
+          >
+            <Sparkles className="h-4 w-4" />
+            Редактор слайдов
+          </button>
+        </div>
+
+        {activeTab === "editor" ? (
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-semibold text-amber-800">
+            <UtensilsCrossed className="h-3.5 w-3.5" />
+            Шаблон: Бар (живые остатки со склада)
+          </div>
+        ) : null}
       </div>
 
-      {isLoading ? (
-        <PageSkeleton embedded variant="grid" rowsCount={4} />
-      ) : devices.length === 0 ? (
+      {activeTab === "editor" ? (
+        <SignageBarEditor
+          clubId={clubId}
+          devices={devices.map((d) => ({
+            id: d.id,
+            name: d.name,
+            screen_label: d.screen_label,
+            orientation: d.orientation,
+          }))}
+        />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <StatCard label="Всего экранов" value={devices.length} />
+            <StatCard
+              label="В сети"
+              value={devices.filter((d) => d.is_online).length}
+              tone="success"
+            />
+          </div>
+
+          {isLoading ? (
+            <PageSkeleton embedded variant="grid" rowsCount={4} />
+          ) : devices.length === 0 ? (
         <EmptyState
           title="Нет подключенных экранов"
           description="Откройте приложение плеера на устройстве и введите код привязки ниже, чтобы добавить первый экран."
@@ -644,6 +699,8 @@ export default function ClubSignagePage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </>
+      )}
     </PageShell>
   );
 }

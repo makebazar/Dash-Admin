@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PromoBoard } from "./PromoBoard";
 import {
   createDefaultSignageLayout,
   getActiveSlides,
@@ -827,6 +826,12 @@ function SlideFrame({
     .filter(Boolean)
     .join(" ");
 
+  useEffect(() => {
+    if (slide.mediaType !== "website" || !onReady) return;
+    const timer = window.setTimeout(() => onReady(), 1500);
+    return () => window.clearTimeout(timer);
+  }, [onReady, slide.id, slide.imageUrl, slide.mediaType]);
+
   if (slide.mediaType === "video") {
     return (
       <video
@@ -846,51 +851,15 @@ function SlideFrame({
   }
 
   if (slide.mediaType === "website") {
-    // Internal Promo Board check
-    if (slide.imageUrl.includes("/promo/board")) {
-      // Small timeout to simulate loading and trigger onReady
-      setTimeout(() => onReady?.(), 100);
-      return (
-        <div className={className}>
-          <PromoBoard
-            clubId={clubId}
-            serverUrl={serverUrl}
-            isPortrait={orientation === "portrait"}
-          />
-        </div>
-      );
-    }
-
-    const isElectron =
-      typeof window !== "undefined" && !!(window as any).electronSignage;
-
-    if (!isElectron) {
-      return (
-        <iframe
-          className={className}
-          src={slide.imageUrl}
-          onLoad={onReady}
-          onError={onError}
-          sandbox="allow-scripts allow-same-origin allow-forms"
-          style={{ border: "none" }}
-        />
-      );
-    }
-
-    const Webview = "webview" as any;
     return (
-      <Webview
+      <iframe
         className={className}
         src={slide.imageUrl}
-        disablewebsecurity="true"
-        allowpopups="true"
-        onLoad={() => onReady?.()}
-        ref={(el: any) => {
-          if (el) {
-            el.addEventListener?.("dom-ready", () => onReady?.());
-            setTimeout(() => onReady?.(), 3000);
-          }
-        }}
+        onLoad={onReady}
+        onError={onError}
+        allow="autoplay; fullscreen; picture-in-picture"
+        referrerPolicy="no-referrer-when-downgrade"
+        style={{ border: "none" }}
       />
     );
   }

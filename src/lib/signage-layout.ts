@@ -240,8 +240,7 @@ export function inferSignageMediaTypeFromUrl(
       return "image";
     }
 
-    // Special case for internal promo board or any absolute HTTP(S) URL that isn't a known file extension
-    if (pathname.includes("/promo/board") || imageUrl.startsWith("http")) {
+    if (imageUrl.startsWith("http")) {
       return "website";
     }
   } catch {
@@ -252,7 +251,7 @@ export function inferSignageMediaTypeFromUrl(
     if (/\.(jpg|jpeg|png|gif|webp|svg|bmp)(\?.*)?$/i.test(lowerUrl)) {
       return "image";
     }
-    if (lowerUrl.includes("/promo/board") || lowerUrl.startsWith("http")) {
+    if (lowerUrl.startsWith("http")) {
       return "website";
     }
   }

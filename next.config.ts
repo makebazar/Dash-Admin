@@ -32,12 +32,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/promo/board",
+        source: "/signage/:path*",
         headers: [
-          {
-            key: "X-Frame-Options",
-            value: "ALLOWALL",
-          },
           {
             key: "Content-Security-Policy",
             value: "frame-ancestors *",

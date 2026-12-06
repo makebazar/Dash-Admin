@@ -311,6 +311,12 @@ function SlideFrame({
     revealed ? "opacity-100" : "opacity-0",
   );
 
+  useEffect(() => {
+    if (slide.mediaType !== "website" || !onReady) return;
+    const timer = window.setTimeout(() => onReady(), 1500);
+    return () => window.clearTimeout(timer);
+  }, [onReady, slide.id, slide.imageUrl, slide.mediaType]);
+
   if (slide.mediaType === "video") {
     return (
       <video
@@ -331,42 +337,15 @@ function SlideFrame({
   }
 
   if (slide.mediaType === "website") {
-    const isElectron =
-      typeof window !== "undefined" && !!(window as any).electronSignage;
-
-    if (!isElectron) {
-      return (
-        <iframe
-          className={cn(layerClassName, "bg-black border-0 overflow-hidden")}
-          src={slide.imageUrl}
-          style={{ animation, width: "100%", height: "100%", border: "none" }}
-          onLoad={onReady}
-          onError={onError}
-          sandbox="allow-scripts allow-same-origin allow-forms"
-        />
-      );
-    }
-
-    // We use <webview> for Electron to bypass all iframe restrictions (X-Frame-Options, CSP, JS frame busting)
-    // For our Windows Signage app, <webview> is the professional choice.
-    const Webview = "webview" as any;
-
     return (
-      <Webview
+      <iframe
         className={cn(layerClassName, "bg-black border-0 overflow-hidden")}
         src={slide.imageUrl}
-        disablewebsecurity="true"
-        allowpopups="true"
         style={{ animation, width: "100%", height: "100%", border: "none" }}
-        onLoad={() => onReady?.()}
-        // Force ready after a delay just in case some sites block onload or events
-        ref={(el: any) => {
-          if (el) {
-            // Electron specific: Wait for dom-ready if onload doesn't fire as expected
-            el.addEventListener?.("dom-ready", () => onReady?.());
-            setTimeout(() => onReady?.(), 3000);
-          }
-        }}
+        onLoad={onReady}
+        onError={onError}
+        allow="autoplay; fullscreen; picture-in-picture"
+        referrerPolicy="no-referrer-when-downgrade"
       />
     );
   }
