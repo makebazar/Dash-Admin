@@ -61,13 +61,15 @@ function mapToMonthlySalaryReport(
   // 1. Shift Bonuses Breakdown
   if (Array.isArray(emp.shift_bonuses_breakdown)) {
     emp.shift_bonuses_breakdown.forEach((b: any) => {
-      bonuses.push({
-        name: b.name || "Бонус за смену",
-        amount: b.amount || 0,
-        type: "SHIFT_BONUS",
-        original_type: b.original_type || b.type,
-        payout_type: b.payout_type || "REAL_MONEY",
-      });
+      if ((b.amount || 0) > 0) {
+        bonuses.push({
+          name: b.name || "Бонус за смену",
+          amount: b.amount || 0,
+          type: "SHIFT_BONUS",
+          original_type: b.original_type || b.type,
+          payout_type: b.payout_type || "REAL_MONEY",
+        });
+      }
     });
   }
 
@@ -2055,6 +2057,52 @@ export async function generateMonthlySalaryReport(
         },
         [],
       );
+
+      // Ensure configured per-shift revenue/bar KPIs are always visible with their current thresholds even before first payout
+      if (Array.isArray(activeScheme?.bonuses)) {
+        for (const cb of activeScheme.bonuses) {
+          const isPerShiftPercent =
+            cb.type === "percent_revenue" ||
+            (cb.type === "progressive_percent" && cb.mode !== "MONTH");
+          if (!isPerShiftPercent) continue;
+          const bName = cb.name || cb.type;
+          const payoutType = cb.payout_type || "REAL_MONEY";
+          const alreadyPresent = shift_bonuses_breakdown.some(
+            (item: any) => item.name === bName && item.payout_type === payoutType,
+          );
+          if (alreadyPresent) continue;
+
+          const splitByShiftType = Boolean(cb.split_by_shift_type);
+          const useThresholds =
+            cb.type === "progressive_percent"
+              ? true
+              : Boolean(cb.use_thresholds);
+          shift_bonuses_breakdown.push({
+            name: bName,
+            amount: 0,
+            payout_type: payoutType,
+            type: "SHIFT_BONUS",
+            count: 0,
+            source_value: 0,
+            original_type: cb.type,
+            source_key: cb.source || "total",
+            thresholds: useThresholds ? cb.thresholds || undefined : undefined,
+            split_by_shift_type: splitByShiftType || undefined,
+            use_thresholds: useThresholds || undefined,
+            day_thresholds:
+              useThresholds && splitByShiftType
+                ? cb.day_thresholds || undefined
+                : undefined,
+            night_thresholds:
+              useThresholds && splitByShiftType
+                ? cb.night_thresholds || undefined
+                : undefined,
+            day_percent: splitByShiftType ? cb.day_percent : undefined,
+            night_percent: splitByShiftType ? cb.night_percent : undefined,
+            threshold_counts: {},
+          });
+        }
+      }
 
       const total_paid = parseFloat(empPayment?.total_paid || "0");
       const total_paid_bonus = parseFloat(empPayment?.total_paid_bonus || "0");

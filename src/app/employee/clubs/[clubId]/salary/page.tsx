@@ -13,6 +13,8 @@ import {
   Loader2,
   ChevronDown,
   ChevronUp,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -384,19 +386,21 @@ export default function EmployeeSalaryPage() {
                       </div>
 
                       {/* Shift bonuses aggregated */}
-                      {emp.shift_bonuses_breakdown?.map((b: any, idx: number) => (
-                        <div key={`shift-bonus-${idx}`} className="flex justify-between items-center py-2 border-b border-border/30 gap-2">
-                          <div className="space-y-0.5 min-w-0 flex-1">
-                            <p className="text-sm font-medium text-foreground truncate">{b.name || "Бонус смены"}</p>
-                            <p className="text-xs text-muted-foreground truncate">
-                              Смен с бонусом: {b.count || 0}
-                            </p>
+                      {emp.shift_bonuses_breakdown
+                        ?.filter((b: any) => (b.amount || 0) > 0)
+                        .map((b: any, idx: number) => (
+                          <div key={`shift-bonus-${idx}`} className="flex justify-between items-center py-2 border-b border-border/30 gap-2">
+                            <div className="space-y-0.5 min-w-0 flex-1">
+                              <p className="text-sm font-medium text-foreground truncate">{b.name || "Бонус смены"}</p>
+                              <p className="text-xs text-muted-foreground truncate">
+                                Смен с бонусом: {b.count || 0}
+                              </p>
+                            </div>
+                            <span className="text-sm font-bold text-emerald-400 shrink-0 whitespace-nowrap">
+                              +{formatCurrency(b.amount || 0)}
+                            </span>
                           </div>
-                          <span className="text-sm font-bold text-emerald-400 shrink-0 whitespace-nowrap">
-                            +{formatCurrency(b.amount || 0)}
-                          </span>
-                        </div>
-                      ))}
+                        ))}
 
                       {/* Period / Monthly Bonuses */}
                       {emp.period_bonuses
@@ -761,27 +765,162 @@ export default function EmployeeSalaryPage() {
                       {/* 4. Shift Bonuses Breakdown (Бар, Выручка) */}
                       {Array.isArray(emp.shift_bonuses_breakdown) &&
                         emp.shift_bonuses_breakdown.length > 0 &&
-                        emp.shift_bonuses_breakdown.map((sb: any, idx: number) => (
-                          <div
-                            key={`sb-card-${idx}`}
-                            className="space-y-2 p-3 sm:p-3.5 rounded-lg bg-accent/30 border border-border/40"
-                          >
-                            <div className="flex items-center justify-between text-xs gap-2">
-                              <span className="font-semibold text-foreground truncate">
-                                {sb.name || "Сменный бонус"}
-                              </span>
-                              <span className="text-xs font-bold text-emerald-400 shrink-0 whitespace-nowrap">
-                                +{formatCurrency(sb.amount || 0)}
-                              </span>
-                            </div>
-                            <div className="flex justify-between items-center text-[11px] text-muted-foreground gap-2">
-                              <span className="truncate">Смен с бонусом: {sb.count || 0}</span>
-                              {sb.source_value > 0 && (
-                                <span className="shrink-0 whitespace-nowrap">Выручка: {formatCurrency(sb.source_value)}</span>
+                        emp.shift_bonuses_breakdown.map((sb: any, idx: number) => {
+                          const hasDayNightThresholds =
+                            Boolean(sb.split_by_shift_type) &&
+                            ((Array.isArray(sb.day_thresholds) && sb.day_thresholds.length > 0) ||
+                              (Array.isArray(sb.night_thresholds) && sb.night_thresholds.length > 0));
+                          const hasDayNightFlat =
+                            Boolean(sb.split_by_shift_type) &&
+                            !hasDayNightThresholds &&
+                            (sb.day_percent !== undefined || sb.night_percent !== undefined);
+                          const sortedThresholds = Array.isArray(sb.thresholds)
+                            ? [...sb.thresholds].sort(
+                                (a: any, b: any) => Number(a?.from || 0) - Number(b?.from || 0),
+                              )
+                            : [];
+
+                          return (
+                            <div
+                              key={`sb-card-${idx}`}
+                              className="space-y-2.5 p-3 sm:p-3.5 rounded-lg bg-accent/30 border border-border/40"
+                            >
+                              <div className="flex items-center justify-between text-xs gap-2">
+                                <span className="font-semibold text-foreground truncate">
+                                  {sb.name || "Сменный бонус"}
+                                </span>
+                                <span className="text-xs font-bold text-emerald-400 shrink-0 whitespace-nowrap">
+                                  +{formatCurrency(sb.amount || 0)}
+                                </span>
+                              </div>
+                              <div className="flex justify-between items-center text-[11px] text-muted-foreground gap-2">
+                                <span className="truncate">Смен с бонусом: {sb.count || 0}</span>
+                                {sb.source_value > 0 && (
+                                  <span className="shrink-0 whitespace-nowrap">
+                                    Выручка: {formatCurrency(sb.source_value)}
+                                  </span>
+                                )}
+                              </div>
+
+                              {hasDayNightThresholds && (
+                                <div className="space-y-2.5 pt-2 border-t border-border/30">
+                                  {[
+                                    {
+                                      prefix: "День",
+                                      title: "Дневная смена",
+                                      icon: <Sun className="h-3.5 w-3.5 text-orange-400" />,
+                                      list: [...(sb.day_thresholds || [])].sort(
+                                        (a: any, b: any) => Number(a?.from || 0) - Number(b?.from || 0),
+                                      ),
+                                    },
+                                    {
+                                      prefix: "Ночь",
+                                      title: "Ночная смена",
+                                      icon: <Moon className="h-3.5 w-3.5 text-indigo-400" />,
+                                      list: [...(sb.night_thresholds || [])].sort(
+                                        (a: any, b: any) => Number(a?.from || 0) - Number(b?.from || 0),
+                                      ),
+                                    },
+                                  ]
+                                    .filter((g) => g.list.length > 0)
+                                    .map((group) => (
+                                      <div key={group.prefix} className="space-y-1">
+                                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                                          {group.icon}
+                                          <span>{group.title}</span>
+                                        </div>
+                                        <div className="space-y-1">
+                                          {group.list.map((t: any, ti: number) => {
+                                            const baseLabel = t.label || `Ступень ${ti + 1}`;
+                                            const countReached =
+                                              sb.threshold_counts?.[`${group.prefix} · ${baseLabel}`] || 0;
+                                            return (
+                                              <div
+                                                key={ti}
+                                                className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-md bg-background/50 border border-border/30 gap-2"
+                                              >
+                                                <div className="min-w-0">
+                                                  <span className="font-medium text-foreground">
+                                                    {baseLabel} (от {formatCurrency(t.from || 0)})
+                                                  </span>
+                                                  {countReached > 0 && (
+                                                    <span className="ml-1.5 text-[10px] text-emerald-400 font-semibold">
+                                                      • {countReached} раз
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                <span className="font-bold text-foreground shrink-0 whitespace-nowrap">
+                                                  {t.percent
+                                                    ? `${t.percent}%`
+                                                    : formatCurrency(t.amount || t.bonus || 0)}
+                                                </span>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    ))}
+                                </div>
                               )}
+
+                              {hasDayNightFlat && (
+                                <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-border/30">
+                                  <div className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-md bg-background/50 border border-border/30">
+                                    <span className="flex items-center gap-1 text-muted-foreground font-medium">
+                                      <Sun className="h-3 w-3 text-orange-400" />
+                                      День
+                                    </span>
+                                    <span className="font-bold text-foreground">
+                                      {Number(sb.day_percent ?? 0)}%
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-md bg-background/50 border border-border/30">
+                                    <span className="flex items-center gap-1 text-muted-foreground font-medium">
+                                      <Moon className="h-3 w-3 text-indigo-400" />
+                                      Ночь
+                                    </span>
+                                    <span className="font-bold text-foreground">
+                                      {Number(sb.night_percent ?? 0)}%
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
+
+                              {!hasDayNightThresholds &&
+                                !hasDayNightFlat &&
+                                sortedThresholds.length > 0 && (
+                                  <div className="space-y-1 pt-2 border-t border-border/30">
+                                    {sortedThresholds.map((t: any, ti: number) => {
+                                      const baseLabel = t.label || `Ступень ${ti + 1}`;
+                                      const countReached = sb.threshold_counts?.[baseLabel] || 0;
+                                      return (
+                                        <div
+                                          key={ti}
+                                          className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-md bg-background/50 border border-border/30 gap-2"
+                                        >
+                                          <div className="min-w-0">
+                                            <span className="font-medium text-foreground">
+                                              {baseLabel} (от {formatCurrency(t.from || 0)})
+                                            </span>
+                                            {countReached > 0 && (
+                                              <span className="ml-1.5 text-[10px] text-emerald-400 font-semibold">
+                                                • {countReached} раз
+                                              </span>
+                                            )}
+                                          </div>
+                                          <span className="font-bold text-foreground shrink-0 whitespace-nowrap">
+                                            {t.percent
+                                              ? `${t.percent}%`
+                                              : formatCurrency(t.amount || t.bonus || 0)}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
 
                       {/* Empty state when nothing is configured */}
                       {(!emp.period_bonuses || emp.period_bonuses.length === 0) &&
