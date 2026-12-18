@@ -27,8 +27,8 @@ export interface ShiftFillSettings {
 export const DEFAULT_SHIFT_FILL_TEMPLATES: ShiftFillTemplate[] = [
   {
     id: "fav_seat",
-    title: "Свободен любимый ПК",
-    text: "Привет, {Имя}! Сегодня свободен твой любимый {Любимый_ПК} в зоне {Любимая_Зона} — придержать для тебя бронь?",
+    title: "Приглашение на любимый ПК",
+    text: "Привет, {Имя}! Давно тебя не видели — придержать для тебя {Любимый_ПК} в зоне {Любимая_Зона} на сегодня?",
   },
   {
     id: "zone_invite",
