@@ -19,6 +19,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { EscalationBotsCard } from "./EscalationBotsCard";
 
 type ChannelType = "WHATSAPP" | "TELEGRAM" | "MAX";
 
@@ -760,6 +761,9 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
             </div>
           </label>
         </div>
+
+        {/* Escalation Notification Bots (Telegram & MAX) */}
+        <EscalationBotsCard clubId={clubId} />
 
         {/* DEDICATED PRICE WINDOW WITH AI PARSER */}
         <div className="rounded-2xl border border-indigo-200 bg-indigo-50/30 p-4 sm:p-5 space-y-3">
