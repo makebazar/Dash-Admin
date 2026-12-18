@@ -93,17 +93,56 @@ interface GuestCardProfile {
   totalSpent?: number;
   balance?: number;
   bonusBalance?: number;
+  bonusAccrued?: number;
+  bonusSpent?: number;
   visits?: number;
   playedHours?: number;
+  hourlyYield?: number;
   daysSince?: number | null;
+  lastAuth?: string | null;
   favoriteZone?: string;
   favoriteSeat?: string;
   favoriteTariff?: string;
   preferredTime?: string;
   favoriteDay?: string;
+  topDays?: string[];
+  dayPattern?: string;
+  gamerPersona?: string;
+  nightSessionsCount?: number;
+  packageCount?: number;
+  packageSpentRub?: number;
+  packageSpentBonus?: number;
+  spentShop?: number;
+  topupAdmin?: number;
+  topupLK?: number;
+  topupApp?: number;
+  topSeats?: string[];
   topZones?: Array<{ zone: string; sessions: number; hours: number }>;
   topSeatsDetailed?: Array<{ seat: string; zone: string; count: number }>;
 }
+
+const PERSONA_LABELS: Record<string, string> = {
+  night_owl: "Ночной игрок",
+  console: "Консольщик",
+  bootcamp: "Буткемп",
+  vip: "VIP-зона",
+};
+
+const DAY_PATTERN_LABELS: Record<string, string> = {
+  weekend: "Выходные",
+  weekday: "Будни",
+  mixed: "Все дни",
+};
+
+const SHORT_DAY_MAP: Record<string, string> = {
+  Понедельник: "Пн",
+  Вторник: "Вт",
+  Среда: "Ср",
+  Четверг: "Чт",
+  Пятница: "Пт",
+  Суббота: "Сб",
+  Воскресенье: "Вс",
+};
 
 const CHANNEL_BADGE: Record<string, string> = {
   WHATSAPP:
@@ -1023,6 +1062,18 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                         <Crown className="h-3 w-3" /> VIP-кит
                       </span>
                     )}
+                    {guestCard.profile.gamerPersona &&
+                      PERSONA_LABELS[guestCard.profile.gamerPersona] && (
+                        <span className="inline-flex items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300">
+                          {PERSONA_LABELS[guestCard.profile.gamerPersona]}
+                        </span>
+                      )}
+                    {guestCard.profile.dayPattern &&
+                      DAY_PATTERN_LABELS[guestCard.profile.dayPattern] && (
+                        <span className="inline-flex items-center rounded-lg border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          {DAY_PATTERN_LABELS[guestCard.profile.dayPattern]}
+                        </span>
+                      )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -1045,93 +1096,237 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
                   {/* Zones & PCs */}
                   <div className="rounded-xl border border-border bg-background/40 p-3 space-y-2">
-                    <div className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
-                      <Monitor className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
-                      Любимые зоны и ПК
+                    <div className="text-[11px] font-semibold text-foreground flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Monitor className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+                        Любимые зоны и ПК
+                      </span>
+                      <span className="text-[9px] font-medium text-indigo-600 dark:text-indigo-400">
+                        передано в AI
+                      </span>
                     </div>
                     {guestCard.profile.topZones && guestCard.profile.topZones.length > 0 ? (
-                      <div className="space-y-1">
-                        {guestCard.profile.topZones.map((z) => (
-                          <div key={z.zone} className="flex items-center justify-between text-[11px]">
-                            <span className="font-medium text-foreground">{z.zone}</span>
-                            <span className="text-muted-foreground">
-                              {z.hours} ч · {z.sessions} сесс.
-                            </span>
-                          </div>
-                        ))}
+                      <div className="space-y-1.5">
+                        {(() => {
+                          const maxH = Math.max(
+                            ...guestCard.profile.topZones!.map((z) => z.hours || 0),
+                            1
+                          );
+                          return guestCard.profile.topZones!.slice(0, 4).map((z) => (
+                            <div key={z.zone} className="space-y-0.5">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-medium text-foreground truncate pr-2">
+                                  {z.zone}
+                                </span>
+                                <span className="text-muted-foreground shrink-0">
+                                  {Math.round(z.hours * 10) / 10} ч · {z.sessions} сесс.
+                                </span>
+                              </div>
+                              <div className="h-1 w-full rounded-full bg-muted overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-indigo-500/70"
+                                  style={{
+                                    width: `${Math.max(10, Math.round(((z.hours || 0) / maxH) * 100))}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ));
+                        })()}
                       </div>
                     ) : (
                       <div className="text-[11px] text-muted-foreground">
-                        Зона: <b className="text-foreground">{guestCard.profile.favoriteZone || "Не определена"}</b>
+                        Зона:{" "}
+                        <b className="text-foreground">
+                          {guestCard.profile.favoriteZone || "Не определена"}
+                        </b>
                       </div>
                     )}
 
                     {guestCard.profile.topSeatsDetailed &&
-                      guestCard.profile.topSeatsDetailed.length > 0 && (
-                        <div className="flex flex-wrap gap-1 pt-1 border-t border-border/60">
-                          {guestCard.profile.topSeatsDetailed.map((s) => (
-                            <span
-                              key={s.seat}
-                              className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
-                            >
-                              {s.seat} ({s.count})
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                    guestCard.profile.topSeatsDetailed.length > 0 ? (
+                      <div className="flex flex-wrap gap-1 pt-1.5 border-t border-border/60">
+                        {guestCard.profile.topSeatsDetailed.slice(0, 6).map((s) => (
+                          <span
+                            key={s.seat}
+                            title={s.zone ? `Зона: ${s.zone}` : undefined}
+                            className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
+                          >
+                            {s.seat} ({s.count})
+                          </span>
+                        ))}
+                      </div>
+                    ) : guestCard.profile.topSeats && guestCard.profile.topSeats.length > 0 ? (
+                      <div className="flex flex-wrap gap-1 pt-1.5 border-t border-border/60">
+                        {guestCard.profile.topSeats.slice(0, 6).map((seat) => (
+                          <span
+                            key={seat}
+                            className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
+                          >
+                            {seat}
+                          </span>
+                        ))}
+                      </div>
+                    ) : guestCard.profile.favoriteSeat ? (
+                      <div className="pt-1 border-t border-border/60 text-[11px] text-muted-foreground">
+                        Любимый ПК:{" "}
+                        <b className="text-foreground">{guestCard.profile.favoriteSeat}</b>
+                      </div>
+                    ) : null}
                   </div>
 
-                  {/* Habits */}
-                  <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-1 text-[11px] text-muted-foreground">
-                    <div className="flex items-center justify-between">
+                  {/* Activity & Habits */}
+                  <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-1.5 text-[11px] text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2">
                       <span>Визиты / Часы:</span>
-                      <span className="font-semibold text-foreground">
+                      <span className="font-semibold text-foreground text-right">
                         {guestCard.profile.visits ?? 0} виз.
                         {guestCard.profile.playedHours
                           ? ` · ${Math.round(guestCard.profile.playedHours * 10) / 10} ч`
                           : ""}
                       </span>
                     </div>
+                    {guestCard.profile.visits &&
+                    guestCard.profile.visits > 0 &&
+                    guestCard.profile.playedHours &&
+                    guestCard.profile.playedHours > 0 ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Ср. сессия:</span>
+                        <span className="font-semibold text-foreground">
+                          ~{Math.round((guestCard.profile.playedHours / guestCard.profile.visits) * 10) / 10} ч
+                        </span>
+                      </div>
+                    ) : null}
                     {guestCard.profile.visits && guestCard.profile.visits > 0 ? (
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span>Средний чек:</span>
                         <span className="font-semibold text-foreground">
                           {Math.round(
                             (guestCard.profile.totalSpent || 0) / guestCard.profile.visits
                           ).toLocaleString("ru")}{" "}
                           ₽
+                          {guestCard.profile.hourlyYield
+                            ? ` (${Math.round(guestCard.profile.hourlyYield)} ₽/ч)`
+                            : ""}
                         </span>
                       </div>
                     ) : null}
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1">
-                        <Clock className="h-3 w-3" /> Не был дней:
+                        <Clock className="h-3 w-3" /> Последний визит:
                       </span>
-                      <span className="font-semibold text-foreground">
-                        {guestCard.profile.daysSince ?? "—"}
+                      <span className="font-semibold text-foreground text-right">
+                        {guestCard.profile.lastAuth
+                          ? new Date(guestCard.profile.lastAuth).toLocaleDateString("ru-RU")
+                          : "—"}
+                        {guestCard.profile.daysSince !== null &&
+                        guestCard.profile.daysSince !== undefined
+                          ? ` (${guestCard.profile.daysSince} дн.)`
+                          : ""}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span>Любимое время:</span>
-                      <span className="font-semibold text-foreground">
+                      <span className="font-semibold text-foreground text-right">
                         {guestCard.profile.preferredTime
                           ? TIME_LABELS[guestCard.profile.preferredTime] || guestCard.profile.preferredTime
                           : "—"}
+                        {guestCard.profile.nightSessionsCount &&
+                        guestCard.profile.nightSessionsCount > 0
+                          ? ` · ночей: ${guestCard.profile.nightSessionsCount}`
+                          : ""}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span>Любимый день:</span>
-                      <span className="font-semibold text-foreground">
-                        {guestCard.profile.favoriteDay || "—"}
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Любимые дни:</span>
+                      <span className="font-semibold text-foreground text-right">
+                        {guestCard.profile.topDays && guestCard.profile.topDays.length > 0
+                          ? guestCard.profile.topDays
+                              .slice(0, 3)
+                              .map((d) => SHORT_DAY_MAP[d] || d)
+                              .join(", ")
+                          : guestCard.profile.favoriteDay || "—"}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span>Тариф:</span>
-                      <span className="font-semibold text-foreground truncate max-w-[140px]">
+                      <span
+                        className="font-semibold text-foreground truncate max-w-[160px] text-right"
+                        title={guestCard.profile.favoriteTariff || undefined}
+                      >
                         {guestCard.profile.favoriteTariff || "—"}
+                        {guestCard.profile.packageCount && guestCard.profile.packageCount > 0
+                          ? ` (${guestCard.profile.packageCount} пак.)`
+                          : ""}
                       </span>
                     </div>
                   </div>
+
+                  {/* Finance, Bar & Topups */}
+                  {((guestCard.profile.spentShop || 0) > 0 ||
+                    (guestCard.profile.packageSpentRub || 0) > 0 ||
+                    (guestCard.profile.topupAdmin || 0) +
+                      (guestCard.profile.topupLK || 0) +
+                      (guestCard.profile.topupApp || 0) >
+                      0 ||
+                    (guestCard.profile.bonusSpent || 0) > 0) && (
+                    <div className="rounded-xl border border-border bg-background/40 p-3 space-y-1.5 text-[11px] text-muted-foreground">
+                      <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Финансы и бар
+                      </div>
+                      {(guestCard.profile.spentShop || 0) > 0 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Бар / магазин:</span>
+                          <span className="font-semibold text-foreground">
+                            {Math.round(guestCard.profile.spentShop || 0).toLocaleString("ru")} ₽
+                          </span>
+                        </div>
+                      )}
+                      {(guestCard.profile.packageSpentRub || 0) > 0 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Пакеты:</span>
+                          <span className="font-semibold text-foreground">
+                            {Math.round(guestCard.profile.packageSpentRub || 0).toLocaleString("ru")} ₽
+                            {(guestCard.profile.packageSpentBonus || 0) > 0
+                              ? ` + ${Math.round(guestCard.profile.packageSpentBonus || 0)} б.`
+                              : ""}
+                          </span>
+                        </div>
+                      )}
+                      {((guestCard.profile.bonusAccrued || 0) > 0 ||
+                        (guestCard.profile.bonusSpent || 0) > 0) && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Бонусы (нач. / спис.):</span>
+                          <span className="font-semibold text-foreground">
+                            {Math.round(guestCard.profile.bonusAccrued || 0)} /{" "}
+                            {Math.round(guestCard.profile.bonusSpent || 0)} б.
+                          </span>
+                        </div>
+                      )}
+                      {(guestCard.profile.topupAdmin || 0) +
+                        (guestCard.profile.topupLK || 0) +
+                        (guestCard.profile.topupApp || 0) >
+                        0 && (
+                        <div className="pt-1 border-t border-border/60 flex flex-wrap gap-1 text-[10px]">
+                          {(guestCard.profile.topupAdmin || 0) > 0 && (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-foreground/85">
+                              Касса: {Math.round(guestCard.profile.topupAdmin || 0).toLocaleString("ru")} ₽
+                            </span>
+                          )}
+                          {(guestCard.profile.topupLK || 0) > 0 && (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-foreground/85">
+                              ЛК: {Math.round(guestCard.profile.topupLK || 0).toLocaleString("ru")} ₽
+                            </span>
+                          )}
+                          {(guestCard.profile.topupApp || 0) > 0 && (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-foreground/85">
+                              Прил.: {Math.round(guestCard.profile.topupApp || 0).toLocaleString("ru")} ₽
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
