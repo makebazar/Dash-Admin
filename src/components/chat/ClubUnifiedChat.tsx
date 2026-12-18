@@ -18,9 +18,11 @@ import {
   Wallet,
   Crown,
   Plus,
+  UserPlus,
   X,
 } from "lucide-react";
 import { ClubChatWorkspace } from "./ClubChatWorkspace";
+import { ShiftFillPanel } from "./ShiftFillPanel";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -117,7 +119,7 @@ const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
 };
 
 export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:h-screen" }: Props) {
-  const [mode, setMode] = useState<"team" | "guests" | "escalations">("team");
+  const [mode, setMode] = useState<"team" | "guests" | "escalations" | "shift_fill">("team");
 
   // Guest chats state
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
@@ -505,6 +507,19 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
               </span>
             )}
           </button>
+
+          <button
+            onClick={() => setMode("shift_fill")}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
+              mode === "shift_fill"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-100"
+            )}
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            Заполнить зал
+          </button>
         </div>
 
         {mode === "guests" && (
@@ -532,6 +547,9 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           <ClubChatWorkspace clubId={clubId} backHref={backHref} heightClassName="h-full" />
         </div>
       )}
+
+      {/* MODE 4: SHIFT FILL (Заполнить зал) */}
+      {mode === "shift_fill" && <ShiftFillPanel clubId={clubId} />}
 
       {/* MODE 2: GUEST CHATS (WA / TG / MAX) + CRM CARD */}
       {mode === "guests" && (

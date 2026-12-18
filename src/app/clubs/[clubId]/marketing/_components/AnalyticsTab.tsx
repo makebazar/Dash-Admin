@@ -118,6 +118,7 @@ export function AnalyticsTab({ analytics, dateFilter, onDateFilterChange }: Prop
   const [selectedPersona, setSelectedPersona] = useState<string>("all");
   const [selectedTime, setSelectedTime] = useState<string>("all");
   const [selectedDayPattern, setSelectedDayPattern] = useState<string>("all");
+  const [selectedExactDay, setSelectedExactDay] = useState<string>("all");
 
   const datasetFrom = analytics?.datasetDateFrom || analytics?.reportDateFrom;
   const datasetTo = analytics?.datasetDateTo || analytics?.reportDateTo;
@@ -351,6 +352,14 @@ export function AnalyticsTab({ analytics, dateFilter, onDateFilterChange }: Prop
       list = list.filter((p) => p.dayPattern === selectedDayPattern);
     }
 
+    if (selectedExactDay !== "all") {
+      list = list.filter(
+        (p) =>
+          p.favoriteDay === selectedExactDay ||
+          (Array.isArray(p.topDays) && p.topDays.includes(selectedExactDay))
+      );
+    }
+
     if (search.trim()) {
       const q = search.toLowerCase().trim();
       list = list.filter(
@@ -409,7 +418,7 @@ export function AnalyticsTab({ analytics, dateFilter, onDateFilterChange }: Prop
       }
       return 0;
     });
-  }, [analytics, viewMode, search, sortRules, bonusHeavyClients, minSpent, selectedZone, selectedPersona, selectedTime]);
+  }, [analytics, viewMode, search, sortRules, bonusHeavyClients, minSpent, selectedZone, selectedPersona, selectedTime, selectedDayPattern, selectedExactDay]);
 
   const totalBonusOnHands = useMemo(() => {
     if (!analytics) return 0;
@@ -852,7 +861,7 @@ export function AnalyticsTab({ analytics, dateFilter, onDateFilterChange }: Prop
             </div>
 
             {/* Preferred Day Pattern Filter */}
-            <div className="flex items-center gap-1 border-l pl-3 border-slate-200">
+            <div className="flex items-center gap-1 border-l pl-3 border-slate-200 flex-wrap">
               <span className="text-[11px] text-slate-400 font-medium mr-0.5">Дни:</span>
               {[
                 { id: "all", label: "Все" },
@@ -873,6 +882,20 @@ export function AnalyticsTab({ analytics, dateFilter, onDateFilterChange }: Prop
                   {opt.label}
                 </button>
               ))}
+              <select
+                value={selectedExactDay}
+                onChange={(e) => setSelectedExactDay(e.target.value)}
+                className="ml-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700"
+              >
+                <option value="all">День: любой</option>
+                <option value="Понедельник">Пн</option>
+                <option value="Вторник">Вт</option>
+                <option value="Среда">Ср</option>
+                <option value="Четверг">Чт</option>
+                <option value="Пятница">Пт</option>
+                <option value="Суббота">Сб</option>
+                <option value="Воскресенье">Вс</option>
+              </select>
             </div>
           </div>
 
@@ -1256,28 +1279,40 @@ export function AnalyticsTab({ analytics, dateFilter, onDateFilterChange }: Prop
                             </td>
                           );
 
-                        case "favoriteDay":
+                        case "favoriteDay": {
+                          const shortDayMap: Record<string, string> = {
+                            Понедельник: "Пн",
+                            Вторник: "Вт",
+                            Среда: "Ср",
+                            Четверг: "Чт",
+                            Пятница: "Пт",
+                            Суббота: "Сб",
+                            Воскресенье: "Вс",
+                          };
+                          const shortD = client.favoriteDay
+                            ? shortDayMap[client.favoriteDay] || client.favoriteDay.slice(0, 2)
+                            : "";
                           return (
                             <td key={col.id} className="py-3 px-3.5 whitespace-nowrap">
                               {client.dayPattern === "weekend" ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-blue-50/80 text-blue-700 border border-blue-200/60">
                                   <span>Выходные</span>
-                                  {client.favoriteDay && (
-                                    <span className="text-[10px] text-blue-500 font-normal">({client.favoriteDay.slice(0, 2)})</span>
+                                  {shortD && (
+                                    <span className="text-[10px] text-blue-500 font-normal">({shortD})</span>
                                   )}
                                 </span>
                               ) : client.dayPattern === "weekday" ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-teal-50/80 text-teal-700 border border-teal-200/60">
                                   <span>Будни</span>
-                                  {client.favoriteDay && (
-                                    <span className="text-[10px] text-teal-600 font-normal">({client.favoriteDay.slice(0, 2)})</span>
+                                  {shortD && (
+                                    <span className="text-[10px] text-teal-600 font-normal">({shortD})</span>
                                   )}
                                 </span>
                               ) : client.dayPattern === "mixed" ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
                                   <span>Смешанные</span>
-                                  {client.favoriteDay && (
-                                    <span className="text-[10px] text-slate-500 font-normal">({client.favoriteDay.slice(0, 2)})</span>
+                                  {shortD && (
+                                    <span className="text-[10px] text-slate-500 font-normal">({shortD})</span>
                                   )}
                                 </span>
                               ) : (
@@ -1285,6 +1320,7 @@ export function AnalyticsTab({ analytics, dateFilter, onDateFilterChange }: Prop
                               )}
                             </td>
                           );
+                        }
 
                         case "topupAdmin":
                           return (

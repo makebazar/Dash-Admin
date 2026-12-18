@@ -19,10 +19,12 @@ import {
   Sparkles,
   Save,
   ShieldAlert,
+  Users,
   X,
 } from "lucide-react";
 import { normalizePhone } from "./segmentation";
 import { AiClubSettingsSection } from "./AiClubSettingsSection";
+import { ShiftFillSettingsSection } from "./ShiftFillSettingsSection";
 
 type ChannelType = "WHATSAPP" | "TELEGRAM" | "MAX";
 type AccountStatus =
@@ -163,7 +165,7 @@ function QrPreview({ value }: { value: string }) {
 }
 
 export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Props) {
-  const [section, setSection] = useState<"accounts" | "ai" | "blacklist">("accounts");
+  const [section, setSection] = useState<"accounts" | "ai" | "shift_fill" | "blacklist">("accounts");
 
   // --- Accounts state ---
   const [accounts, setAccounts] = useState<ChannelAccount[]>([]);
@@ -484,6 +486,17 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
             AI-ассистент
           </button>
           <button
+            onClick={() => setSection("shift_fill")}
+            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              section === "shift_fill"
+                ? "bg-slate-900 text-white"
+                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            Заполнение зала (Админы)
+          </button>
+          <button
             onClick={() => setSection("blacklist")}
             className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
               section === "blacklist"
@@ -722,6 +735,9 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
 
       {/* SECTION 2: AI ASSISTANT */}
       {section === "ai" && <AiClubSettingsSection clubId={clubId} />}
+
+      {/* SECTION 2B: SHIFT FILL (ADMINS) */}
+      {section === "shift_fill" && <ShiftFillSettingsSection clubId={clubId} />}
 
       {/* SECTION 3: BLACKLIST */}
       {section === "blacklist" && (
