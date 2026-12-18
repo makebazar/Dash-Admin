@@ -2,11 +2,21 @@
 
 import { useState, useRef } from "react";
 import * as XLSX from "xlsx";
-import { Upload, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2, Sparkles, Clock, Wallet, Users, Trash2, ArrowRight } from "lucide-react";
+import {
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Clock,
+  Users,
+  Trash2,
+  ArrowRight,
+  Gamepad2,
+  AlertTriangle,
+  Send,
+  BarChart3,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isSummaryReportFile, isTransactionFile, isPackagesFile } from "./segmentation";
-import { Gamepad2 } from "lucide-react";
-
+import { isSummaryReportFile, isPackagesFile } from "./segmentation";
 import { SnapshotsManager } from "./SnapshotsManager";
 import type { SnapshotFull } from "./types";
 import type { ClubAnalytics } from "./segmentation";
@@ -21,10 +31,6 @@ interface Props {
   guestFileName: string | null;
   setGuestData: (rows: Record<string, unknown>[] | null, name: string | null) => void;
 
-  txRows: Record<string, unknown>[] | null;
-  txFileName: string | null;
-  setTxData: (rows: Record<string, unknown>[] | null, name: string | null) => void;
-
   summaryRows: Record<string, unknown>[] | null;
   summaryFileName: string | null;
   setSummaryData: (rows: Record<string, unknown>[] | null, name: string | null) => void;
@@ -34,15 +40,15 @@ interface Props {
   setPackageData: (rows: Record<string, unknown>[] | null, name: string | null) => void;
 
   onGoToAnalytics: () => void;
+  onGoToBroadcasts?: () => void;
+  onGoToAttribution?: () => void;
   onClearAll: () => void;
 }
 
-// Robust CSV parser supporting quotes, escaped double quotes (""), and auto-detected delimiter (; or ,)
 function parseCSVRobust(text: string): Record<string, unknown>[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length < 2) return [];
 
-  // Detect delimiter from first non-empty line
   const delim = lines[0].includes(";") ? ";" : ",";
 
   const parseRow = (rowStr: string): string[] => {
@@ -125,9 +131,6 @@ export function UploadTab({
   guestRows,
   guestFileName,
   setGuestData,
-  txRows,
-  txFileName,
-  setTxData,
   summaryRows,
   summaryFileName,
   setSummaryData,
@@ -135,17 +138,19 @@ export function UploadTab({
   packageFileName,
   setPackageData,
   onGoToAnalytics,
+  onGoToBroadcasts,
+  onGoToAttribution,
   onClearAll,
 }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const guestInputRef = useRef<HTMLInputElement>(null);
-  const txInputRef = useRef<HTMLInputElement>(null);
   const summaryInputRef = useRef<HTMLInputElement>(null);
   const packageInputRef = useRef<HTMLInputElement>(null);
 
-  const totalLoadedFiles = [guestRows, txRows, summaryRows, packageRows].filter(Boolean).length;
+  const totalLoadedFiles = [guestRows, summaryRows, packageRows].filter(Boolean).length;
+  const unmappedPcs = analytics?.unmappedPcs || [];
 
   const processFiles = async (files: FileList | File[]) => {
     setError(null);
@@ -159,8 +164,6 @@ export function UploadTab({
           setSummaryData(rows, file.name);
         } else if (isPackagesFile(rows)) {
           setPackageData(rows, file.name);
-        } else if (isTransactionFile(rows)) {
-          setTxData(rows, file.name);
         } else {
           setGuestData(rows, file.name);
         }
@@ -178,27 +181,27 @@ export function UploadTab({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900">
-              Загрузка отчетов Langame
+              Загрузка отчётов Langame
             </h2>
             <p className="text-slate-500 text-xs sm:text-sm mt-1 font-medium">
-              Загрузите один или несколько отчетов. Система сопоставит их по номерам телефонов в единый массив.
+              Загрузите 1–3 отчёта. Система объединит их по номеру телефона и привяжет ПК к реальным зонам клуба.
             </p>
           </div>
 
           {totalLoadedFiles > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 onClick={onClearAll}
                 className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors border border-slate-200 shadow-xs"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Сбросить всё</span>
+                <span>Сбросить</span>
               </button>
               <button
                 onClick={onGoToAnalytics}
                 className="flex items-center gap-2 px-4 py-2 text-xs font-medium bg-black hover:bg-slate-800 text-white rounded-xl shadow-xs transition-all"
               >
-                <span>Смотреть аналитику ({totalLoadedFiles}/4)</span>
+                <span>Гости ({totalLoadedFiles}/3)</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -212,12 +215,12 @@ export function UploadTab({
           </div>
         )}
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Слот 1: Сводный операционный отчет (3-я таблица) */}
+        <div className="grid md:grid-cols-3 gap-4">
+          {/* Слот 1: Анализ посещаемости */}
           <div
             onClick={() => summaryInputRef.current?.click()}
             className={cn(
-              "border-2 border-dashed rounded-2xl p-5 flex flex-col items-center justify-between gap-3 cursor-pointer transition-all min-h-[210px] relative group",
+              "border-2 border-dashed rounded-2xl p-5 flex flex-col items-center justify-between gap-3 cursor-pointer transition-all min-h-[200px] relative group",
               summaryRows
                 ? "border-violet-400 bg-violet-50/60"
                 : "border-slate-200 hover:border-violet-300 hover:bg-violet-50/30"
@@ -242,7 +245,7 @@ export function UploadTab({
                 1. Анализ посещаемости клуба/сети
               </span>
               <span className="text-[11px] text-slate-500 mt-1 block">
-                Langame: Аналитика → Анализ посещаемости клуба/сети
+                Даёт реальные траты (LTV), визиты и часы
               </span>
               {summaryFileName && (
                 <span className="text-[10px] text-slate-400 mt-0.5 block truncate max-w-[220px] mx-auto font-mono">
@@ -252,20 +255,20 @@ export function UploadTab({
             </div>
             {summaryRows ? (
               <span className="text-[11px] font-medium bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
-                ✓ Загружено ({summaryRows.length.toLocaleString("ru")} строк)
+                ✓ {summaryRows.length.toLocaleString("ru")} строк
               </span>
             ) : (
               <span className="text-[11px] font-medium bg-slate-100 text-slate-600 px-3 py-1 rounded-full">
-                Нажмите для выбора
+                Выбрать файл
               </span>
             )}
           </div>
 
-          {/* Слот 2: База гостей (Статистика и балансы гостей) */}
+          {/* Слот 2: База гостей и балансы */}
           <div
             onClick={() => guestInputRef.current?.click()}
             className={cn(
-              "border-2 border-dashed rounded-2xl p-5 flex flex-col items-center justify-between gap-3 cursor-pointer transition-all min-h-[210px] relative group",
+              "border-2 border-dashed rounded-2xl p-5 flex flex-col items-center justify-between gap-3 cursor-pointer transition-all min-h-[200px] relative group",
               guestRows
                 ? "border-emerald-400 bg-emerald-50/60"
                 : "border-slate-200 hover:border-slate-300 hover:bg-slate-50/50"
@@ -290,7 +293,7 @@ export function UploadTab({
                 2. Статистика и балансы гостей
               </span>
               <span className="text-[11px] text-slate-500 mt-1 block">
-                Langame: Работа с гостями → Статистика и балансы гостей
+                Даёт телефоны, имена, балансы, бонусы и дату визита
               </span>
               {guestFileName && (
                 <span className="text-[10px] text-slate-400 mt-0.5 block truncate max-w-[220px] mx-auto font-mono">
@@ -300,68 +303,20 @@ export function UploadTab({
             </div>
             {guestRows ? (
               <span className="text-[11px] font-medium bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
-                ✓ Загружено ({guestRows.length.toLocaleString("ru")} строк)
+                ✓ {guestRows.length.toLocaleString("ru")} строк
               </span>
             ) : (
               <span className="text-[11px] font-medium bg-slate-100 text-slate-600 px-3 py-1 rounded-full">
-                Нажмите для выбора
+                Выбрать файл
               </span>
             )}
           </div>
 
-          {/* Слот 3: Лог ручных начислений/списаний */}
-          <div
-            onClick={() => txInputRef.current?.click()}
-            className={cn(
-              "border-2 border-dashed rounded-2xl p-5 flex flex-col items-center justify-between gap-3 cursor-pointer transition-all min-h-[210px] relative group",
-              txRows
-                ? "border-emerald-400 bg-emerald-50/60"
-                : "border-slate-200 hover:border-slate-300 hover:bg-slate-50/50"
-            )}
-          >
-            <input
-              ref={txInputRef}
-              type="file"
-              accept=".csv,.xlsx,.xls"
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files?.length) processFiles(e.target.files);
-              }}
-            />
-            {txRows ? (
-              <CheckCircle2 className="w-8 h-8 text-emerald-600" />
-            ) : (
-              <Wallet className="w-8 h-8 text-slate-400 group-hover:text-slate-600 transition-colors" />
-            )}
-            <div className="text-center">
-              <span className="font-semibold text-xs text-slate-900 block">
-                3. Лог ручных начислений/списаний
-              </span>
-              <span className="text-[11px] text-slate-500 mt-1 block">
-                Langame: Работа с гостями → Лог ручных начислений/списаний
-              </span>
-              {txFileName && (
-                <span className="text-[10px] text-slate-400 mt-0.5 block truncate max-w-[220px] mx-auto font-mono">
-                  {txFileName}
-                </span>
-              )}
-            </div>
-            {txRows ? (
-              <span className="text-[11px] font-medium bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
-                ✓ Загружено ({txRows.length.toLocaleString("ru")} строк)
-              </span>
-            ) : (
-              <span className="text-[11px] font-medium bg-slate-100 text-slate-600 px-3 py-1 rounded-full">
-                Нажмите для выбора
-              </span>
-            )}
-          </div>
-
-          {/* Слот 4: Покупка пакетов */}
+          {/* Слот 3: Покупка пакетов */}
           <div
             onClick={() => packageInputRef.current?.click()}
             className={cn(
-              "border-2 border-dashed rounded-2xl p-5 flex flex-col items-center justify-between gap-3 cursor-pointer transition-all min-h-[210px] relative group",
+              "border-2 border-dashed rounded-2xl p-5 flex flex-col items-center justify-between gap-3 cursor-pointer transition-all min-h-[200px] relative group",
               packageRows
                 ? "border-emerald-400 bg-emerald-50/60"
                 : "border-slate-200 hover:border-slate-300 hover:bg-slate-50/50"
@@ -383,10 +338,10 @@ export function UploadTab({
             )}
             <div className="text-center">
               <span className="font-semibold text-xs text-slate-900 block">
-                4. Покупка пакетов
+                3. Покупка пакетов
               </span>
               <span className="text-[11px] text-slate-500 mt-1 block">
-                Langame: Аналитика → Покупка пакетов
+                Определяет любимые ПК, зоны, тарифы, дни и время игры
               </span>
               {packageFileName && (
                 <span className="text-[10px] text-slate-400 mt-0.5 block truncate max-w-[220px] mx-auto font-mono">
@@ -396,11 +351,11 @@ export function UploadTab({
             </div>
             {packageRows ? (
               <span className="text-[11px] font-medium bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
-                ✓ Загружено ({packageRows.length.toLocaleString("ru")} строк)
+                ✓ {packageRows.length.toLocaleString("ru")} строк
               </span>
             ) : (
               <span className="text-[11px] font-medium bg-slate-100 text-slate-600 px-3 py-1 rounded-full">
-                Нажмите для выбора
+                Выбрать файл
               </span>
             )}
           </div>
@@ -418,23 +373,97 @@ export function UploadTab({
           {loading ? (
             <div className="flex items-center justify-center gap-2 text-violet-600 font-bold py-2">
               <Loader2 className="w-5 h-5 animate-spin" />
-              <span>Обработка файлов и объединение в единый массив…</span>
+              <span>Обработка файлов и сопоставление с зонами клуба…</span>
             </div>
           ) : (
             <div>
-              <p className="font-bold text-slate-700">💡 Можно выделить и перетащить сразу все 4 файла сюда</p>
-              <p className="text-[11px] text-slate-400">Парсер сам поймет структуру каждого отчета, сопоставит ПК с зонами клуба и исключит бонусы из выручки.</p>
+              <p className="font-bold text-slate-700">
+                Можно выделить и перетащить сразу все 3 файла сюда
+              </p>
+              <p className="text-[11px] text-slate-400">
+                После загрузки обязательно сохраните срез ниже — тогда данные появятся в Рассылках, Сквозной аналитике и карточках гостей в Чате.
+              </p>
             </div>
           )}
         </div>
+
+        {/* Unmapped PCs honest warning */}
+        {unmappedPcs.length > 0 && (
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <div className="space-y-1">
+              <div className="font-semibold">
+                {unmappedPcs.length} ПК из отчёта не найдены в разделе «Оборудование» клуба
+              </div>
+              <div className="text-amber-700">
+                Для них зона указана как «Не определена». Проверьте названия этих рабочих мест в «Оборудовании»:{" "}
+                <span className="font-mono font-semibold">{unmappedPcs.slice(0, 15).join(", ")}</span>
+                {unmappedPcs.length > 15 ? ` и ещё ${unmappedPcs.length - 15}` : ""}.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Post-snapshot next actions */}
+        {analytics && (
+          <div className="grid gap-3 md:grid-cols-3 border-t border-slate-100 pt-5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-medium text-slate-500">Остывают (15–30 дн.)</div>
+                <div className="text-xl font-bold text-amber-600 mt-0.5">
+                  {analytics.coolingCount.toLocaleString("ru")} гостей
+                </div>
+              </div>
+              {onGoToBroadcasts && (
+                <button
+                  onClick={onGoToBroadcasts}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:underline"
+                >
+                  <Send className="h-3.5 w-3.5" /> Запустить возврат в Рассылках →
+                </button>
+              )}
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-medium text-slate-500">В оттоке (31+ дн.) с деньгами</div>
+                <div className="text-xl font-bold text-rose-600 mt-0.5">
+                  {Math.round(analytics.abandonedBalance + analytics.abandonedBonus).toLocaleString("ru")} ₽
+                </div>
+              </div>
+              {onGoToBroadcasts && (
+                <button
+                  onClick={onGoToBroadcasts}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:underline"
+                >
+                  <Send className="h-3.5 w-3.5" /> Напомнить о балансе →
+                </button>
+              )}
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-medium text-slate-500">Сквозная аналитика</div>
+                <div className="text-xs text-slate-600 mt-1">
+                  Проверьте, сколько гостей вернулось и сколько занесли после прошлых рассылок.
+                </div>
+              </div>
+              {onGoToAttribution && (
+                <button
+                  onClick={onGoToAttribution}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:underline"
+                >
+                  <BarChart3 className="h-3.5 w-3.5" /> Открыть Сквозную →
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Snapshots History & Management */}
       <SnapshotsManager
         clubId={clubId}
         analytics={analytics}
-        fileNames={[guestFileName, txFileName, summaryFileName, packageFileName]}
-        txRows={txRows}
+        fileNames={[guestFileName, summaryFileName, packageFileName]}
         summaryRows={summaryRows}
         packageRows={packageRows}
         activeSnapshot={activeSnapshot}

@@ -19,7 +19,6 @@ import { cn } from "@/lib/utils";
 import type { SnapshotSummary, SnapshotFull } from "./types";
 import type { ClubAnalytics } from "./segmentation";
 import { detectPeriod, formatPeriod } from "./periodDetection";
-import { extractBonusOperations } from "./bonusAudit";
 
 interface Props {
   clubId: string;
@@ -120,13 +119,18 @@ export function SnapshotsManager({
         if (p.bonusBalance) item.bonusBalance = Math.round(p.bonusBalance);
         if (p.bonusAccrued) item.bonusAccrued = Math.round(p.bonusAccrued);
         if (p.bonusSpent) item.bonusSpent = Math.round(p.bonusSpent);
+        if (p.bonusGivenRatio) item.bonusGivenRatio = p.bonusGivenRatio;
+        if (p.valueCategory && p.valueCategory !== "standard") item.valueCategory = p.valueCategory;
         if (p.favoriteZone) item.favoriteZone = p.favoriteZone;
         if (p.favoriteTariff) item.favoriteTariff = p.favoriteTariff;
         if (p.favoriteSeat) item.favoriteSeat = p.favoriteSeat;
         if (p.topSeats && p.topSeats.length > 0) item.topSeats = p.topSeats;
+        if (p.topZones && p.topZones.length > 0) item.topZones = p.topZones;
+        if (p.topSeatsDetailed && p.topSeatsDetailed.length > 0) item.topSeatsDetailed = p.topSeatsDetailed;
         if (p.packageSpentRub !== undefined) item.packageSpentRub = Math.round(p.packageSpentRub);
         if (p.packageSpentBonus !== undefined) item.packageSpentBonus = Math.round(p.packageSpentBonus);
         if (p.packageCount !== undefined) item.packageCount = p.packageCount;
+        if (p.nightSessionsCount) item.nightSessionsCount = p.nightSessionsCount;
         if (p.topupAdmin !== undefined) item.topupAdmin = Math.round(p.topupAdmin);
         if (p.topupLK !== undefined) item.topupLK = Math.round(p.topupLK);
         if (p.topupApp !== undefined) item.topupApp = Math.round(p.topupApp);
@@ -170,30 +174,6 @@ export function SnapshotsManager({
         }
       }
 
-      // Extract bonus operations if txRows available, or preserve from activeSnapshot
-      let bonusOperations: any = undefined;
-      if (txRows && txRows.length > 0) {
-        const ops = extractBonusOperations(txRows);
-        if (ops.length > 0) {
-          bonusOperations = ops.map((op) => ({
-            id: op.id,
-            phone: op.phone,
-            guestName: op.guestName,
-            amount: op.amount,
-            dateStr: op.dateStr,
-            source: op.source,
-            rawAuthor: op.rawAuthor,
-            comment: op.comment,
-            category: op.category,
-            categoryLabel: op.categoryLabel,
-            riskLevel: op.riskLevel,
-            riskReasons: op.riskReasons,
-          }));
-        }
-      } else if (activeSnapshot?.summary_metrics?.bonus_operations) {
-        bonusOperations = activeSnapshot.summary_metrics.bonus_operations;
-      }
-
       const payload = {
         name: (snapshotName || detected.name || "Срез данных").trim(),
         period_start: startDate || detected.periodStart || null,
@@ -214,7 +194,6 @@ export function SnapshotsManager({
           abandonedBalance: analytics.abandonedBalance,
           abandonedBonus: analytics.abandonedBonus,
           monthlyBreakdown: Object.keys(monthlyBreakdown).length > 0 ? monthlyBreakdown : undefined,
-          bonus_operations: bonusOperations,
         },
         guests_data: compactProfiles,
         pc_data: analytics.clubPcStats || [],

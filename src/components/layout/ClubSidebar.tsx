@@ -266,13 +266,6 @@ export function ClubSidebarContent({
             !isExpiredForOwnerUi && (isFullAccess || userRole === "Управляющий"),
         },
         {
-          href: `/clubs/${clubId}/messenger`,
-          label: "Мессенджер",
-          icon: <Send className={iconCls} />,
-          visible:
-            !isExpiredForOwnerUi && (isFullAccess || userRole === "Управляющий"),
-        },
-        {
           href: `/clubs/${clubId}/tournaments`,
           label: "Турниры",
           icon: <Trophy className={iconCls} />,

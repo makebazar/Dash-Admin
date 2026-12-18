@@ -63,11 +63,13 @@ export interface ClientProfile {
   favoriteTariff?: string;
   favoriteSeat?: string;
   topSeats?: string[];
+  topZones?: Array<{ zone: string; sessions: number; hours: number }>;
+  topSeatsDetailed?: Array<{ seat: string; zone: string; count: number }>;
   packageCount?: number;
   packageSpentRub?: number;
   packageSpentBonus?: number;
   nightSessionsCount?: number;
-  gamerPersona?: "night_owl" | "console" | "bootcamp" | "regular";
+  gamerPersona?: "night_owl" | "console" | "bootcamp" | "vip" | "regular";
   preferredTime?: "morning" | "day" | "evening" | "night";
   favoriteDay?: string;
   topDays?: string[];
@@ -109,6 +111,7 @@ export interface WorkstationInfo {
 export interface ClubAnalytics {
   profiles: ClientProfile[];
   clubPcStats?: ClubPcStat[];
+  unmappedPcs?: string[];
   totalGuests: number;
   totalRevenueInLog: number; // ТОЛЬКО реальные деньги (рубли)
   totalBonusAccrued: number; // ВСЕГО НАЧИСЛЕНО бонусов клубом
@@ -302,32 +305,93 @@ export function buildClubAnalytics(
   let rawMinDate: Date | null = null;
   let rawMaxDate: Date | null = null;
 
-  // Build lookup from workstation name to zone
-  const wsZoneMap = new Map<string, string>();
+  // Build smart multi-level lookup from club workstations (zero hardcoded club ranges)
+  const normalizeWsKey = (raw: string): string =>
+    raw
+      .toLowerCase()
+      .replace(/пк/g, "pc")
+      .replace(/комп(?:ьютер)?/g, "pc")
+      .replace(/тв/g, "tv")
+      .replace(/пс/g, "ps")
+      .replace(/[\s\-_#№.]/g, "")
+      .replace(/([a-z]+)0+(\d+)/g, "$1$2")
+      .replace(/^0+(\d+)$/, "$1");
+
+  const extractWsKindAndNum = (norm: string): { kind: "console" | "pc"; num: number | null } => {
+    const isConsole = /(?:^|[^a-z])(ps|playstation|tv|console|консол|приставк)/.test(norm);
+    const m = norm.match(/(\d+)/);
+    return {
+      kind: isConsole ? "console" : "pc",
+      num: m ? parseInt(m[1], 10) : null,
+    };
+  };
+
+  type WsEntry = { name: string; zone: string };
+  const wsByNorm = new Map<string, WsEntry>();
+  const wsByKindNum = new Map<string, WsEntry[]>();
+
   for (const w of workstations) {
-    if (w.name && w.zone) {
-      const norm = w.name.replace(/[\s\-_]/g, "").toLowerCase();
-      wsZoneMap.set(norm, w.zone.trim());
+    if (!w.name || !w.zone) continue;
+    const entry: WsEntry = { name: w.name.trim(), zone: w.zone.trim() };
+    const norm = normalizeWsKey(w.name);
+    if (norm) wsByNorm.set(norm, entry);
+
+    const { kind, num } = extractWsKindAndNum(norm);
+    if (num !== null) {
+      const k = `${kind}:${num}`;
+      const arr = wsByKindNum.get(k) || [];
+      arr.push(entry);
+      wsByKindNum.set(k, arr);
     }
   }
 
-  // Fallback resolver if workstation not in DB or name format varies
-  const resolveZone = (pcRaw: string): string => {
-    const norm = pcRaw.replace(/[\s\-_]/g, "").toLowerCase();
-    if (wsZoneMap.has(norm)) return wsZoneMap.get(norm)!;
+  const unmappedPcsSet = new Set<string>();
 
-    if (norm.startsWith("tv") || norm.startsWith("ps")) return "PS Зона";
-    if (norm === "pc41") return "Соло";
+  const resolveWorkstation = (
+    pcRaw: string,
+    rowZoneRaw?: string
+  ): { seat: string; zone: string } => {
+    const cleanPc = pcRaw.trim();
+    const cleanRowZone = (rowZoneRaw || "").trim();
 
-    const pcNum = parseInt(norm.replace(/\D/g, ""));
-    if (!isNaN(pcNum)) {
-      if (pcNum >= 1 && pcNum <= 18) return "Стандарт";
-      if (pcNum >= 19 && pcNum <= 23) return "Буткемп";
-      if (pcNum >= 24 && pcNum <= 33) return "Стандарт +";
-      if (pcNum >= 34 && pcNum <= 40) return "Буткемп ПРО";
-      if (pcNum === 41) return "Соло";
+    if (!cleanPc) {
+      return { seat: "", zone: cleanRowZone || "Не определена" };
     }
-    return "Стандарт";
+
+    const norm = normalizeWsKey(cleanPc);
+
+    // 1. Exact normalized match (handles ПК-05 == PC5 == pc_5)
+    const exact = wsByNorm.get(norm);
+    if (exact) {
+      return { seat: exact.name, zone: exact.zone };
+    }
+
+    // 2. Match by kind (pc vs console) + numeric index if unambiguous in club workstations
+    const { kind, num } = extractWsKindAndNum(norm);
+    if (num !== null) {
+      const candidates = wsByKindNum.get(`${kind}:${num}`);
+      if (candidates && candidates.length === 1) {
+        return { seat: candidates[0].name, zone: candidates[0].zone };
+      }
+      // If report had pure number "12", also try matching pc12 directly
+      if (/^\d+$/.test(norm)) {
+        const directPc = wsByNorm.get(`pc${num}`);
+        if (directPc) return { seat: directPc.name, zone: directPc.zone };
+      }
+    }
+
+    // 3. Fallback to explicit zone column in the uploaded report if present
+    if (cleanRowZone) {
+      return { seat: cleanPc, zone: cleanRowZone };
+    }
+
+    // 4. Generic console hint only if clearly PS/TV; otherwise mark unmapped honestly
+    if (kind === "console") {
+      return { seat: cleanPc, zone: "PS Зона" };
+    }
+
+    unmappedPcsSet.add(cleanPc);
+    return { seat: cleanPc, zone: "Не определена" };
   };
 
   // 0. Parse Packages & Tariffs Report (4-я таблица)
@@ -339,8 +403,8 @@ export function buildClubAnalytics(
     lastDate?: Date;
     nightSessions: number;
     tariffs: Map<string, { count: number; rub: number; bonus: number }>;
-    zones: Map<string, number>;
-    seats: Map<string, number>;
+    zones: Map<string, { sessions: number; hours: number }>;
+    seats: Map<string, { count: number; zone: string }>;
     timeSlots: { morning: number; day: number; evening: number; night: number };
     daySlots: number[];
   }
@@ -359,7 +423,8 @@ export function buildClubAnalytics(
     const colTariffName = detectCol(s, ["Название тарифа"]);
     const colTariffType = detectCol(s, ["Тип тарифа"]);
     const colPhone = detectCol(s, ["Номер телефона гостя", "Телефон", "phone"]);
-    const colPC = detectCol(s, ["ПК", "pc", "Место"]);
+    const colPC = detectCol(s, ["ПК", "pc", "Место", "Компьютер"]);
+    const colZone = detectCol(s, ["Зона", "Зал", "Группа ПК", "zone"]);
     const colRub = detectCol(s, ["Списано рублей"]);
     const colBonus = detectCol(s, ["Списано бонусов"]);
     const colDate = detectCol(s, ["Дата покупки тарифа", "Дата покупки", "Дата активации сессии", "Дата"]);
@@ -382,17 +447,20 @@ export function buildClubAnalytics(
 
       const tariffName = String(row[colTariffName ?? ""] ?? "Базовый тариф").trim();
       const tariffType = String(row[colTariffType ?? ""] ?? "Пакет").trim();
-      const pc = String(row[colPC ?? ""] ?? "").trim();
+      const pcRaw = String(row[colPC ?? ""] ?? "").trim();
+      const rowZoneRaw = colZone ? String(row[colZone] ?? "").trim() : "";
       const rub = parseNumber(row[colRub ?? ""]);
       const bonus = parseNumber(row[colBonus ?? ""]);
-      const zone = resolveZone(pc);
+      const resolved = resolveWorkstation(pcRaw, rowZoneRaw);
+      const pc = resolved.seat;
+      const zone = resolved.zone;
 
       const lowerT = tariffName.toLowerCase();
       let sessHours = 1;
-      if (lowerT.includes("ночь")) {
+      if (lowerT.includes("ночь") || lowerT.includes("night")) {
         sessHours = 8;
       } else {
-        const hm = lowerT.match(/(\d+)\s*(?:час|ч)/);
+        const hm = lowerT.match(/(\d+)\s*(?:час|ч\b|h\b)/);
         if (hm) sessHours = parseInt(hm[1], 10);
       }
 
@@ -460,7 +528,7 @@ export function buildClubAnalytics(
         }
       }
 
-      const isNight = lowerT.includes("ночь");
+      const isNight = lowerT.includes("ночь") || lowerT.includes("night");
       if (isNight) pStats.nightSessions += 1;
 
       let slot: "morning" | "day" | "evening" | "night" | null = null;
@@ -489,12 +557,17 @@ export function buildClubAnalytics(
       tStat.bonus += bonus;
       pStats.tariffs.set(tariffName, tStat);
 
-      if (zone) {
-        pStats.zones.set(zone, (pStats.zones.get(zone) || 0) + 1);
+      if (zone && zone !== "Не определена") {
+        const zStat = pStats.zones.get(zone) || { sessions: 0, hours: 0 };
+        zStat.sessions += 1;
+        zStat.hours += sessHours;
+        pStats.zones.set(zone, zStat);
       }
 
       if (pc) {
-        pStats.seats.set(pc, (pStats.seats.get(pc) || 0) + 1);
+        const sStat = pStats.seats.get(pc) || { count: 0, zone };
+        sStat.count += 1;
+        pStats.seats.set(pc, sStat);
       }
     }
   }
@@ -894,20 +967,22 @@ export function buildClubAnalytics(
       ? Math.max(0, sum.spentSessions - sum.bonusSpent)
       : pack ? pack.rub : undefined;
 
-    // Package & Zone intelligence
+    // Package & Zone intelligence (hours-weighted zone + detailed breakdown)
     let favoriteZone: string | undefined = undefined;
     let favoriteTariff: string | undefined = undefined;
     let favoriteSeat: string | undefined = undefined;
     let topSeats: string[] | undefined = undefined;
+    let topZones: Array<{ zone: string; sessions: number; hours: number }> | undefined = undefined;
+    let topSeatsDetailed: Array<{ seat: string; zone: string; count: number }> | undefined = undefined;
     let gamerPersona: ClientProfile["gamerPersona"] = undefined;
 
     if (pack) {
-      let maxZCount = 0;
-      for (const [z, cnt] of pack.zones.entries()) {
-        if (cnt > maxZCount) {
-          maxZCount = cnt;
-          favoriteZone = z;
-        }
+      if (pack.zones.size > 0) {
+        topZones = [...pack.zones.entries()]
+          .map(([zone, z]) => ({ zone, sessions: z.sessions, hours: Math.round(z.hours * 10) / 10 }))
+          .sort((a, b) => (b.hours - a.hours) || (b.sessions - a.sessions))
+          .slice(0, 3);
+        favoriteZone = topZones[0]?.zone;
       }
 
       let maxTCount = 0;
@@ -918,27 +993,24 @@ export function buildClubAnalytics(
         }
       }
 
-      let maxSCount = 0;
-      for (const [s, cnt] of pack.seats.entries()) {
-        if (cnt > maxSCount) {
-          maxSCount = cnt;
-          favoriteSeat = s;
-        }
-      }
-
       if (pack.seats.size > 0) {
-        topSeats = [...pack.seats.entries()]
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 3)
-          .map(([s]) => s);
+        topSeatsDetailed = [...pack.seats.entries()]
+          .map(([seat, s]) => ({ seat, zone: s.zone, count: s.count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 3);
+        favoriteSeat = topSeatsDetailed[0]?.seat;
+        topSeats = topSeatsDetailed.map((s) => s.seat);
       }
 
+      const zLower = (favoriteZone || "").toLowerCase();
       if (pack.nightSessions >= 2 || (pack.sessions >= 3 && pack.nightSessions / pack.sessions >= 0.3)) {
         gamerPersona = "night_owl";
-      } else if (favoriteZone === "PS Зона") {
+      } else if (/ps|playstation|tv|тв|консол|приставк/.test(zLower)) {
         gamerPersona = "console";
-      } else if (favoriteZone === "Буткемп ПРО" || favoriteZone === "Буткемп") {
+      } else if (/буткемп|bootcamp/.test(zLower)) {
         gamerPersona = "bootcamp";
+      } else if (/vip|вип|pro|про|solo|соло|duo|дуо/.test(zLower)) {
+        gamerPersona = "vip";
       } else {
         gamerPersona = "regular";
       }
@@ -1035,6 +1107,8 @@ export function buildClubAnalytics(
       favoriteTariff,
       favoriteSeat,
       topSeats: topSeats && topSeats.length > 0 ? topSeats : (favoriteSeat ? [favoriteSeat] : undefined),
+      topZones: topZones && topZones.length > 0 ? topZones : undefined,
+      topSeatsDetailed: topSeatsDetailed && topSeatsDetailed.length > 0 ? topSeatsDetailed : undefined,
       packageCount: pack?.sessions,
       packageSpentRub: pack?.rub,
       packageSpentBonus: pack?.bonus,
@@ -1179,6 +1253,7 @@ export function buildClubAnalytics(
   return {
     profiles,
     clubPcStats,
+    unmappedPcs: Array.from(unmappedPcsSet).sort(),
     totalGuests: profiles.length,
     totalRevenueInLog,
     totalBonusAccrued,

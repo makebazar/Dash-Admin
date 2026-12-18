@@ -802,8 +802,9 @@ export function AnalyticsTab({ analytics, dateFilter, onDateFilterChange }: Prop
                 {[
                   { id: "all", label: "Все" },
                   { id: "night_owl", label: "🌙 Ночники" },
-                  { id: "console", label: "🎮 PS Зона" },
+                  { id: "console", label: "🎮 Консоли" },
                   { id: "bootcamp", label: "🚀 Буткемп" },
+                  { id: "vip", label: "👑 VIP / PRO" },
                 ].map((opt) => (
                   <button
                     key={opt.id}

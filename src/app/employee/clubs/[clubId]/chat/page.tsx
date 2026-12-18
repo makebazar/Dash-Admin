@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { ClubChatWorkspace } from "@/components/chat/ClubChatWorkspace";
+import { ClubUnifiedChat } from "@/components/chat/ClubUnifiedChat";
 
 export default async function EmployeeClubChatPage({
   params,
@@ -10,7 +10,7 @@ export default async function EmployeeClubChatPage({
 
   return (
     <Suspense fallback={null}>
-      <ClubChatWorkspace
+      <ClubUnifiedChat
         clubId={clubId}
         backHref={`/employee/clubs/${clubId}`}
         heightClassName="h-dvh md:h-[calc(100dvh-3.5rem)]"

@@ -4,13 +4,9 @@ import { useState, useMemo, useEffect } from "react";
 import { useSearchParams, useParams } from "next/navigation";
 import { UploadTab } from "./_components/UploadTab";
 import { AnalyticsTab } from "./_components/AnalyticsTab";
-import { HardwareTab } from "./_components/HardwareTab";
-import { TasksTab } from "./_components/TasksTab";
+import { BroadcastsTab } from "./_components/BroadcastsTab";
 import { SettingsTab } from "./_components/SettingsTab";
-import { SmsTab } from "./_components/SmsTab";
-import { VkTab } from "./_components/VkTab";
 import { AttributionTab } from "./_components/AttributionTab";
-import { BonusesTab } from "./_components/BonusesTab";
 import { cn } from "@/lib/utils";
 import { Calendar } from "lucide-react";
 import { buildClubAnalytics, type ClubAnalytics, type WorkstationInfo, type ClientProfile, type DateFilter, type ClubPcStat } from "./_components/segmentation";
@@ -19,17 +15,13 @@ import type { SnapshotFull } from "./_components/types";
 
 const MAIN_TABS = [
   { id: "analytics", label: "Гости" },
-  { id: "tasks", label: "Задачи" },
-  { id: "bonuses", label: "Бонусы" },
-  { id: "sms", label: "SMS" },
-  { id: "vk", label: "VK" },
+  { id: "broadcasts", label: "Рассылки" },
   { id: "attribution", label: "Сквозная" },
-  { id: "hardware", label: "Зоны и ПК" },
 ] as const;
 
 const SERVICE_TABS = [
-  { id: "settings", label: "Настройки" },
   { id: "upload", label: "Загрузка" },
+  { id: "settings", label: "Настройки" },
 ] as const;
 
 const TABS = [...MAIN_TABS, ...SERVICE_TABS] as const;
@@ -59,9 +51,6 @@ export default function MarketingPage() {
   const [guestRows, setGuestRows] = useState<Record<string, unknown>[] | null>(null);
   const [guestFileName, setGuestFileName] = useState<string | null>(null);
 
-  const [txRows, setTxRows] = useState<Record<string, unknown>[] | null>(null);
-  const [txFileName, setTxFileName] = useState<string | null>(null);
-
   const [summaryRows, setSummaryRows] = useState<Record<string, unknown>[] | null>(null);
   const [summaryFileName, setSummaryFileName] = useState<string | null>(null);
 
@@ -71,33 +60,51 @@ export default function MarketingPage() {
   // Workstations from equipment module for zone mapping
   const [workstations, setWorkstations] = useState<WorkstationInfo[]>([]);
 
-  // Excluded phones blacklist
+  // Excluded phones blacklist (persisted in PostgreSQL)
   const [excludedPhones, setExcludedPhones] = useState<string[]>([]);
 
-  // Load excluded phones from localStorage
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem(`marketing_excluded_phones_${clubId}`);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) setExcludedPhones(parsed);
+    let active = true;
+    fetch(`/api/clubs/${clubId}/marketing/excluded-phones`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const dbPhones: string[] = Array.isArray(data.phones) ? data.phones : [];
+        if (dbPhones.length > 0) {
+          setExcludedPhones(dbPhones);
+        } else if (typeof window !== "undefined") {
+          // One-time migration from legacy localStorage if present
+          try {
+            const saved = localStorage.getItem(`marketing_excluded_phones_${clubId}`);
+            if (saved) {
+              const parsed = JSON.parse(saved);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                setExcludedPhones(parsed);
+                fetch(`/api/clubs/${clubId}/marketing/excluded-phones`, {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ phones: parsed }),
+                }).catch(() => {});
+              }
+            }
+          } catch {
+            // ignore
+          }
         }
-      } catch (err) {
-        console.warn("Failed to load excluded phones:", err);
-      }
-    }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [clubId]);
 
   const handleSaveExcludedPhones = (phones: string[]) => {
     setExcludedPhones(phones);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(`marketing_excluded_phones_${clubId}`, JSON.stringify(phones));
-      } catch (e) {
-        console.warn("Failed to save excluded phones:", e);
-      }
-    }
+    fetch(`/api/clubs/${clubId}/marketing/excluded-phones`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phones }),
+    }).catch((e) => console.warn("Failed to save excluded phones:", e));
   };
 
   useEffect(() => {
@@ -116,7 +123,7 @@ export default function MarketingPage() {
 
   // Auto-load latest snapshot on mount if no files and no snapshot loaded
   useEffect(() => {
-    if (guestRows || txRows || summaryRows || packageRows || activeSnapshot) return;
+    if (guestRows || summaryRows || packageRows || activeSnapshot) return;
 
     let isMounted = true;
     fetch(`/api/clubs/${clubId}/marketing/snapshots`)
@@ -177,10 +184,10 @@ export default function MarketingPage() {
   // Build unified analytics automatically: from raw files OR from active snapshot
   const analytics: ClubAnalytics | null = useMemo(() => {
     // If raw files are uploaded, prioritize them
-    if (guestRows || txRows || summaryRows || packageRows) {
+    if (guestRows || summaryRows || packageRows) {
       const built = buildClubAnalytics(
         guestRows || [],
-        txRows || [],
+        [],
         summaryRows || [],
         packageRows || [],
         workstations,
@@ -545,13 +552,11 @@ export default function MarketingPage() {
     }
 
     return null;
-  }, [guestRows, txRows, summaryRows, packageRows, workstations, activeSnapshot, dateFilter, excludedPhones]);
+  }, [guestRows, summaryRows, packageRows, workstations, activeSnapshot, dateFilter, excludedPhones]);
 
   const handleClearAll = () => {
     setGuestRows(null);
     setGuestFileName(null);
-    setTxRows(null);
-    setTxFileName(null);
     setSummaryRows(null);
     setSummaryFileName(null);
     setPackageRows(null);
@@ -564,8 +569,6 @@ export default function MarketingPage() {
     // Clear raw upload rows so the loaded snapshot displays
     setGuestRows(null);
     setGuestFileName(null);
-    setTxRows(null);
-    setTxFileName(null);
     setSummaryRows(null);
     setSummaryFileName(null);
     setPackageRows(null);
@@ -576,15 +579,15 @@ export default function MarketingPage() {
     handleTabChange("analytics");
   };
 
-  const loadedFilesCount = [guestRows, txRows, summaryRows, packageRows].filter(Boolean).length;
+  const loadedFilesCount = [guestRows, summaryRows, packageRows].filter(Boolean).length;
 
   const currentPeriod = useMemo(() => {
     return detectPeriod(
-      [guestFileName, txFileName, summaryFileName, packageFileName],
+      [guestFileName, summaryFileName, packageFileName],
       packageRows,
       summaryRows
     );
-  }, [guestFileName, txFileName, summaryFileName, packageFileName, packageRows, summaryRows]);
+  }, [guestFileName, summaryFileName, packageFileName, packageRows, summaryRows]);
 
   return (
     <div className="flex min-h-screen bg-[#FAFAFA] flex-col font-sans text-slate-900 selection:bg-black/10">
@@ -596,7 +599,7 @@ export default function MarketingPage() {
               Маркетинг
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-              Сквозная аналитика реальной выручки, базы гостей, задач смене и удержания клиентов
+              База гостей, сегментация по зонам и ПК, рассылки в мессенджеры и честная сквозная аналитика
             </p>
           </div>
 
@@ -622,7 +625,7 @@ export default function MarketingPage() {
                 <Calendar className="w-4 h-4 text-slate-500" />
                 <span>Период: <b className="text-slate-900">{currentPeriod.name}</b></span>
                 <span className="text-[11px] text-slate-400 font-normal">
-                  ({loadedFilesCount}/4 отчетов)
+                  ({loadedFilesCount}/3 отчетов)
                 </span>
               </span>
             ) : null}
@@ -687,95 +690,51 @@ export default function MarketingPage() {
             analytics={analytics}
             activeSnapshot={activeSnapshot}
             onSelectSnapshot={handleSelectSnapshot}
-
             guestRows={guestRows}
             guestFileName={guestFileName}
             setGuestData={(r, name) => { setGuestRows(r); setGuestFileName(name); setActiveSnapshot(null); }}
-
-            txRows={txRows}
-            txFileName={txFileName}
-            setTxData={(r, name) => { setTxRows(r); setTxFileName(name); setActiveSnapshot(null); }}
-
             summaryRows={summaryRows}
             summaryFileName={summaryFileName}
             setSummaryData={(r, name) => { setSummaryRows(r); setSummaryFileName(name); setActiveSnapshot(null); }}
-
             packageRows={packageRows}
             packageFileName={packageFileName}
             setPackageData={(r, name) => { setPackageRows(r); setPackageFileName(name); setActiveSnapshot(null); }}
-
             onGoToAnalytics={() => handleTabChange("analytics")}
+            onGoToBroadcasts={() => handleTabChange("broadcasts")}
+            onGoToAttribution={() => handleTabChange("attribution")}
             onClearAll={handleClearAll}
           />
         )}
 
         {activeTab === "analytics" && (
-          <AnalyticsTab 
-            analytics={analytics} 
+          <AnalyticsTab
+            analytics={analytics}
             dateFilter={dateFilter}
             onDateFilterChange={setDateFilter}
           />
         )}
 
-        {activeTab === "tasks" && (
-          <TasksTab 
-            clubId={clubId} 
-            analytics={analytics} 
-            excludedPhones={excludedPhones}
-          />
-        )}
-
-        {activeTab === "bonuses" && (
-          <BonusesTab
+        {activeTab === "broadcasts" && (
+          <BroadcastsTab
             clubId={clubId}
-            txRows={txRows}
-            packageRows={packageRows}
-            activeSnapshot={activeSnapshot}
-            dateFilter={dateFilter}
-            onUploadTxRows={(r, name) => {
-              setTxRows(r);
-              setTxFileName(name);
-              setActiveSnapshot(null);
-            }}
-          />
-        )}
-
-        {activeTab === "sms" && (
-          <SmsTab 
-            clubId={clubId} 
-            analytics={analytics} 
+            analytics={analytics}
             excludedPhones={excludedPhones}
-            dateFilter={dateFilter}
-            onDateFilterChange={setDateFilter}
-          />
-        )}
-
-        {activeTab === "vk" && (
-          <VkTab 
-            clubId={clubId} 
-            analytics={analytics} 
-            excludedPhones={excludedPhones}
-            dateFilter={dateFilter}
-            onDateFilterChange={setDateFilter}
+            onGoToAttribution={() => handleTabChange("attribution")}
+            onGoToSettings={() => handleTabChange("settings")}
           />
         )}
 
         {activeTab === "attribution" && (
-          <AttributionTab 
-            clubId={clubId} 
-            analytics={analytics} 
-            onNavigateToSms={() => handleTabChange("sms")}
-            onNavigateToVk={() => handleTabChange("vk")}
+          <AttributionTab
+            clubId={clubId}
+            analytics={analytics}
+            onNavigateToBroadcasts={() => handleTabChange("broadcasts")}
           />
         )}
 
-        {activeTab === "hardware" && (
-          <HardwareTab clubId={clubId} analytics={analytics} />
-        )}
-
         {activeTab === "settings" && (
-          <SettingsTab 
-            clubId={clubId} 
+          <SettingsTab
+            clubId={clubId}
             excludedPhones={excludedPhones}
             onSaveExcludedPhones={handleSaveExcludedPhones}
           />

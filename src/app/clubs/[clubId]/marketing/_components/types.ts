@@ -1,4 +1,4 @@
-import type { ClientProfile, ClubPcStat, ClubZoneStat, ClubTariffStat } from "./segmentation";
+import type { ClientProfile, ClubPcStat } from "./segmentation";
 
 export interface SnapshotSummary {
   id: string;
@@ -32,4 +32,26 @@ export interface SnapshotFull {
   guests_data: ClientProfile[];
   pc_data: ClubPcStat[];
   created_at: string;
+}
+
+export interface BaselineProfileEntry {
+  spent: number;
+  visits: number;
+  lastAuth: string | null;
+}
+
+export interface MarketingCampaignRecord {
+  id: string;
+  dashchatCampaignId?: string | null;
+  name: string;
+  channel: string;
+  segmentLabel?: string;
+  template?: string;
+  targetPhones: string[];
+  baselineMap: Record<string, BaselineProfileEntry>;
+  sentCount: number;
+  repliedCount: number;
+  failedCount?: number;
+  liveStatus?: string | null;
+  createdAt: string;
 }
