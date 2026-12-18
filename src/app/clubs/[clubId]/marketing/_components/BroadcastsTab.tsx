@@ -145,6 +145,7 @@ export function BroadcastsTab({
   const [dcCampaigns, setDcCampaigns] = useState<DashChatCampaign[]>([]);
   const [pastDbCampaigns, setPastDbCampaigns] = useState<MarketingCampaignRecord[]>([]);
   const [checking, setChecking] = useState(false);
+  const [pollingCheck, setPollingCheck] = useState(false);
   const [checkNotice, setCheckNotice] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -337,28 +338,61 @@ export function BroadcastsTab({
     return { checked, tg, wa, max };
   }, [filteredGuests, dcContacts]);
 
-  const handleRunChecker = async () => {
+  useEffect(() => {
+    if (!pollingCheck) return;
+    const interval = setInterval(() => {
+      loadExternalData();
+    }, 5000);
+    const stopTimer = setTimeout(() => setPollingCheck(false), 180_000);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(stopTimer);
+    };
+  }, [pollingCheck, loadExternalData]);
+
+  const handleRunChecker = async (recheckFalse = false) => {
     if (filteredGuests.length === 0 || checking) return;
     setChecking(true);
     setCheckNotice(null);
     try {
-      const batch = filteredGuests.slice(0, 500).map((g) => ({
+      const batch = filteredGuests.slice(0, 5000).map((g) => ({
         phone: `7${norm10(g.phone)}`,
         name: g.name || undefined,
       }));
       const res = await fetch(`/api/clubs/${clubId}/messenger/contacts/check`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contacts: batch, channels }),
+        body: JSON.stringify({ contacts: batch, channels, recheckFalse }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Ошибка запуска чекера");
-      setCheckNotice(
-        `Проверка запущена для ${batch.length} контактов. Обновите через 10–20 секунд, чтобы увидеть статусы TG / WA / MAX.`
-      );
-      setTimeout(() => loadExternalData(), 5000);
+
+      const queuedSummary = Object.entries(data?.queued || {})
+        .filter(([, cnt]) => Number(cnt) > 0)
+        .map(([ch, cnt]) => `${ch}: ${cnt}`)
+        .join(", ");
+
+      const errNote =
+        Array.isArray(data?.errors) && data.errors.length > 0
+          ? ` (${data.errors.join("; ")})`
+          : "";
+
+      if (queuedSummary) {
+        setCheckNotice(
+          `Проверка запущена в бережном режиме (с паузами против лимитов) — в очереди: ${queuedSummary}.${errNote} Счётчики обновляются автоматически.`
+        );
+        setPollingCheck(true);
+      } else {
+        setCheckNotice(
+          `Все номера уже проверены и взяты из кэша.${errNote} Нажмите «Перепроверить», чтобы сбросить старые отрицательные статусы.`
+        );
+      }
+      await loadExternalData();
     } catch (err: any) {
-      alert(err?.message || "Не удалось запустить чекер. Проверьте, подключены ли аккаунты в Настройках.");
+      alert(
+        err?.message ||
+          "Не удалось запустить чекер. Проверьте, подключены ли аккаунты в «Маркетинг → Настройки»."
+      );
     } finally {
       setChecking(false);
     }
@@ -714,12 +748,22 @@ export function BroadcastsTab({
             </select>
             <button
               type="button"
-              onClick={handleRunChecker}
+              onClick={() => handleRunChecker(false)}
               disabled={checking || filteredGuests.length === 0}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
               {checking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
               Проверить номера
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRunChecker(true)}
+              disabled={checking || filteredGuests.length === 0}
+              title="Сбросить старые отрицательные статусы (кэш) и перепроверить ненайденных"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", pollingCheck && "animate-spin")} />
+              Перепроверить
             </button>
           </div>
         </div>

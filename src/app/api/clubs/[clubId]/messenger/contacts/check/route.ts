@@ -16,6 +16,7 @@ export async function POST(
     const channels = Array.isArray(body?.channels) && body.channels.length > 0
       ? body.channels
       : ["TELEGRAM", "WHATSAPP", "MAX"];
+    const recheckFalse = Boolean(body?.recheckFalse);
 
     if (contacts.length > 0) {
       await dashChatFetch(clubId, "/api/contacts/import", {
@@ -24,9 +25,15 @@ export async function POST(
       });
     }
 
+    const phones = contacts.map((c: any) => String(c?.phone || "")).filter(Boolean);
+
     const checkRes = await dashChatFetch(clubId, "/api/contacts/check", {
       method: "POST",
-      body: { channels },
+      body: {
+        channels,
+        recheckFalse,
+        ...(phones.length > 0 ? { phones } : {}),
+      },
     });
 
     return NextResponse.json(checkRes);
