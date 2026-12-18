@@ -161,6 +161,33 @@ const TIME_LABELS: Record<string, string> = {
   night: "Ночь",
 };
 
+function formatDeliveryError(raw?: string | null, channel?: string): string {
+  const err = (raw || "").trim();
+  if (!err) return "Ошибка отправки — попробуйте другой мессенджер";
+  const lower = err.toLowerCase();
+  const chName =
+    channel === "TELEGRAM" ? "Telegram" : channel === "WHATSAPP" ? "WhatsApp" : channel === "MAX" ? "MAX" : "мессенджере";
+
+  if (/bot has restriction to input|chat\.control/i.test(lower)) {
+    return "Системный аккаунт — ему нельзя отвечать";
+  }
+  if (/privacy|user_privacy|hidden|скрыт/i.test(lower)) {
+    return `В ${chName} у гостя скрыт номер или запрещены сообщения от незнакомых`;
+  }
+  if (/not\.found|cannot found|not found|not registered|not on whatsapp|phone_not_occupied|не найден|не зарегистрирован/i.test(lower)) {
+    return channel === "TELEGRAM"
+      ? "Номер не найден в Telegram или скрыт настройками приватности"
+      : `Гость не зарегистрирован в ${chName} по этому номеру`;
+  }
+  if (/peer_flood|flood|spam|restricted|blocked|banned|429|временно ограничен/i.test(lower)) {
+    return `Временное ограничение на отправку у рабочего аккаунта ${chName} (антиспам)`;
+  }
+  if (/proxy|unreachable|timeout|disconnect|reconnect|socket|econn/i.test(lower)) {
+    return `Сбой соединения или прокси у аккаунта ${chName}`;
+  }
+  return err;
+}
+
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   active: {
     label: "Активный",
@@ -1157,10 +1184,15 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                               </div>
                             </div>
                           {isFailed && (
-                            <div className="mt-1 max-w-[80%] flex flex-col items-end gap-1">
-                              <div className="flex items-center gap-1 text-[10px] text-rose-500 dark:text-rose-400">
-                                <AlertCircle className="h-3 w-3 shrink-0" />
-                                <span>Не доставлено: {m.error || "ошибка отправки"}</span>
+                            <div className="mt-1 max-w-[82%] flex flex-col items-end gap-1">
+                              <div
+                                title={m.error || undefined}
+                                className="flex items-center gap-1 text-[11px] text-rose-500 dark:text-rose-400"
+                              >
+                                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                <span>
+                                  Не доставлено: {formatDeliveryError(m.error, selectedConv?.channel)}
+                                </span>
                               </div>
                               {selectedConv && m.body && (
                                 <div className="flex flex-wrap items-center justify-end gap-1">
@@ -1189,7 +1221,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                                             setSending(true);
                                             try {
                                               const res = await fetch(
-                                                `/api/clubs/${clubId}/messenger/conversations/start`,
+                                                `/api/clubs/${clubId}/messenger/conversations`,
                                                 {
                                                   method: "POST",
                                                   headers: { "Content-Type": "application/json" },
@@ -1204,20 +1236,21 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                                               const d = await res.json().catch(() => ({}));
                                               if (!res.ok) {
                                                 throw new Error(
-                                                  d?.error || `Не удалось отправить в ${lbl}`
+                                                  d?.error || `Не удалось отправить в ${lbl} (HTTP ${res.status})`
                                                 );
                                               }
                                               await loadConversations();
-                                              if (d?.conversation?.id) {
-                                                setSelectedId(d.conversation.id);
+                                              const nextConvId = d?.id || d?.conversation?.id;
+                                              if (nextConvId) {
+                                                setSelectedId(nextConvId);
                                               }
                                             } catch (err: any) {
-                                              alert(err?.message || "Ошибка отправки");
+                                              alert(err?.message || `Ошибка отправки в ${lbl}`);
                                             } finally {
                                               setSending(false);
                                             }
                                           }}
-                                          className="rounded-lg border border-border bg-card px-2 py-0.5 text-[10px] font-semibold text-foreground hover:bg-muted transition disabled:opacity-50"
+                                          className="rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition disabled:opacity-50"
                                         >
                                           Попробовать в {lbl}
                                         </button>
