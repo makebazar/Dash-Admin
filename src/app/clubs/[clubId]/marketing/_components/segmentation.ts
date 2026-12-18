@@ -997,8 +997,13 @@ export function buildClubAnalytics(
         topSeatsDetailed = [...pack.seats.entries()]
           .map(([seat, s]) => ({ seat, zone: s.zone, count: s.count }))
           .sort((a, b) => b.count - a.count)
-          .slice(0, 3);
-        favoriteSeat = topSeatsDetailed[0]?.seat;
+          .slice(0, 5);
+        const matchingSeat = favoriteZone
+          ? topSeatsDetailed.find(
+              (s) => s.zone && s.zone.toLowerCase() === favoriteZone!.toLowerCase()
+            )
+          : undefined;
+        favoriteSeat = matchingSeat?.seat || topSeatsDetailed[0]?.seat;
         topSeats = topSeatsDetailed.map((s) => s.seat);
       }
 

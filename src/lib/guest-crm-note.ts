@@ -57,13 +57,17 @@ export function formatClubProfileNote(g: any): string {
     parts.push(`Любимая зона: ${g.favoriteZone}`);
   }
 
-  // PCs / seats (multi-PC if available)
+  // PCs / seats (multi-PC if available, with explicit zone tag so AI never confuses PC and zone)
   if (Array.isArray(g?.topSeatsDetailed) && g.topSeatsDetailed.length > 0) {
     const sStr = g.topSeatsDetailed
-      .slice(0, 4)
-      .map((s: any) => (s.count > 1 ? `${s.seat} (${s.count} раз)` : String(s.seat)))
+      .slice(0, 5)
+      .map((s: any) => {
+        const zPart = s.zone ? ` [${s.zone}]` : "";
+        const cPart = s.count > 1 ? ` (${s.count} раз)` : "";
+        return `${s.seat}${zPart}${cPart}`;
+      })
       .join(", ");
-    parts.push(`Любимые ПК: ${sStr}`);
+    parts.push(`Любимые ПК и их зоны: ${sStr}`);
   } else if (Array.isArray(g?.topSeats) && g.topSeats.length > 0) {
     parts.push(`Любимые ПК: ${g.topSeats.slice(0, 4).join(", ")}`);
   } else if (g?.favoriteSeat) {

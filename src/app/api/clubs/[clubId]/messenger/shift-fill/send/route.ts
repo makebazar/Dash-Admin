@@ -25,9 +25,24 @@ function calcBalanceCategory(totalBal: number): string {
 function renderInviteText(template: string, g: any): string {
   const totalBal = Math.round((Number(g?.balance) || 0) + (Number(g?.bonusBalance) || 0));
   const withName = applyGuestNameToTemplate(template, g?.name);
+  const favZone = String(g?.favoriteZone || "").trim();
+  let matchedSeat = String(g?.favoriteSeat || "").trim();
+  if (favZone && Array.isArray(g?.topSeatsDetailed) && g.topSeatsDetailed.length > 0) {
+    const inZone = g.topSeatsDetailed.find(
+      (s: any) => s?.zone && String(s.zone).toLowerCase() === favZone.toLowerCase()
+    );
+    if (inZone?.seat) {
+      matchedSeat = String(inZone.seat);
+    } else if (
+      /буткемп|стандарт|vip|вип|solo|соло|duo|дуо/i.test(favZone) &&
+      /^ps\b/i.test(matchedSeat)
+    ) {
+      matchedSeat = "любимом ПК";
+    }
+  }
   return withName
-    .replace(/\{Любимая_Зона\}/g, g?.favoriteZone || "зале")
-    .replace(/\{Любимый_ПК\}/g, g?.favoriteSeat || "любимом ПК")
+    .replace(/\{Любимая_Зона\}/g, favZone || "зале")
+    .replace(/\{Любимый_ПК\}/g, matchedSeat || "любимом ПК")
     .replace(/\{Любимый_Тариф\}/g, g?.favoriteTariff || "игровом тарифе")
     .replace(/\{Категория_Баланса\}/g, calcBalanceCategory(totalBal))
     .replace(/\{Общий_Баланс\}/g, `${totalBal} ₽`);
