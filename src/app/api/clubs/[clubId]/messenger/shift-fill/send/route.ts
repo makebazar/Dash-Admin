@@ -177,6 +177,37 @@ export async function POST(
       };
     });
 
+    // Best-effort sync of club CRM notes so AI already knows each guest's zone/PC/balance when they reply
+    const crmContacts = eligiblePhones
+      .map((p10) => {
+        const g = profileMap.get(p10);
+        if (!g) return null;
+        const parts: string[] = [];
+        if (g.isWhale || g.valueCategory === "diamond") parts.push("VIP-гость");
+        if (g.favoriteZone && g.favoriteZone !== "Не определена") {
+          parts.push(`Любимая зона: ${g.favoriteZone}${g.favoriteSeat ? ` (ПК: ${g.favoriteSeat})` : ""}`);
+        }
+        const bal = Math.round((Number(g.balance) || 0) + (Number(g.bonusBalance) || 0));
+        if (bal > 0) parts.push(`Баланс: ${bal} ₽`);
+        if (Number(g.visits) > 0) parts.push(`Визитов: ${g.visits}`);
+        if (g.favoriteTariff) parts.push(`Тариф: ${g.favoriteTariff}`);
+        if (parts.length === 0) return null;
+        const cleanName = extractFirstName(g.name);
+        return {
+          phone: `+7${p10}`,
+          ...(cleanName ? { name: cleanName } : {}),
+          notes: `[Клубная CRM] ${parts.join(" | ")}`,
+        };
+      })
+      .filter(Boolean);
+
+    if (crmContacts.length > 0) {
+      await dashChatFetch(clubId, "/api/contacts/import", {
+        method: "POST",
+        body: { contacts: crmContacts },
+      }).catch(() => {});
+    }
+
     const baselineMap: Record<string, { spent: number; visits: number; lastAuth: string | null }> = {};
     for (const p10 of eligiblePhones) {
       const g = profileMap.get(p10) || {};

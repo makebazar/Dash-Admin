@@ -20,6 +20,8 @@ import {
   Plus,
   UserPlus,
   X,
+  Ban,
+  BookPlus,
 } from "lucide-react";
 import { ClubChatWorkspace } from "./ClubChatWorkspace";
 import { ShiftFillPanel } from "./ShiftFillPanel";
@@ -159,15 +161,23 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
   const [guestCard, setGuestCard] = useState<{
     loading: boolean;
     found: boolean;
+    isExcluded?: boolean;
     snapshotName?: string;
     profile: GuestCardProfile | null;
-  }>({ loading: false, found: false, profile: null });
+  }>({ loading: false, found: false, isExcluded: false, profile: null });
+  const [excludeBusy, setExcludeBusy] = useState(false);
+
+  // Connected channels health summary
+  const [channelHealth, setChannelHealth] = useState<
+    Array<{ id: string; channel: string; label: string; status: string; lastError: string | null }>
+  >([]);
 
   // Escalations state
   const [escalations, setEscalations] = useState<EscalationItem[]>([]);
   const [escFilter, setEscFilter] = useState<"PENDING" | "ANSWERED" | "ALL">("PENDING");
   const [escAnswers, setEscAnswers] = useState<Record<string, string>>({});
   const [escBusyId, setEscBusyId] = useState<string | null>(null);
+  const [kbSavedIds, setKbSavedIds] = useState<Record<string, boolean>>({});
   const [pendingEscCount, setPendingEscCount] = useState(0);
 
   const msgsEndRef = useRef<HTMLDivElement>(null);
@@ -279,11 +289,25 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     msgsEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
+  useEffect(() => {
+    const loadHealth = () => {
+      fetch(`/api/clubs/${clubId}/messenger/channel-health`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.accounts)) setChannelHealth(d.accounts);
+        })
+        .catch(() => {});
+    };
+    loadHealth();
+    const t = setInterval(loadHealth, 20000);
+    return () => clearInterval(t);
+  }, [clubId]);
+
   // Load guest CRM card from latest Marketing snapshot when selecting a conversation
   useEffect(() => {
     const phone = selectedConv?.contact?.phone;
     if (!phone || mode !== "guests") {
-      setGuestCard({ loading: false, found: false, profile: null });
+      setGuestCard({ loading: false, found: false, isExcluded: false, profile: null });
       return;
     }
     let active = true;
@@ -291,19 +315,20 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     fetch(`/api/clubs/${clubId}/messenger/guest-card?phone=${encodeURIComponent(phone)}`, {
       cache: "no-store",
     })
-      .then((r) => (r.ok ? r.json() : { found: false, profile: null }))
+      .then((r) => (r.ok ? r.json() : { found: false, isExcluded: false, profile: null }))
       .then((d) => {
         if (active) {
           setGuestCard({
             loading: false,
             found: Boolean(d?.found),
+            isExcluded: Boolean(d?.isExcluded),
             snapshotName: d?.snapshotName,
             profile: d?.profile || null,
           });
         }
       })
       .catch(() => {
-        if (active) setGuestCard({ loading: false, found: false, profile: null });
+        if (active) setGuestCard({ loading: false, found: false, isExcluded: false, profile: null });
       });
     return () => {
       active = false;
@@ -449,6 +474,70 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     }
   };
 
+  const handleToggleExcludeGuest = async () => {
+    if (!selectedConv?.contact?.phone || excludeBusy) return;
+    setExcludeBusy(true);
+    try {
+      if (guestCard.isExcluded) {
+        const res = await fetch(
+          `/api/clubs/${clubId}/messenger/exclude-guest?phone=${encodeURIComponent(
+            selectedConv.contact.phone
+          )}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          throw new Error(d?.error || "Не удалось убрать из стоп-листа");
+        }
+        setGuestCard((p) => ({ ...p, isExcluded: false }));
+      } else {
+        const res = await fetch(`/api/clubs/${clubId}/messenger/exclude-guest`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            phone: selectedConv.contact.phone,
+            conversationId: selectedConv.id,
+          }),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          throw new Error(d?.error || "Не удалось добавить в стоп-лист");
+        }
+        setGuestCard((p) => ({ ...p, isExcluded: true }));
+        setConversations((prev) =>
+          prev.map((c) => (c.id === selectedConv.id ? { ...c, aiEnabled: false } : c))
+        );
+      }
+    } catch (err: any) {
+      alert(err?.message || "Ошибка обновления стоп-листа");
+    } finally {
+      setExcludeBusy(false);
+    }
+  };
+
+  const handleSaveEscalationToKb = async (esc: EscalationItem) => {
+    const answer = (esc.managerAnswer || escAnswers[esc.id] || "").trim();
+    if (!answer) return;
+    setEscBusyId(esc.id);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/messenger/ai/knowledge-append`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: esc.questionForManager,
+          answer,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.error || "Не удалось сохранить в базу знаний");
+      setKbSavedIds((p) => ({ ...p, [esc.id]: true }));
+    } catch (err: any) {
+      alert(err?.message || "Ошибка сохранения в базу знаний");
+    } finally {
+      setEscBusyId(null);
+    }
+  };
+
   const totalUnreadGuests = useMemo(
     () => conversations.reduce((s, c) => s + (c.unreadCount || 0), 0),
     [conversations]
@@ -538,23 +627,65 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           </button>
         </div>
 
-        {mode === "guests" && (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => loadConversations(false)}
-              className="rounded-xl border border-border bg-card p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              title="Обновить диалоги"
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5", loadingConvs && "animate-spin")} />
-            </button>
-            <button
-              onClick={() => setShowNewChat(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
-            >
-              <Plus className="h-3.5 w-3.5" /> Написать гостю
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {mode !== "team" && channelHealth.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              {channelHealth.map((acc) => {
+                const isOk = acc.status === "CONNECTED" && !acc.lastError;
+                const isWarn =
+                  ["CONNECTING", "QR_READY", "CODE_REQUIRED", "PASSWORD_REQUIRED"].includes(
+                    acc.status
+                  ) || (acc.status === "CONNECTED" && Boolean(acc.lastError));
+                const shortCh =
+                  acc.channel === "WHATSAPP" ? "WA" : acc.channel === "TELEGRAM" ? "TG" : "MAX";
+                return (
+                  <span
+                    key={acc.id}
+                    title={
+                      acc.lastError
+                        ? `${acc.label}: ${acc.lastError}`
+                        : `${acc.label}: ${acc.status}`
+                    }
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-semibold",
+                      isOk
+                        ? "border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+                        : isWarn
+                          ? "border-amber-200 bg-amber-50/70 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                          : "border-rose-200 bg-rose-50/70 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        isOk ? "bg-emerald-500" : isWarn ? "bg-amber-500" : "bg-rose-500"
+                      )}
+                    />
+                    {shortCh}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          {mode === "guests" && (
+            <>
+              <button
+                onClick={() => loadConversations(false)}
+                className="rounded-xl border border-border bg-card p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                title="Обновить диалоги"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", loadingConvs && "animate-spin")} />
+              </button>
+              <button
+                onClick={() => setShowNewChat(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
+              >
+                <Plus className="h-3.5 w-3.5" /> Написать гостю
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* MODE 1: TEAM CHAT (Existing ClubChatWorkspace untouched) */}
@@ -964,6 +1095,30 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                   </ul>
                 </div>
               )}
+
+              {/* Quick Stop-list button */}
+              <div className="pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={handleToggleExcludeGuest}
+                  disabled={excludeBusy}
+                  className={cn(
+                    "w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50",
+                    guestCard.isExcluded
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      : "border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                  )}
+                >
+                  {excludeBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Ban className="h-3.5 w-3.5" />
+                  )}
+                  {guestCard.isExcluded
+                    ? "В стоп-листе (убрать)"
+                    : "В стоп-лист (не писать + пауза AI)"}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1101,10 +1256,28 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                         Закрыто без ответа
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10 p-3 text-xs space-y-1">
-                        <div className="flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Ответ админа:{" "}
-                          <span className="font-normal text-foreground">{esc.managerAnswer}</span>
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10 p-3 text-xs space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> Ответ админа:{" "}
+                            <span className="font-normal text-foreground">{esc.managerAnswer}</span>
+                          </div>
+                          {esc.managerAnswer && (
+                            <button
+                              type="button"
+                              disabled={escBusyId === esc.id || kbSavedIds[esc.id]}
+                              onClick={() => handleSaveEscalationToKb(esc)}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition shrink-0",
+                                kbSavedIds[esc.id]
+                                  ? "border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-300"
+                                  : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                              )}
+                            >
+                              <BookPlus className="h-3 w-3" />
+                              {kbSavedIds[esc.id] ? "Сохранено в базу ✓" : "+ В базу знаний AI"}
+                            </button>
+                          )}
                         </div>
                         {esc.aiFinalReply && (
                           <div className="text-muted-foreground">
