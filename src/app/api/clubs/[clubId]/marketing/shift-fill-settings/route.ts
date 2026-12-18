@@ -54,6 +54,16 @@ export async function PUT(
     ).slice(0, 2000);
     const onlyVerifiedMessengers = Boolean(body?.onlyVerifiedMessengers);
 
+    const allowedChannels = new Set(["TELEGRAM", "WHATSAPP", "MAX"]);
+    const rawPriority: string[] = Array.isArray(body?.channelPriority)
+      ? body.channelPriority
+          .map((c: any) => String(c || "").toUpperCase())
+          .filter((c: string) => allowedChannels.has(c))
+      : [];
+    const dedupPriority = Array.from(new Set(rawPriority));
+    const channelPriority =
+      dedupPriority.length > 0 ? dedupPriority : DEFAULT_SHIFT_FILL_SETTINGS.channelPriority;
+
     const rawTemplates: ShiftFillTemplate[] = Array.isArray(body?.templates)
       ? body.templates
           .map((t: any, idx: number) => ({
@@ -70,8 +80,8 @@ export async function PUT(
       `INSERT INTO marketing_shift_fill_settings
         (club_id, enabled, guest_cooldown_days, daily_limit_per_employee, max_batch_size,
          hide_phones_from_employees, allow_custom_text, use_ai_rewrite, ai_rewrite_prompt,
-         only_verified_messengers, templates, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, NOW())
+         only_verified_messengers, channel_priority, templates, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, NOW())
        ON CONFLICT (club_id)
        DO UPDATE SET
          enabled = EXCLUDED.enabled,
@@ -83,6 +93,7 @@ export async function PUT(
          use_ai_rewrite = EXCLUDED.use_ai_rewrite,
          ai_rewrite_prompt = EXCLUDED.ai_rewrite_prompt,
          only_verified_messengers = EXCLUDED.only_verified_messengers,
+         channel_priority = EXCLUDED.channel_priority,
          templates = EXCLUDED.templates,
          updated_at = NOW()`,
       [
@@ -96,6 +107,7 @@ export async function PUT(
         useAiRewrite,
         aiRewritePrompt,
         onlyVerifiedMessengers,
+        JSON.stringify(channelPriority),
         JSON.stringify(templates),
       ]
     );

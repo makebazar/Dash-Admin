@@ -271,6 +271,68 @@ export function ShiftFillSettingsSection({ clubId }: { clubId: string }) {
         </label>
       </div>
 
+      {/* Cascade channel priority */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-bold text-slate-900">
+              Приоритет мессенджеров (авто-каскад)
+            </div>
+            <div className="text-[11px] text-slate-500">
+              Сначала система пишет в мессенджер, где гость уже отвечал. Если диалога нет — идёт по порядку ниже; при отказе (например, скрыт номер в TG) автоматически переключается на следующий и удаляет пустой чат с ошибкой.
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {(settings.channelPriority && settings.channelPriority.length > 0
+            ? settings.channelPriority
+            : (["TELEGRAM", "WHATSAPP", "MAX"] as const)
+          ).map((ch, idx, arr) => {
+            const label = ch === "TELEGRAM" ? "Telegram" : ch === "WHATSAPP" ? "WhatsApp" : "MAX";
+            const move = (dir: -1 | 1) => {
+              const next = [...arr];
+              const swapIdx = idx + dir;
+              if (swapIdx < 0 || swapIdx >= next.length) return;
+              [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+              setSettings({ ...settings, channelPriority: next });
+            };
+            return (
+              <div key={ch} className="inline-flex items-center gap-1.5">
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs">
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                    {idx + 1}
+                  </span>
+                  <span>{label}</span>
+                  <div className="ml-1 inline-flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => move(-1)}
+                      title="Выше приоритет"
+                      className="rounded px-1 py-0.5 text-[10px] text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                    >
+                      ←
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === arr.length - 1}
+                      onClick={() => move(1)}
+                      title="Ниже приоритет"
+                      className="rounded px-1 py-0.5 text-[10px] text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                    >
+                      →
+                    </button>
+                  </div>
+                </div>
+                {idx < arr.length - 1 && (
+                  <span className="text-xs font-bold text-slate-400">→</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {settings.useAiRewrite && (
         <div>
           <label className="mb-1 block text-xs font-semibold text-slate-700">

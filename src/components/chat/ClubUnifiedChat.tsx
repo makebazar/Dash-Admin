@@ -953,9 +953,74 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                             </div>
                           </div>
                           {isFailed && (
-                            <div className="mt-1 max-w-[75%] flex items-center gap-1 text-[10px] text-rose-500 dark:text-rose-400">
-                              <AlertCircle className="h-3 w-3 shrink-0" />
-                              <span>Не доставлено: {m.error || "ошибка отправки"}</span>
+                            <div className="mt-1 max-w-[80%] flex flex-col items-end gap-1">
+                              <div className="flex items-center gap-1 text-[10px] text-rose-500 dark:text-rose-400">
+                                <AlertCircle className="h-3 w-3 shrink-0" />
+                                <span>Не доставлено: {m.error || "ошибка отправки"}</span>
+                              </div>
+                              {selectedConv && m.body && (
+                                <div className="flex flex-wrap items-center justify-end gap-1">
+                                  {(["TELEGRAM", "WHATSAPP", "MAX"] as const)
+                                    .filter(
+                                      (ch) =>
+                                        ch !== selectedConv.channel &&
+                                        channelHealth.some(
+                                          (a) => a.channel === ch && a.status === "CONNECTED"
+                                        )
+                                    )
+                                    .map((targetCh) => {
+                                      const lbl =
+                                        targetCh === "TELEGRAM"
+                                          ? "Telegram"
+                                          : targetCh === "WHATSAPP"
+                                            ? "WhatsApp"
+                                            : "MAX";
+                                      return (
+                                        <button
+                                          key={targetCh}
+                                          type="button"
+                                          disabled={sending}
+                                          onClick={async () => {
+                                            if (sending) return;
+                                            setSending(true);
+                                            try {
+                                              const res = await fetch(
+                                                `/api/clubs/${clubId}/messenger/conversations/start`,
+                                                {
+                                                  method: "POST",
+                                                  headers: { "Content-Type": "application/json" },
+                                                  body: JSON.stringify({
+                                                    phone: selectedConv.contact.phone,
+                                                    name: selectedConv.contact.name || undefined,
+                                                    channel: targetCh,
+                                                    body: m.body,
+                                                  }),
+                                                }
+                                              );
+                                              const d = await res.json().catch(() => ({}));
+                                              if (!res.ok) {
+                                                throw new Error(
+                                                  d?.error || `Не удалось отправить в ${lbl}`
+                                                );
+                                              }
+                                              await loadConversations();
+                                              if (d?.conversation?.id) {
+                                                setSelectedId(d.conversation.id);
+                                              }
+                                            } catch (err: any) {
+                                              alert(err?.message || "Ошибка отправки");
+                                            } finally {
+                                              setSending(false);
+                                            }
+                                          }}
+                                          className="rounded-lg border border-border bg-card px-2 py-0.5 text-[10px] font-semibold text-foreground hover:bg-muted transition disabled:opacity-50"
+                                        >
+                                          Попробовать в {lbl}
+                                        </button>
+                                      );
+                                    })}
+                                </div>
+                              )}
                             </div>
                           )}
                           {isOutgoing && m.status === "PENDING" && m.error && (

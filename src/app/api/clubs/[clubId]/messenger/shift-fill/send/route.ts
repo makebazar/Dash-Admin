@@ -57,6 +57,11 @@ export async function POST(
     const templateId = String(body?.templateId || "");
     const customText = String(body?.customText || "").trim();
     const zoneLabel = String(body?.zoneLabel || "").trim();
+    const rawChannelMode = String(body?.channelMode || "AUTO").toUpperCase();
+    const channelMode: "AUTO" | "TELEGRAM" | "WHATSAPP" | "MAX" =
+      rawChannelMode === "TELEGRAM" || rawChannelMode === "WHATSAPP" || rawChannelMode === "MAX"
+        ? rawChannelMode
+        : "AUTO";
 
     if (guestTokens.length === 0) {
       return NextResponse.json({ error: "Выберите хотя бы одного гостя" }, { status: 400 });
@@ -220,6 +225,13 @@ export async function POST(
 
     const campName = `Заполнение зала (${ctx.fullName}${zoneLabel ? ` · ${zoneLabel}` : ""})`;
 
+    const resolvedChannelPriority =
+      channelMode === "AUTO"
+        ? settings.channelPriority && settings.channelPriority.length > 0
+          ? settings.channelPriority
+          : ["TELEGRAM", "WHATSAPP", "MAX"]
+        : [channelMode];
+
     const created = await dashChatFetch<any>(clubId, "/api/campaigns", {
       method: "POST",
       body: {
@@ -227,7 +239,7 @@ export async function POST(
         template: finalTemplateText,
         useAiRewrite: settings.useAiRewrite,
         aiRewritePrompt: settings.aiRewritePrompt,
-        channelPriority: ["TELEGRAM", "WHATSAPP", "MAX"],
+        channelPriority: resolvedChannelPriority,
         delayMinSec: 8,
         delayMaxSec: 20,
         recipients,

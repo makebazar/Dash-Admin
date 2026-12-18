@@ -8,6 +8,8 @@ export interface ShiftFillTemplate {
   text: string;
 }
 
+export type ShiftFillChannel = "TELEGRAM" | "WHATSAPP" | "MAX";
+
 export interface ShiftFillSettings {
   enabled: boolean;
   guestCooldownDays: number;
@@ -18,6 +20,7 @@ export interface ShiftFillSettings {
   useAiRewrite: boolean;
   aiRewritePrompt: string;
   onlyVerifiedMessengers: boolean;
+  channelPriority: ShiftFillChannel[];
   templates: ShiftFillTemplate[];
 }
 
@@ -55,6 +58,7 @@ export const DEFAULT_SHIFT_FILL_SETTINGS: ShiftFillSettings = {
   aiRewritePrompt:
     "Перефразируй приглашение в компьютерный клуб естественно и дружелюбно от лица администратора на смене. Обязательно сохрани имя гостя, название зоны, номер ПК, цифры баланса и предложение забронировать. Без лишней воды, 1–2 предложения.",
   onlyVerifiedMessengers: false,
+  channelPriority: ["TELEGRAM", "WHATSAPP", "MAX"],
   templates: DEFAULT_SHIFT_FILL_TEMPLATES,
 };
 
@@ -111,9 +115,12 @@ export async function ensureMarketingSnapshotsTable() {
       use_ai_rewrite BOOLEAN NOT NULL DEFAULT TRUE,
       ai_rewrite_prompt TEXT NOT NULL DEFAULT '',
       only_verified_messengers BOOLEAN NOT NULL DEFAULT FALSE,
+      channel_priority JSONB NOT NULL DEFAULT '["TELEGRAM","WHATSAPP","MAX"]'::jsonb,
       templates JSONB NOT NULL DEFAULT '[]'::jsonb,
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
+    ALTER TABLE marketing_shift_fill_settings
+      ADD COLUMN IF NOT EXISTS channel_priority JSONB NOT NULL DEFAULT '["TELEGRAM","WHATSAPP","MAX"]'::jsonb;
 
     CREATE TABLE IF NOT EXISTS marketing_shift_invites (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -140,13 +147,17 @@ export async function getClubShiftFillSettings(clubId: string | number): Promise
   const res = await query(
     `SELECT enabled, guest_cooldown_days, daily_limit_per_employee, max_batch_size,
             hide_phones_from_employees, allow_custom_text, use_ai_rewrite,
-            ai_rewrite_prompt, only_verified_messengers, templates
+            ai_rewrite_prompt, only_verified_messengers, channel_priority, templates
      FROM marketing_shift_fill_settings
      WHERE club_id = $1`,
     [clubId]
   );
   const row = res.rows[0];
   if (!row) return { ...DEFAULT_SHIFT_FILL_SETTINGS };
+  const allowed = new Set(["TELEGRAM", "WHATSAPP", "MAX"]);
+  const rawPr = Array.isArray(row.channel_priority)
+    ? (row.channel_priority as string[]).filter((c) => allowed.has(c))
+    : [];
   return {
     enabled: row.enabled !== false,
     guestCooldownDays: Number(row.guest_cooldown_days ?? 7),
@@ -157,6 +168,10 @@ export async function getClubShiftFillSettings(clubId: string | number): Promise
     useAiRewrite: row.use_ai_rewrite !== false,
     aiRewritePrompt: row.ai_rewrite_prompt || DEFAULT_SHIFT_FILL_SETTINGS.aiRewritePrompt,
     onlyVerifiedMessengers: Boolean(row.only_verified_messengers),
+    channelPriority:
+      rawPr.length > 0
+        ? (rawPr as ShiftFillChannel[])
+        : DEFAULT_SHIFT_FILL_SETTINGS.channelPriority,
     templates:
       Array.isArray(row.templates) && row.templates.length > 0
         ? row.templates

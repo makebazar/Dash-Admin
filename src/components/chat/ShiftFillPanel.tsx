@@ -73,6 +73,7 @@ interface CandidatesResponse {
     guestCooldownDays: number;
     maxBatchSize: number;
     useAiRewrite: boolean;
+    channelPriority?: Array<"TELEGRAM" | "WHATSAPP" | "MAX">;
     templates: ShiftFillTemplate[];
   };
 }
@@ -171,6 +172,7 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
   const [selectedTokens, setSelectedTokens] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState<string>("");
   const [customText, setCustomText] = useState<string>("");
+  const [channelMode, setChannelMode] = useState<"AUTO" | "TELEGRAM" | "WHATSAPP" | "MAX">("AUTO");
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -242,6 +244,7 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
           templateId: activeTemplate?.id,
           customText: data?.canEditText ? customText : undefined,
           zoneLabel: zone !== "all" ? zone : undefined,
+          channelMode,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -761,6 +764,66 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
                 <span>{notice.text}</span>
               </div>
             )}
+
+            {/* Channel mode selector */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                Куда отправлять
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {(
+                  [
+                    ["AUTO", "Авто"],
+                    ["TELEGRAM", "TG"],
+                    ["WHATSAPP", "WA"],
+                    ["MAX", "MAX"],
+                  ] as const
+                ).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setChannelMode(val)}
+                    className={cn(
+                      "rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition",
+                      channelMode === val
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    )}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10px] text-muted-foreground leading-snug">
+                {channelMode === "AUTO" ? (
+                  <>
+                    Каскад:{" "}
+                    <b className="text-foreground">
+                      {(data?.settings?.channelPriority &&
+                      data.settings.channelPriority.length > 0
+                        ? data.settings.channelPriority
+                        : (["TELEGRAM", "WHATSAPP", "MAX"] as const)
+                      )
+                        .map((c) => (c === "TELEGRAM" ? "TG" : c === "WHATSAPP" ? "WA" : "MAX"))
+                        .join(" → ")}
+                    </b>
+                    . Если не дойдёт — автоматически уйдёт в следующий мессенджер.
+                  </>
+                ) : (
+                  <>
+                    Отправка строго в{" "}
+                    <b className="text-foreground">
+                      {channelMode === "TELEGRAM"
+                        ? "Telegram"
+                        : channelMode === "WHATSAPP"
+                          ? "WhatsApp"
+                          : "MAX"}
+                    </b>{" "}
+                    без переключения на другие каналы.
+                  </>
+                )}
+              </p>
+            </div>
 
             <button
               type="button"
