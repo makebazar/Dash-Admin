@@ -3,7 +3,7 @@ import { requireClubApiAccess } from "@/lib/club-api-access";
 import { fetchRawPriceTextFromLangame } from "@/lib/langame-mcp";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function GET(
   _request: Request,

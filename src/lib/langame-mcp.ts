@@ -953,12 +953,13 @@ export async function fetchLiveBookingsForClub(
 }
 
 /**
- * Fetches raw tariffs, day types, zones, combos, and bar menu from LANGAME MCP
- * formatted as plain text for the AI price parser (/api/ai/parse-price).
+ * Fetches detailed tariff & package price matrix from LANGAME MCP broken down by:
+ * Zone -> Tariff/Package -> Day Type (Пн–Чт / Пт / Сб / Вс) -> Time interval -> Exact price (₽).
+ * Excludes bar/shop items and internal admin/test tariffs.
  */
 export async function fetchRawPriceTextFromLangame(
   clubId: string | number
-): Promise<{ rawText: string; stats: { tariffs: number; combos: number; products: number; zones: number } }> {
+): Promise<{ rawText: string; stats: { tariffs: number; zones: number; periods: number } }> {
   const clubIdNum = Number(clubId);
   const settings = await getClubLangameSettings(clubIdNum);
   if (!settings.mcpUrl || !settings.bearerToken) {
@@ -968,43 +969,35 @@ export async function fetchRawPriceTextFromLangame(
   const client = new LangameMcpClient(settings.mcpUrl, settings.bearerToken);
   const lgClubId = settings.langameClubId || 1;
   const sections: string[] = [];
-  let tariffsCount = 0;
-  let combosCount = 0;
-  let productsCount = 0;
-  let zonesCount = 0;
 
-  // 1. Club info & Zones
+  // 1. Zones & device counts from loading_detailed/filters
+  const zones: Array<{ id: number; name: string; count: number }> = [];
   try {
-    const infoRes = await client.callRoute("GET /clubs/{club}/info", {
-      path: { club: String(lgClubId) },
-    });
-    const info = infoRes?.data || infoRes?.item || infoRes;
-    if (info?.name) {
-      sections.push(`Клуб: ${info.name}${info.address ? `, ${info.address}` : ""}`);
+    const fRes = await client.callRoute("GET /analytics/loading_detailed/filters", {});
+    const rawZones: any[] = Array.isArray(fRes?.data?.zones) ? fRes.data.zones : [];
+    const rawDevices: any[] = Array.isArray(fRes?.data?.devices) ? fRes.data.devices : [];
+    const countByZone = new Map<number, number>();
+    for (const d of rawDevices) {
+      if (Number(d?.club_id) === lgClubId && d?.zone_id) {
+        const zid = Number(d.zone_id);
+        countByZone.set(zid, (countByZone.get(zid) || 0) + 1);
+      }
     }
+    for (const z of rawZones) {
+      if (!z?.id || !z?.name) continue;
+      zones.push({
+        id: Number(z.id),
+        name: String(z.name).trim(),
+        count: countByZone.get(Number(z.id)) || 0,
+      });
+    }
+    zones.sort((a, b) => a.id - b.id);
   } catch {
-    // optional
+    // fallback handled below
   }
 
-  try {
-    const devRaw = await client.callRoute("GET /clients/all_clubs_pc/clubs/{club}/devices", {
-      path: { club: String(lgClubId) },
-    });
-    const devices = parseLangameDevices(devRaw);
-    const byZone = new Map<string, number>();
-    for (const d of devices) {
-      if (d.zone) byZone.set(d.zone, (byZone.get(d.zone) || 0) + 1);
-    }
-    zonesCount = byZone.size;
-    if (byZone.size > 0) {
-      const zLines = Array.from(byZone.entries()).map(([z, cnt]) => `- ${z}: ${cnt} мест`);
-      sections.push(`ЗОНЫ КЛУБА:\n${zLines.join("\n")}`);
-    }
-  } catch {
-    // optional
-  }
-
-  // 2. Day types (weekday / weekend)
+  // 2. Day types (group_id -> readable label with weekdays)
+  const dayGroupMap = new Map<number, string>();
   try {
     const dgRes = await client.callRoute("GET /tariffs/day-groups/list", {});
     const dayGroups: any[] = Array.isArray(dgRes?.items)
@@ -1012,97 +1005,124 @@ export async function fetchRawPriceTextFromLangame(
       : Array.isArray(dgRes?.data)
         ? dgRes.data
         : [];
-    if (dayGroups.length > 0) {
-      const dgLines = dayGroups
-        .map((d: any) => `- ${d?.name || d?.title || JSON.stringify(d)}`)
-        .filter(Boolean);
-      if (dgLines.length > 0) {
-        sections.push(`ТИПЫ ДНЕЙ:\n${dgLines.join("\n")}`);
-      }
+    const dgLines: string[] = [];
+    for (const d of dayGroups) {
+      if (!d?.id) continue;
+      const daysStr = Array.isArray(d.days_names) && d.days_names.length > 0
+        ? ` (${d.days_names.join(", ")})`
+        : "";
+      const label = `${String(d.name || `Тип дня #${d.id}`).trim()}${daysStr}`;
+      dayGroupMap.set(Number(d.id), label);
+      dgLines.push(`- ${label}`);
+    }
+    if (dgLines.length > 0) {
+      sections.push(`ТИПЫ ДНЕЙ В КЛУБЕ:\n${dgLines.join("\n")}`);
     }
   } catch {
     // optional
   }
 
-  // 3. Tariffs & Packages
+  // 3. Real customer tariffs & packages (exclude deleted and admin/technical tariffs)
   const tRes = await client.callRoute("GET /tariffs/type-groups/list", {
     query: { page: 1, onpage: 100 },
   });
-  const tariffs: any[] = (Array.isArray(tRes?.items) ? tRes.items : []).filter(
-    (t: any) => !t?.is_deleted
-  );
-  tariffsCount = tariffs.length;
-  if (tariffs.length > 0) {
+  const tariffs: any[] = (Array.isArray(tRes?.items) ? tRes.items : []).filter((t: any) => {
+    if (t?.is_deleted) return false;
+    const name = String(t?.name || "").toLowerCase();
+    if (/админ|тест|служеб|техн/.test(name)) return false;
+    return Boolean(t?.id && t?.name);
+  });
+
+  if (tariffs.length === 0) {
+    throw new Error("Не найдено активных тарифов в LANGAME");
+  }
+
+  // 4. Fetch exact price matrix: Zone -> Tariff -> Day Group -> Time Interval -> Price
+  let totalPeriods = 0;
+
+  if (zones.length > 0) {
+    for (const zone of zones) {
+      const zoneLines: string[] = [];
+      for (const t of tariffs) {
+        try {
+          const tpRes = await client.callRoute("GET /tariffs/time-periods", {
+            query: {
+              tariff_id: Number(t.id),
+              club_id: lgClubId,
+              zone_id: zone.id,
+              is_draft: false,
+            },
+          });
+          const items: any[] = (Array.isArray(tpRes?.items) ? tpRes.items : []).filter(
+            (x: any) => !x?.is_draft && Number(x?.price) > 0
+          );
+          if (items.length === 0) continue;
+
+          totalPeriods += items.length;
+
+          // Group periods by day group
+          const byGroup = new Map<string, Array<{ from: string; to: string; price: number }>>();
+          for (const p of items) {
+            const gLabel = dayGroupMap.get(Number(p.group_id)) || `Группа дней #${p.group_id}`;
+            const arr = byGroup.get(gLabel) || [];
+            const from = String(p.time_from || p.visible_time_from || "").trim();
+            const to = String(p.time_to || p.visible_time_to || "").trim();
+            const price = Math.round(Number(p.price));
+            if (!arr.some((e) => e.from === from && e.to === to && e.price === price)) {
+              arr.push({ from, to, price });
+            }
+            byGroup.set(gLabel, arr);
+          }
+
+          const metaBits: string[] = [];
+          if (t.type === "basic") metaBits.push("почасовой базовый");
+          else if (t.duration && Number(t.duration) > 0) {
+            const hrs = Math.round((Number(t.duration) / 60) * 10) / 10;
+            metaBits.push(`пакет ${hrs} ч`);
+          }
+          if (t.stop_time) metaBits.push(`до ${t.stop_time}`);
+          if (t.use_bonuses) metaBits.push("можно бонусами");
+
+          zoneLines.push(
+            `### ${t.name}${metaBits.length > 0 ? ` (${metaBits.join(", ")})` : ""}`
+          );
+          for (const [gLabel, slots] of byGroup.entries()) {
+            slots.sort((a, b) => a.from.localeCompare(b.from));
+            const slotStr = slots.map((s) => `${s.from}–${s.to}: ${s.price} ₽`).join("; ");
+            zoneLines.push(`- ${gLabel}: ${slotStr}`);
+          }
+        } catch {
+          // skip zone/tariff combo if not configured
+        }
+      }
+
+      if (zoneLines.length > 0) {
+        const header = `## ЗОНА: ${zone.name}${zone.count > 0 ? ` (${zone.count} мест)` : ""}`;
+        sections.push(`${header}\n${zoneLines.join("\n")}`);
+      }
+    }
+  }
+
+  // Fallback if no time-periods were returned
+  if (totalPeriods === 0) {
     const lines = tariffs.map((t: any) => {
-      const bits: string[] = [String(t.name || "Тариф")];
-      if (t.type) bits.push(`тип: ${t.type}`);
+      const bits: string[] = [String(t.name)];
       if (t.duration && Number(t.duration) > 0) {
-        const hrs = Math.round((Number(t.duration) / 60) * 10) / 10;
-        bits.push(`длительность: ${hrs} ч`);
+        bits.push(`${Math.round((Number(t.duration) / 60) * 10) / 10} ч`);
       }
-      if (t.stop_time) bits.push(`действует до ${t.stop_time}`);
-      if (t.min_price !== undefined && t.min_price !== null) {
-        bits.push(`цена от ${t.min_price} ₽`);
-      }
-      if (t.use_bonuses) bits.push("оплата бонусами: да");
-      if (t.cashback_prc) bits.push(`кэшбэк: ${t.cashback_prc}%`);
-      if (t.comment) bits.push(`примечание: ${String(t.comment).trim()}`);
+      if (t.stop_time) bits.push(`до ${t.stop_time}`);
+      if (t.min_price !== undefined && t.min_price !== null) bits.push(`от ${t.min_price} ₽`);
       return `- ${bits.join(" | ")}`;
     });
-    sections.push(`ТАРИФЫ И ПАКЕТЫ LANGAME:\n${lines.join("\n")}`);
-  }
-
-  // 4. Combos
-  try {
-    const cRes = await client.callRoute("GET /products/combo/club/{club}", {
-      path: { club: String(lgClubId) },
-      query: { start: "0", length: "40" },
-    });
-    const combos: any[] = (
-      Array.isArray(cRes?.items) ? cRes.items : Array.isArray(cRes?.data) ? cRes.data : []
-    ).filter((c: any) => c?.active !== false && c?.name);
-    combosCount = combos.length;
-    if (combos.length > 0) {
-      const lines = combos.map((c: any) => {
-        const price = c?.price || c?.price_sale;
-        return `- ${c.name}${price ? `: ${Math.round(Number(price))} ₽` : ""}`;
-      });
-      sections.push(`КОМБО-НАБОРЫ:\n${lines.join("\n")}`);
-    }
-  } catch {
-    // optional
-  }
-
-  // 5. Bar / Shop active products
-  try {
-    const pRes = await client.callRoute("GET /products/configuration/club/{club}", {
-      path: { club: String(lgClubId) },
-    });
-    const products: any[] = (Array.isArray(pRes?.items) ? pRes.items : []).filter(
-      (p: any) => p?.active !== false && Number(p?.price_sale || 0) > 0
-    );
-    const inStock = products.filter((p: any) => Number(p?.remaining_stock ?? 1) > 0);
-    const list = (inStock.length > 0 ? inStock : products).slice(0, 80);
-    productsCount = list.length;
-    if (list.length > 0) {
-      const lines = list.map((p: any) => `- ${p.product_name}: ${Math.round(Number(p.price_sale))} ₽`);
-      sections.push(`БАР И МАГАЗИН:\n${lines.join("\n")}`);
-    }
-  } catch {
-    // optional
-  }
-
-  if (sections.length === 0) {
-    throw new Error("Не удалось получить тарифы или товары из LANGAME");
+    sections.push(`ТАРИФЫ И ПАКЕТЫ:\n${lines.join("\n")}`);
   }
 
   return {
     rawText: sections.join("\n\n"),
     stats: {
-      tariffs: tariffsCount,
-      combos: combosCount,
-      products: productsCount,
-      zones: zonesCount,
+      tariffs: tariffs.length,
+      zones: zones.length,
+      periods: totalPeriods,
     },
   };
 }
