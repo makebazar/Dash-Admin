@@ -28,6 +28,8 @@ interface AiSettings {
   apiKey: string;
   hasApiKey?: boolean;
   model: string;
+  maxInputTokens?: number;
+  maxTokens?: number;
   assistantName: string;
   assistantRole: string;
   companyName: string;
@@ -522,6 +524,106 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
                 {testing ? "..." : "Тест"}
               </button>
             </div>
+          </div>
+        </div>
+
+        {/* Context Window: Input & Output up to 1M */}
+        <div className="grid gap-4 md:grid-cols-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-800">
+                Контекст на вход (токенов)
+              </label>
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    [16000, "16K"],
+                    [128000, "128K"],
+                    [1000000, "1M"],
+                  ] as const
+                ).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setAi({ ...ai, maxInputTokens: val })}
+                    className={cn(
+                      "rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition",
+                      (ai.maxInputTokens ?? 128000) === val
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                    )}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              type="number"
+              min={1000}
+              max={1000000}
+              step={1000}
+              value={ai.maxInputTokens ?? 128000}
+              onChange={(e) =>
+                setAi({
+                  ...ai,
+                  maxInputTokens: Math.max(1000, Math.min(1000000, Number(e.target.value) || 128000)),
+                })
+              }
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+            />
+            <p className="mt-1 text-[10px] text-slate-500">
+              До 1 000 000 токенов (1M) — сколько истории, прайса и базы знаний уходит в модель
+            </p>
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-800">
+                Макс. токенов на выход (ответ)
+              </label>
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    [1000, "1K"],
+                    [4096, "4K"],
+                    [32000, "32K"],
+                    [1000000, "1M"],
+                  ] as const
+                ).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setAi({ ...ai, maxTokens: val })}
+                    className={cn(
+                      "rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition",
+                      (ai.maxTokens ?? 500) === val
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                    )}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              type="number"
+              min={50}
+              max={1000000}
+              step={100}
+              value={ai.maxTokens ?? 500}
+              onChange={(e) =>
+                setAi({
+                  ...ai,
+                  maxTokens: Math.max(50, Math.min(1000000, Number(e.target.value) || 500)),
+                })
+              }
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+            />
+            <p className="mt-1 text-[10px] text-slate-500">
+              До 1 000 000 токенов (1M) — максимальный размер ответа модели
+            </p>
           </div>
         </div>
 
