@@ -25,6 +25,7 @@ import {
   Check,
   CheckCheck,
   AlertCircle,
+  Pencil,
 } from "lucide-react";
 import { ClubChatWorkspace } from "./ClubChatWorkspace";
 import { ShiftFillPanel } from "./ShiftFillPanel";
@@ -377,6 +378,61 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
       active = false;
     };
   }, [clubId, selectedConv?.contact?.phone, mode]);
+
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState<string>("");
+  const [msgActionBusy, setMsgActionBusy] = useState<string | null>(null);
+
+  const handleSaveEditMessage = async (msgId: string) => {
+    if (!selectedId || !editingText.trim() || msgActionBusy) return;
+    setMsgActionBusy(msgId);
+    try {
+      const res = await fetch(
+        `/api/clubs/${clubId}/messenger/conversations/${encodeURIComponent(selectedId)}/messages/${encodeURIComponent(msgId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ body: editingText.trim() }),
+        }
+      );
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.error || "Не удалось отредактировать сообщение");
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, body: d.body || editingText.trim() } : m))
+      );
+      setEditingMsgId(null);
+      setEditingText("");
+      await loadConversations();
+    } catch (err: any) {
+      alert(err?.message || "Ошибка редактирования");
+    } finally {
+      setMsgActionBusy(null);
+    }
+  };
+
+  const handleDeleteMessage = async (msgId: string, skipConfirm = false) => {
+    if (!selectedId || msgActionBusy) return;
+    if (!skipConfirm && !window.confirm("Удалить это сообщение?")) return;
+    setMsgActionBusy(msgId);
+    try {
+      const res = await fetch(
+        `/api/clubs/${clubId}/messenger/conversations/${encodeURIComponent(selectedId)}/messages/${encodeURIComponent(msgId)}`,
+        { method: "DELETE" }
+      );
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.error || "Не удалось удалить сообщение");
+      setMessages((prev) => prev.filter((m) => m.id !== msgId));
+      if (editingMsgId === msgId) {
+        setEditingMsgId(null);
+        setEditingText("");
+      }
+      await loadConversations();
+    } catch (err: any) {
+      alert(err?.message || "Ошибка удаления");
+    } finally {
+      setMsgActionBusy(null);
+    }
+  };
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -887,69 +943,153 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     messages.map((m) => {
                       const isOutgoing = m.direction === "OUTGOING";
                       const isFailed = isOutgoing && m.status === "FAILED";
+                      const isEditing = editingMsgId === m.id;
+                      const isBusy = msgActionBusy === m.id;
                       return (
                         <div
                           key={m.id}
                           className={cn(
-                            "flex flex-col",
+                            "group flex flex-col",
                             isOutgoing ? "items-end" : "items-start"
                           )}
                         >
                           <div
                             className={cn(
-                              "max-w-[75%] rounded-2xl px-3.5 py-2 text-xs shadow-xs whitespace-pre-wrap",
-                              isFailed
-                                ? "bg-rose-600 text-white border border-rose-500"
-                                : isOutgoing
-                                  ? "bg-primary text-primary-foreground"
-                                  : "bg-card border border-border text-foreground"
+                              "flex items-center gap-1.5 max-w-[85%]",
+                              isOutgoing ? "flex-row" : "flex-row-reverse"
                             )}
                           >
-                            <div>{m.body}</div>
+                            {/* Hover actions */}
+                            {!isEditing && (
+                              <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition flex items-center gap-0.5 shrink-0">
+                                {isOutgoing && !isFailed && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    title="Редактировать"
+                                    onClick={() => {
+                                      setEditingMsgId(m.id);
+                                      setEditingText(m.body);
+                                    }}
+                                    className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  title="Удалить"
+                                  onClick={() => handleDeleteMessage(m.id, isFailed)}
+                                  className="rounded-lg p-1 text-muted-foreground hover:bg-rose-500/15 hover:text-rose-500 disabled:opacity-40"
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-3 w-3" />
+                                  )}
+                                </button>
+                              </div>
+                            )}
+
                             <div
                               className={cn(
-                                "mt-1 flex items-center justify-end gap-1 text-[10px]",
+                                "rounded-2xl px-3.5 py-2 text-xs shadow-xs whitespace-pre-wrap",
+                                isEditing ? "min-w-[240px]" : "",
                                 isFailed
-                                  ? "text-rose-100"
+                                  ? "bg-rose-600 text-white border border-rose-500"
                                   : isOutgoing
-                                    ? "text-primary-foreground/70"
-                                    : "text-muted-foreground"
+                                    ? "bg-primary text-primary-foreground"
+                                    : "bg-card border border-border text-foreground"
                               )}
                             >
-                              <span>
-                                {new Date(m.createdAt).toLocaleTimeString("ru-RU", {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </span>
-                              {isOutgoing && (
-                                <span
-                                  title={
-                                    m.status === "READ"
-                                      ? "Прочитано"
-                                      : m.status === "DELIVERED"
-                                        ? "Доставлено"
-                                        : m.status === "SENT"
-                                          ? "Отправлено"
-                                          : m.status === "FAILED"
-                                            ? m.error || "Ошибка доставки"
-                                            : "Отправляется..."
-                                  }
-                                  className="inline-flex items-center"
-                                >
-                                  {m.status === "READ" ? (
-                                    <CheckCheck className="h-3.5 w-3.5 text-sky-400" />
-                                  ) : m.status === "DELIVERED" ? (
-                                    <CheckCheck className="h-3.5 w-3.5 opacity-80" />
-                                  ) : m.status === "SENT" ? (
-                                    <Check className="h-3.5 w-3.5 opacity-80" />
-                                  ) : m.status === "FAILED" ? (
-                                    <AlertCircle className="h-3.5 w-3.5 text-rose-200" />
-                                  ) : (
-                                    <Clock className="h-3 w-3 opacity-70" />
-                                  )}
-                                </span>
+                              {isEditing ? (
+                                <div className="space-y-1.5">
+                                  <textarea
+                                    rows={2}
+                                    autoFocus
+                                    value={editingText}
+                                    onChange={(e) => setEditingText(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        handleSaveEditMessage(m.id);
+                                      } else if (e.key === "Escape") {
+                                        setEditingMsgId(null);
+                                        setEditingText("");
+                                      }
+                                    }}
+                                    className="w-full rounded-lg border border-border bg-background px-2 py-1 text-xs text-foreground outline-none focus:border-primary"
+                                  />
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingMsgId(null);
+                                        setEditingText("");
+                                      }}
+                                      className="rounded-md bg-background/20 px-2 py-0.5 text-[10px] font-medium hover:bg-background/30"
+                                    >
+                                      Отмена
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isBusy || !editingText.trim()}
+                                      onClick={() => handleSaveEditMessage(m.id)}
+                                      className="rounded-md bg-background px-2 py-0.5 text-[10px] font-semibold text-foreground hover:opacity-90 disabled:opacity-50"
+                                    >
+                                      {isBusy ? "..." : "Сохранить"}
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div>{m.body}</div>
                               )}
+                              <div
+                                className={cn(
+                                  "mt-1 flex items-center justify-end gap-1 text-[10px]",
+                                  isFailed
+                                    ? "text-rose-100"
+                                    : isOutgoing
+                                      ? "text-primary-foreground/70"
+                                      : "text-muted-foreground"
+                                )}
+                              >
+                                <span>
+                                  {new Date(m.createdAt).toLocaleTimeString("ru-RU", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </span>
+                                {isOutgoing && (
+                                  <span
+                                    title={
+                                      m.status === "READ"
+                                        ? "Прочитано"
+                                        : m.status === "DELIVERED"
+                                          ? "Доставлено"
+                                          : m.status === "SENT"
+                                            ? "Отправлено"
+                                            : m.status === "FAILED"
+                                              ? m.error || "Ошибка доставки"
+                                              : "Отправляется..."
+                                    }
+                                    className="inline-flex items-center"
+                                  >
+                                    {m.status === "READ" ? (
+                                      <CheckCheck className="h-3.5 w-3.5 text-sky-400" />
+                                    ) : m.status === "DELIVERED" ? (
+                                      <CheckCheck className="h-3.5 w-3.5 opacity-80" />
+                                    ) : m.status === "SENT" ? (
+                                      <Check className="h-3.5 w-3.5 opacity-80" />
+                                    ) : m.status === "FAILED" ? (
+                                      <AlertCircle className="h-3.5 w-3.5 text-rose-200" />
+                                    ) : (
+                                      <Clock className="h-3 w-3 opacity-70" />
+                                    )}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                           {isFailed && (
