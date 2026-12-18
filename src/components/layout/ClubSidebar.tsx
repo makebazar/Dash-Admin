@@ -30,6 +30,7 @@ import {
   Swords,
   Trophy,
   Megaphone,
+  Send,
   ArrowLeft,
   Zap,
 } from "lucide-react";
@@ -261,6 +262,13 @@ export function ClubSidebarContent({
           href: `/clubs/${clubId}/marketing`,
           label: "Маркетинг",
           icon: <Megaphone className={iconCls} />,
+          visible:
+            !isExpiredForOwnerUi && (isFullAccess || userRole === "Управляющий"),
+        },
+        {
+          href: `/clubs/${clubId}/messenger`,
+          label: "Мессенджер",
+          icon: <Send className={iconCls} />,
           visible:
             !isExpiredForOwnerUi && (isFullAccess || userRole === "Управляющий"),
         },
