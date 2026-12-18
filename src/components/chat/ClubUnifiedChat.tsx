@@ -26,6 +26,7 @@ import {
   CheckCheck,
   AlertCircle,
   Pencil,
+  Copy,
 } from "lucide-react";
 import { ClubChatWorkspace } from "./ClubChatWorkspace";
 import { ShiftFillPanel } from "./ShiftFillPanel";
@@ -379,12 +380,66 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     };
   }, [clubId, selectedConv?.contact?.phone, mode]);
 
-  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
-  const [editingText, setEditingText] = useState<string>("");
+  const [editingMsg, setEditingMsg] = useState<MessageItem | null>(null);
   const [msgActionBusy, setMsgActionBusy] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    msg: MessageItem;
+  } | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const handleSaveEditMessage = async (msgId: string) => {
-    if (!selectedId || !editingText.trim() || msgActionBusy) return;
+  // Close context menu on any outside click or Escape
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [contextMenu]);
+
+  // Reset edit mode when switching conversations
+  useEffect(() => {
+    setEditingMsg(null);
+    setContextMenu(null);
+  }, [selectedId]);
+
+  // Auto-resize Telegram-style composer textarea
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [draft, editingMsg]);
+
+  const startEditMessage = useCallback((msg: MessageItem) => {
+    setEditingMsg(msg);
+    setDraft(msg.body || "");
+    setContextMenu(null);
+    requestAnimationFrame(() => {
+      const el = composerRef.current;
+      if (el) {
+        el.focus();
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    });
+  }, []);
+
+  const cancelEditMessage = useCallback(() => {
+    setEditingMsg(null);
+    setDraft("");
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }, []);
+
+  const handleSaveEditMessage = async (msgId: string, newText: string) => {
+    if (!selectedId || !newText.trim() || msgActionBusy) return;
     setMsgActionBusy(msgId);
     try {
       const res = await fetch(
@@ -392,16 +447,16 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ body: editingText.trim() }),
+          body: JSON.stringify({ body: newText.trim() }),
         }
       );
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d?.error || "Не удалось отредактировать сообщение");
       setMessages((prev) =>
-        prev.map((m) => (m.id === msgId ? { ...m, body: d.body || editingText.trim() } : m))
+        prev.map((m) => (m.id === msgId ? { ...m, body: d.body || newText.trim() } : m))
       );
-      setEditingMsgId(null);
-      setEditingText("");
+      setEditingMsg(null);
+      setDraft("");
       await loadConversations();
     } catch (err: any) {
       alert(err?.message || "Ошибка редактирования");
@@ -412,6 +467,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
   const handleDeleteMessage = async (msgId: string, skipConfirm = false) => {
     if (!selectedId || msgActionBusy) return;
+    setContextMenu(null);
     if (!skipConfirm && !window.confirm("Удалить это сообщение?")) return;
     setMsgActionBusy(msgId);
     try {
@@ -422,9 +478,9 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d?.error || "Не удалось удалить сообщение");
       setMessages((prev) => prev.filter((m) => m.id !== msgId));
-      if (editingMsgId === msgId) {
-        setEditingMsgId(null);
-        setEditingText("");
+      if (editingMsg?.id === msgId) {
+        setEditingMsg(null);
+        setDraft("");
       }
       await loadConversations();
     } catch (err: any) {
@@ -434,9 +490,14 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     }
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedId || !draft.trim() || sending) return;
+  const handleSendMessage = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!selectedId || !draft.trim()) return;
+    if (editingMsg) {
+      await handleSaveEditMessage(editingMsg.id, draft);
+      return;
+    }
+    if (sending) return;
     setSending(true);
     try {
       const res = await fetch(
@@ -940,37 +1001,68 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       <Loader2 className="h-4 w-4 animate-spin" />
                     </div>
                   ) : (
-                    messages.map((m) => {
+                    messages.map((m, idx) => {
                       const isOutgoing = m.direction === "OUTGOING";
                       const isFailed = isOutgoing && m.status === "FAILED";
-                      const isEditing = editingMsgId === m.id;
+                      const isEditing = editingMsg?.id === m.id;
                       const isBusy = msgActionBusy === m.id;
+
+                      // Telegram-style date divider between different days
+                      const msgDate = new Date(m.createdAt);
+                      const prevDate = idx > 0 ? new Date(messages[idx - 1].createdAt) : null;
+                      const showDateDivider =
+                        !prevDate ||
+                        msgDate.getFullYear() !== prevDate.getFullYear() ||
+                        msgDate.getMonth() !== prevDate.getMonth() ||
+                        msgDate.getDate() !== prevDate.getDate();
+
+                      let dateLabel = "";
+                      if (showDateDivider) {
+                        const now = new Date();
+                        const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+                        const yest = new Date(now.getTime() - 86400000);
+                        const yestKey = `${yest.getFullYear()}-${yest.getMonth()}-${yest.getDate()}`;
+                        const msgKey = `${msgDate.getFullYear()}-${msgDate.getMonth()}-${msgDate.getDate()}`;
+                        dateLabel =
+                          msgKey === todayKey
+                            ? "Сегодня"
+                            : msgKey === yestKey
+                              ? "Вчера"
+                              : msgDate.toLocaleDateString("ru-RU", {
+                                  day: "numeric",
+                                  month: "long",
+                                });
+                      }
+
                       return (
-                        <div
-                          key={m.id}
-                          className={cn(
-                            "group flex flex-col",
-                            isOutgoing ? "items-end" : "items-start"
+                        <div key={m.id} className="space-y-2">
+                          {showDateDivider && (
+                            <div className="flex justify-center py-1">
+                              <span className="rounded-full bg-muted/80 border border-border/60 px-3 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                {dateLabel}
+                              </span>
+                            </div>
                           )}
-                        >
                           <div
                             className={cn(
-                              "flex items-center gap-1.5 max-w-[85%]",
-                              isOutgoing ? "flex-row" : "flex-row-reverse"
+                              "group flex flex-col",
+                              isOutgoing ? "items-end" : "items-start"
                             )}
                           >
-                            {/* Hover actions */}
-                            {!isEditing && (
+                            <div
+                              className={cn(
+                                "flex items-center gap-1.5 max-w-[82%]",
+                                isOutgoing ? "flex-row" : "flex-row-reverse"
+                              )}
+                            >
+                              {/* Subtle Telegram-style hover actions */}
                               <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition flex items-center gap-0.5 shrink-0">
                                 {isOutgoing && !isFailed && (
                                   <button
                                     type="button"
                                     disabled={isBusy}
                                     title="Редактировать"
-                                    onClick={() => {
-                                      setEditingMsgId(m.id);
-                                      setEditingText(m.body);
-                                    }}
+                                    onClick={() => startEditMessage(m)}
                                     className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                                   >
                                     <Pencil className="h-3 w-3" />
@@ -990,108 +1082,80 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                                   )}
                                 </button>
                               </div>
-                            )}
 
-                            <div
-                              className={cn(
-                                "rounded-2xl px-3.5 py-2 text-xs shadow-xs whitespace-pre-wrap",
-                                isEditing ? "min-w-[240px]" : "",
-                                isFailed
-                                  ? "bg-rose-600 text-white border border-rose-500"
-                                  : isOutgoing
-                                    ? "bg-primary text-primary-foreground"
-                                    : "bg-card border border-border text-foreground"
-                              )}
-                            >
-                              {isEditing ? (
-                                <div className="space-y-1.5">
-                                  <textarea
-                                    rows={2}
-                                    autoFocus
-                                    value={editingText}
-                                    onChange={(e) => setEditingText(e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === "Enter" && !e.shiftKey) {
-                                        e.preventDefault();
-                                        handleSaveEditMessage(m.id);
-                                      } else if (e.key === "Escape") {
-                                        setEditingMsgId(null);
-                                        setEditingText("");
-                                      }
-                                    }}
-                                    className="w-full rounded-lg border border-border bg-background px-2 py-1 text-xs text-foreground outline-none focus:border-primary"
-                                  />
-                                  <div className="flex items-center justify-end gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingMsgId(null);
-                                        setEditingText("");
-                                      }}
-                                      className="rounded-md bg-background/20 px-2 py-0.5 text-[10px] font-medium hover:bg-background/30"
-                                    >
-                                      Отмена
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={isBusy || !editingText.trim()}
-                                      onClick={() => handleSaveEditMessage(m.id)}
-                                      className="rounded-md bg-background px-2 py-0.5 text-[10px] font-semibold text-foreground hover:opacity-90 disabled:opacity-50"
-                                    >
-                                      {isBusy ? "..." : "Сохранить"}
-                                    </button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div>{m.body}</div>
-                              )}
                               <div
+                                onContextMenu={(e) => {
+                                  e.preventDefault();
+                                  const menuW = 190;
+                                  const menuH = 130;
+                                  const x = Math.min(e.clientX, window.innerWidth - menuW - 12);
+                                  const y = Math.min(e.clientY, window.innerHeight - menuH - 12);
+                                  setContextMenu({ x: Math.max(8, x), y: Math.max(8, y), msg: m });
+                                }}
+                                onDoubleClick={() => {
+                                  if (isOutgoing && !isFailed) startEditMessage(m);
+                                }}
                                 className={cn(
-                                  "mt-1 flex items-center justify-end gap-1 text-[10px]",
+                                  "rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed shadow-xs whitespace-pre-wrap break-words transition cursor-context-menu",
+                                  isOutgoing ? "rounded-br-sm" : "rounded-bl-sm",
+                                  isEditing
+                                    ? "ring-2 ring-sky-400 ring-offset-2 ring-offset-background"
+                                    : "",
                                   isFailed
-                                    ? "text-rose-100"
+                                    ? "bg-rose-600 text-white border border-rose-500"
                                     : isOutgoing
-                                      ? "text-primary-foreground/70"
-                                      : "text-muted-foreground"
+                                      ? "bg-primary text-primary-foreground"
+                                      : "bg-card border border-border text-foreground"
                                 )}
                               >
-                                <span>
-                                  {new Date(m.createdAt).toLocaleTimeString("ru-RU", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })}
-                                </span>
-                                {isOutgoing && (
-                                  <span
-                                    title={
-                                      m.status === "READ"
-                                        ? "Прочитано"
-                                        : m.status === "DELIVERED"
-                                          ? "Доставлено"
-                                          : m.status === "SENT"
-                                            ? "Отправлено"
-                                            : m.status === "FAILED"
-                                              ? m.error || "Ошибка доставки"
-                                              : "Отправляется..."
-                                    }
-                                    className="inline-flex items-center"
-                                  >
-                                    {m.status === "READ" ? (
-                                      <CheckCheck className="h-3.5 w-3.5 text-sky-400" />
-                                    ) : m.status === "DELIVERED" ? (
-                                      <CheckCheck className="h-3.5 w-3.5 opacity-80" />
-                                    ) : m.status === "SENT" ? (
-                                      <Check className="h-3.5 w-3.5 opacity-80" />
-                                    ) : m.status === "FAILED" ? (
-                                      <AlertCircle className="h-3.5 w-3.5 text-rose-200" />
-                                    ) : (
-                                      <Clock className="h-3 w-3 opacity-70" />
-                                    )}
+                                <div>{m.body}</div>
+                                <div
+                                  className={cn(
+                                    "mt-1 flex items-center justify-end gap-1 text-[10px] select-none",
+                                    isFailed
+                                      ? "text-rose-100"
+                                      : isOutgoing
+                                        ? "text-primary-foreground/70"
+                                        : "text-muted-foreground"
+                                  )}
+                                >
+                                  <span>
+                                    {msgDate.toLocaleTimeString("ru-RU", {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
                                   </span>
-                                )}
+                                  {isOutgoing && (
+                                    <span
+                                      title={
+                                        m.status === "READ"
+                                          ? "Прочитано"
+                                          : m.status === "DELIVERED"
+                                            ? "Доставлено"
+                                            : m.status === "SENT"
+                                              ? "Отправлено"
+                                              : m.status === "FAILED"
+                                                ? m.error || "Ошибка доставки"
+                                                : "Отправляется..."
+                                      }
+                                      className="inline-flex items-center"
+                                    >
+                                      {m.status === "READ" ? (
+                                        <CheckCheck className="h-3.5 w-3.5 text-sky-400" />
+                                      ) : m.status === "DELIVERED" ? (
+                                        <CheckCheck className="h-3.5 w-3.5 opacity-80" />
+                                      ) : m.status === "SENT" ? (
+                                        <Check className="h-3.5 w-3.5 opacity-80" />
+                                      ) : m.status === "FAILED" ? (
+                                        <AlertCircle className="h-3.5 w-3.5 text-rose-200" />
+                                      ) : (
+                                        <Clock className="h-3 w-3 opacity-70" />
+                                      )}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
-                          </div>
                           {isFailed && (
                             <div className="mt-1 max-w-[80%] flex flex-col items-end gap-1">
                               <div className="flex items-center gap-1 text-[10px] text-rose-500 dark:text-rose-400">
@@ -1168,6 +1232,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                               {m.error}
                             </div>
                           )}
+                          </div>
                         </div>
                       );
                     })
@@ -1188,40 +1253,153 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                   <div ref={msgsEndRef} />
                 </div>
 
-                {/* Input bar */}
-                <form
-                  onSubmit={handleSendMessage}
-                  className="border-t border-border bg-card/60 p-3 flex items-center gap-2 shrink-0"
-                >
-                  <button
-                    type="button"
-                    onClick={handleSuggest}
-                    disabled={suggesting}
-                    title="Сгенерировать подсказку ответа с помощью AI"
-                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 disabled:opacity-50 shrink-0"
+                {/* Telegram-style Edit Banner + Composer */}
+                <div className="border-t border-border bg-card/80 shrink-0">
+                  {editingMsg && (
+                    <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-muted/40 px-3.5 py-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Pencil className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                        <div className="h-7 w-0.5 rounded-full bg-sky-500 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 leading-tight">
+                            Редактирование
+                          </div>
+                          <div className="text-[11px] text-muted-foreground truncate max-w-[420px]">
+                            {editingMsg.body}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={cancelEditMessage}
+                        title="Отменить редактирование (Esc)"
+                        className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground shrink-0"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={handleSendMessage}
+                    className="p-2.5 sm:p-3 flex items-end gap-2"
                   >
-                    {suggesting ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="h-3.5 w-3.5" />
+                    {!editingMsg && (
+                      <button
+                        type="button"
+                        onClick={handleSuggest}
+                        disabled={suggesting}
+                        title="Сгенерировать подсказку ответа с помощью AI"
+                        className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 disabled:opacity-50 shrink-0 h-[38px]"
+                      >
+                        {suggesting ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-3.5 w-3.5" />
+                        )}
+                        <span className="hidden sm:inline">Подсказать</span>
+                      </button>
                     )}
-                    Подсказать
-                  </button>
-                  <input
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Напишите ответ гостю..."
-                    className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sending || !draft.trim()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+
+                    <textarea
+                      ref={composerRef}
+                      rows={1}
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSendMessage();
+                        } else if (e.key === "Escape" && editingMsg) {
+                          e.preventDefault();
+                          cancelEditMessage();
+                        } else if (e.key === "ArrowUp" && !draft && !editingMsg) {
+                          const lastOwn = [...messages]
+                            .reverse()
+                            .find((m) => m.direction === "OUTGOING" && m.status !== "FAILED");
+                          if (lastOwn) {
+                            e.preventDefault();
+                            startEditMessage(lastOwn);
+                          }
+                        }
+                      }}
+                      placeholder={
+                        editingMsg
+                          ? "Измените текст сообщения..."
+                          : "Написать сообщение... (Enter — отправить, ↑ — редактировать)"
+                      }
+                      className="flex-1 resize-none rounded-2xl border border-border bg-background px-3.5 py-2 text-[13px] leading-snug text-foreground placeholder:text-muted-foreground outline-none focus:border-primary max-h-[140px] overflow-y-auto"
+                    />
+
+                    <button
+                      type="submit"
+                      disabled={sending || Boolean(msgActionBusy) || !draft.trim()}
+                      title={editingMsg ? "Сохранить изменения (Enter)" : "Отправить (Enter)"}
+                      className={cn(
+                        "inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 h-[38px] text-xs font-semibold transition disabled:opacity-40 shrink-0",
+                        editingMsg
+                          ? "bg-sky-500 text-white hover:bg-sky-600"
+                          : "bg-primary text-primary-foreground hover:opacity-90"
+                      )}
+                    >
+                      {sending || Boolean(msgActionBusy) ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : editingMsg ? (
+                        <Check className="h-4 w-4" />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" />
+                      )}
+                      <span className="hidden sm:inline">
+                        {editingMsg ? "Сохранить" : "Отправить"}
+                      </span>
+                    </button>
+                  </form>
+                </div>
+
+                {/* Telegram-style Right-Click Context Menu */}
+                {contextMenu && (
+                  <div
+                    style={{ left: contextMenu.x, top: contextMenu.y }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="fixed z-50 w-48 rounded-xl border border-border bg-card/95 backdrop-blur-md p-1 shadow-xl text-xs"
                   >
-                    {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                    Отправить
-                  </button>
-                </form>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(contextMenu.msg.body || "").catch(() => {});
+                        setContextMenu(null);
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-foreground hover:bg-muted transition"
+                    >
+                      <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+                      Копировать текст
+                    </button>
+                    {contextMenu.msg.direction === "OUTGOING" &&
+                      contextMenu.msg.status !== "FAILED" && (
+                        <button
+                          type="button"
+                          onClick={() => startEditMessage(contextMenu.msg)}
+                          className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-foreground hover:bg-muted transition"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-sky-500" />
+                          Редактировать
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDeleteMessage(
+                          contextMenu.msg.id,
+                          contextMenu.msg.status === "FAILED"
+                        )
+                      }
+                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-rose-500 hover:bg-rose-500/10 transition"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Удалить
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>
