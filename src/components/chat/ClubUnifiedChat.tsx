@@ -878,6 +878,26 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                   {/* Habits */}
                   <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-1 text-[11px] text-muted-foreground">
                     <div className="flex items-center justify-between">
+                      <span>Визиты / Часы:</span>
+                      <span className="font-semibold text-foreground">
+                        {guestCard.profile.visits ?? 0} виз.
+                        {guestCard.profile.playedHours
+                          ? ` · ${Math.round(guestCard.profile.playedHours * 10) / 10} ч`
+                          : ""}
+                      </span>
+                    </div>
+                    {guestCard.profile.visits && guestCard.profile.visits > 0 ? (
+                      <div className="flex items-center justify-between">
+                        <span>Средний чек:</span>
+                        <span className="font-semibold text-foreground">
+                          {Math.round(
+                            (guestCard.profile.totalSpent || 0) / guestCard.profile.visits
+                          ).toLocaleString("ru")}{" "}
+                          ₽
+                        </span>
+                      </div>
+                    ) : null}
+                    <div className="flex items-center justify-between">
                       <span className="flex items-center gap-1">
                         <Clock className="h-3 w-3" /> Не был дней:
                       </span>

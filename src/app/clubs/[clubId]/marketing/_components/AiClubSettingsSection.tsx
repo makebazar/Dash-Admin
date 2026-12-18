@@ -31,6 +31,7 @@ interface AiSettings {
   assistantName: string;
   assistantRole: string;
   companyName: string;
+  timezone?: string;
   tone: string;
   replyLength?: string;
   useEmoji?: boolean;
@@ -537,7 +538,7 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
         )}
 
         {/* Identity */}
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">Имя ассистента</label>
             <input
@@ -564,6 +565,24 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
               placeholder="Название вашего клуба"
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
             />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Часовой пояс клуба</label>
+            <select
+              value={ai.timezone || "Europe/Moscow"}
+              onChange={(e) => setAi({ ...ai, timezone: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+            >
+              <option value="Europe/Kaliningrad">Калининград (UTC+2)</option>
+              <option value="Europe/Moscow">Москва / Питер (UTC+3)</option>
+              <option value="Europe/Samara">Самара / Астрахань (UTC+4)</option>
+              <option value="Asia/Yekaterinburg">Екатеринбург / Уфа (UTC+5)</option>
+              <option value="Asia/Omsk">Омск (UTC+6)</option>
+              <option value="Asia/Novosibirsk">Новосибирск / Красноярск (UTC+7)</option>
+              <option value="Asia/Irkutsk">Иркутск (UTC+8)</option>
+              <option value="Asia/Yakutsk">Якутск (UTC+9)</option>
+              <option value="Asia/Vladivostok">Владивосток (UTC+10)</option>
+            </select>
           </div>
         </div>
 

@@ -7,6 +7,7 @@ import {
 } from "@/lib/marketing-db";
 import { dashChatFetch } from "@/lib/dashchat";
 import { decodeGuestPhoneToken } from "@/lib/shift-fill-token";
+import { applyGuestNameToTemplate, extractFirstName } from "@/lib/guest-name";
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +23,9 @@ function calcBalanceCategory(totalBal: number): string {
 }
 
 function renderInviteText(template: string, g: any): string {
-  const firstName = String(g?.name || "").trim().split(/\s+/)[0] || "друг";
   const totalBal = Math.round((Number(g?.balance) || 0) + (Number(g?.bonusBalance) || 0));
-  return template
-    .replace(/\{Имя\}/g, firstName)
+  const withName = applyGuestNameToTemplate(template, g?.name);
+  return withName
     .replace(/\{Любимая_Зона\}/g, g?.favoriteZone || "зале")
     .replace(/\{Любимый_ПК\}/g, g?.favoriteSeat || "любимом ПК")
     .replace(/\{Любимый_Тариф\}/g, g?.favoriteTariff || "игровом тарифе")
@@ -169,9 +169,10 @@ export async function POST(
 
     const recipients = eligiblePhones.map((p10) => {
       const g = profileMap.get(p10) || {};
+      const cleanName = extractFirstName(g.name);
       return {
         phone: `7${p10}`,
-        name: g.name || undefined,
+        name: cleanName || g.name || undefined,
         text: renderInviteText(finalTemplateText, g),
       };
     });

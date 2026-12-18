@@ -15,10 +15,12 @@ import {
   Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { applyGuestNameToTemplate } from "@/lib/guest-name";
 
 interface Candidate {
   guestToken: string;
   name: string;
+  firstName?: string | null;
   phoneDisplay: string;
   status: string;
   isWhale: boolean;
@@ -29,7 +31,13 @@ interface Candidate {
   preferredTime: string;
   favoriteDay: string;
   daysSince: number | null;
+  lastVisitDate?: string | null;
   visits: number;
+  playedHours?: number;
+  totalSpent?: number;
+  avgCheck?: number;
+  balanceMain?: number;
+  balanceBonus?: number;
   balanceTotal: number;
   hasTelegram: boolean | null;
   hasWhatsApp: boolean | null;
@@ -85,6 +93,23 @@ const SHORT_DAY: Record<string, string> = {
   Воскресенье: "Вс",
 };
 
+const TIME_SHORT: Record<string, string> = {
+  morning: "Утро",
+  day: "День",
+  evening: "Вечер",
+  night: "Ночь",
+};
+
+type AudienceFilter =
+  | "all"
+  | "hot"
+  | "cooling"
+  | "returning"
+  | "vip"
+  | "with_balance"
+  | "regular"
+  | "newbie";
+
 function getTodayDayName(): string {
   const jsDay = new Date().getDay(); // 0=Sun..6=Sat
   const map = [
@@ -109,7 +134,6 @@ function getCurrentTimeSlot(): "morning" | "day" | "evening" | "night" {
 
 function previewText(tpl: string, c?: Candidate): string {
   if (!c) return tpl;
-  const firstName = (c.name || "").trim().split(/\s+/)[0] || "друг";
   const bal = c.balanceTotal || 0;
   const balCat =
     bal >= 500
@@ -119,8 +143,7 @@ function previewText(tpl: string, c?: Candidate): string {
         : bal >= 100
           ? "более 100 ₽"
           : `${bal} ₽`;
-  return tpl
-    .replace(/\{Имя\}/g, firstName)
+  return applyGuestNameToTemplate(tpl, c.name)
     .replace(/\{Любимая_Зона\}/g, c.favoriteZone || "зале")
     .replace(/\{Любимый_ПК\}/g, c.favoriteSeat || "любимом ПК")
     .replace(/\{Любимый_Тариф\}/g, c.favoriteTariff || "игровом тарифе")
@@ -133,7 +156,7 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
   const [seat, setSeat] = useState<string>("");
   const [day, setDay] = useState<string>(() => getTodayDayName());
   const [time, setTime] = useState<string>(() => getCurrentTimeSlot());
-  const [audience, setAudience] = useState<"all" | "vip" | "regular" | "returning">("all");
+  const [audience, setAudience] = useState<AudienceFilter>("all");
   const [strictDay, setStrictDay] = useState(false);
   const [strictTime, setStrictTime] = useState(false);
 
@@ -349,13 +372,17 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
               <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Категория</label>
               <select
                 value={audience}
-                onChange={(e) => setAudience(e.target.value as any)}
+                onChange={(e) => setAudience(e.target.value as AudienceFilter)}
                 className="w-full rounded-xl border border-border bg-background text-foreground px-3 py-2 font-medium outline-none focus:border-primary"
               >
                 <option value="all">Все подходящие</option>
-                <option value="vip">Только VIP / Киты</option>
+                <option value="hot">Горячие (был 1–7 дн.)</option>
+                <option value="cooling">Остывающие (7–21 дн.)</option>
+                <option value="returning">В оттоке (21–60 дн.)</option>
+                <option value="with_balance">С балансом (≥100 ₽)</option>
+                <option value="vip">VIP / Киты</option>
                 <option value="regular">Постоянники (≥3 виз.)</option>
-                <option value="returning">Давно не были (7–60 дн.)</option>
+                <option value="newbie">Новички (1–2 виз.)</option>
               </select>
             </div>
 
@@ -372,6 +399,36 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
                 />
               </div>
             </div>
+          </div>
+
+          {/* Quick Audience Chips */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["all", "Все"],
+                ["hot", "🔥 Горячие (1–7 дн.)"],
+                ["with_balance", "💰 С балансом"],
+                ["vip", "👑 VIP"],
+                ["cooling", "😴 Остывающие (7–21 дн.)"],
+                ["returning", "↩️ Возврат (21–60 дн.)"],
+                ["regular", "⭐ Постоянники"],
+                ["newbie", "🆕 Новички"],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setAudience(val)}
+                className={cn(
+                  "rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
+                  audience === val
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {data && (
@@ -424,9 +481,16 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
                           onChange={() => toggleToken(c.guestToken)}
                           className="mt-1 h-4 w-4 accent-primary cursor-pointer"
                         />
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold text-foreground">{c.name}</span>
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-bold text-foreground">
+                              {c.firstName ? `${c.firstName}` : c.name}
+                            </span>
+                            {c.firstName && c.name && c.name !== c.firstName && (
+                              <span className="text-[11px] text-muted-foreground truncate max-w-[160px]">
+                                ({c.name})
+                              </span>
+                            )}
                             <span className="font-mono text-[11px] text-muted-foreground">
                               {c.phoneDisplay}
                             </span>
@@ -447,11 +511,26 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
                                 <Crown className="h-2.5 w-2.5" /> VIP
                               </span>
                             )}
+                            {c.hasTelegram && (
+                              <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">
+                                TG
+                              </span>
+                            )}
+                            {c.hasWhatsApp && (
+                              <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                WA
+                              </span>
+                            )}
+                            {c.hasMax && (
+                              <span className="rounded border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[9px] font-bold text-purple-700 dark:border-purple-500/30 dark:bg-purple-500/15 dark:text-purple-300">
+                                MAX
+                              </span>
+                            )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                            <span className="inline-flex items-center gap-1">
-                              <Monitor className="h-3 w-3" />
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                            <span className="inline-flex items-center gap-1 text-foreground/90 font-medium">
+                              <Monitor className="h-3 w-3 text-muted-foreground" />
                               {c.favoriteZone || "—"}
                               {c.favoriteSeat ? ` · ${c.favoriteSeat}` : ""}
                             </span>
@@ -461,25 +540,47 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
                                 Не был {c.daysSince} дн.
                               </span>
                             )}
+                            {c.visits > 0 && (
+                              <span>
+                                {c.visits} виз.{c.playedHours ? ` · ${c.playedHours} ч` : ""}
+                              </span>
+                            )}
+                            {c.avgCheck && c.avgCheck > 0 ? (
+                              <span>Ср. чек: <b className="text-foreground">{c.avgCheck} ₽</b></span>
+                            ) : null}
                             {c.balanceTotal > 0 && (
                               <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                                Баланс: {c.balanceTotal} ₽
+                                Баланс: {c.balanceMain ?? c.balanceTotal} ₽
+                                {(c.balanceBonus ?? 0) > 0 ? ` + ${c.balanceBonus} б.` : ""}
                               </span>
                             )}
                           </div>
 
-                          {c.matchReasons.length > 0 && (
-                            <div className="flex flex-wrap gap-1">
-                              {c.matchReasons.map((r, i) => (
-                                <span
-                                  key={i}
-                                  className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                                >
-                                  {r}
-                                </span>
-                              ))}
-                            </div>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                            {c.favoriteDay && (
+                              <span className="rounded bg-muted px-1.5 py-0.5">
+                                День: {SHORT_DAY[c.favoriteDay] || c.favoriteDay}
+                              </span>
+                            )}
+                            {c.preferredTime && (
+                              <span className="rounded bg-muted px-1.5 py-0.5">
+                                Время: {TIME_SHORT[c.preferredTime] || c.preferredTime}
+                              </span>
+                            )}
+                            {c.favoriteTariff && (
+                              <span className="rounded bg-muted px-1.5 py-0.5 truncate max-w-[180px]">
+                                Тариф: {c.favoriteTariff}
+                              </span>
+                            )}
+                            {c.matchReasons.map((r, i) => (
+                              <span
+                                key={i}
+                                className="rounded bg-muted/70 px-1.5 py-0.5 text-muted-foreground"
+                              >
+                                {r}
+                              </span>
+                            ))}
+                          </div>
                         </div>
                       </div>
 

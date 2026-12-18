@@ -18,6 +18,7 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { applyGuestNameToTemplate } from "@/lib/guest-name";
 import type { ClientProfile, ClubAnalytics } from "./segmentation";
 import type { BaselineProfileEntry, MarketingCampaignRecord } from "./types";
 
@@ -75,10 +76,8 @@ function calcBalanceCategory(totalBal: number): string {
 }
 
 function renderGuestTemplate(template: string, g: ClientProfile, promoCode: string): string {
-  const firstName = (g.name || "").trim().split(/\s+/)[0] || "друг";
   const totalBal = Math.round((g.balance || 0) + (g.bonusBalance || 0));
-  return template
-    .replace(/\{Имя\}/g, firstName)
+  return applyGuestNameToTemplate(template, g.name)
     .replace(/\{Любимая_Зона\}/g, g.favoriteZone || "основном зале")
     .replace(/\{Любимый_ПК\}/g, g.favoriteSeat || "любимом ПК")
     .replace(/\{Любимый_Тариф\}/g, g.favoriteTariff || "игровом тарифе")

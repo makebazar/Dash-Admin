@@ -7,6 +7,7 @@ import {
 } from "@/lib/marketing-db";
 import { dashChatFetch } from "@/lib/dashchat";
 import { encodeGuestPhoneToken, maskPhone10 } from "@/lib/shift-fill-token";
+import { extractFirstName } from "@/lib/guest-name";
 
 export const dynamic = "force-dynamic";
 
@@ -152,6 +153,7 @@ export async function GET(
     interface ScoredCandidate {
       guestToken: string;
       name: string;
+      firstName: string | null;
       phoneDisplay: string;
       status: string;
       isWhale: boolean;
@@ -162,7 +164,13 @@ export async function GET(
       preferredTime: string;
       favoriteDay: string;
       daysSince: number | null;
+      lastVisitDate: string | null;
       visits: number;
+      playedHours: number;
+      totalSpent: number;
+      avgCheck: number;
+      balanceMain: number;
+      balanceBonus: number;
       balanceTotal: number;
       hasTelegram: boolean | null;
       hasWhatsApp: boolean | null;
@@ -201,14 +209,21 @@ export async function GET(
       const visits = Number(g.visits || 0);
       const daysSince = g.daysSince !== undefined && g.daysSince !== null ? Number(g.daysSince) : null;
       const totalSpent = Number(g.totalSpent || 0);
+      const balanceMain = Math.round(Number(g.balance) || 0);
+      const balanceBonus = Math.round(Number(g.bonusBalance) || 0);
+      const balanceTotal = balanceMain + balanceBonus;
       const isWhale = Boolean(g.isWhale || g.valueCategory === "diamond");
       const isBonusHeavy = g.valueCategory === "bonus_heavy";
 
-      if (audience === "vip" && !isWhale && totalSpent < 5000) continue;
-      if (audience === "regular" && (visits < 3 || g.status === "churned")) continue;
+      if (audience === "hot" && (daysSince === null || daysSince > 7)) continue;
+      if (audience === "cooling" && (daysSince === null || daysSince < 7 || daysSince > 21)) continue;
       if (audience === "returning") {
-        if (daysSince === null || daysSince < 7 || daysSince > 60 || isBonusHeavy) continue;
+        if (daysSince === null || daysSince < 21 || daysSince > 60 || isBonusHeavy) continue;
       }
+      if (audience === "vip" && !isWhale && totalSpent < 5000) continue;
+      if (audience === "with_balance" && balanceTotal < 100) continue;
+      if (audience === "regular" && (visits < 3 || g.status === "churned")) continue;
+      if (audience === "newbie" && (visits < 1 || visits > 2)) continue;
 
       // Zone match (supports both primary favoriteZone and secondary topZones)
       let zoneScore = 0;
@@ -308,9 +323,13 @@ export async function GET(
       const rawScore = zoneScore + seatScore + dayScore + timeScore + bonusScore;
       const matchScore = Math.max(10, Math.min(100, Math.round(rawScore)));
 
+      const playedHours = Math.round((Number(g.playedHours) || 0) * 10) / 10;
+      const avgCheck = visits > 0 ? Math.round(totalSpent / visits) : Math.round(totalSpent);
+
       scored.push({
         guestToken: encodeGuestPhoneToken(clubId, p10),
         name: g.name || "Гость",
+        firstName: extractFirstName(g.name),
         phoneDisplay: hidePhones ? maskPhone10(p10) : `+7${p10}`,
         status: g.status || "unknown",
         isWhale,
@@ -321,8 +340,14 @@ export async function GET(
         preferredTime: g.preferredTime || "",
         favoriteDay: g.favoriteDay || "",
         daysSince,
+        lastVisitDate: g.lastAuth ? String(g.lastAuth) : null,
         visits,
-        balanceTotal: Math.round((Number(g.balance) || 0) + (Number(g.bonusBalance) || 0)),
+        playedHours,
+        totalSpent: Math.round(totalSpent),
+        avgCheck,
+        balanceMain,
+        balanceBonus,
+        balanceTotal,
         hasTelegram: ms.tg,
         hasWhatsApp: ms.wa,
         hasMax: ms.max,
