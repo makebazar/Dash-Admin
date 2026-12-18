@@ -165,6 +165,9 @@ export async function GET(
       favoriteTariff: string;
       preferredTime: string;
       favoriteDay: string;
+      topZones: Array<{ zone: string; hours: number; sessions: number }>;
+      topSeatsDetailed: Array<{ seat: string; zone?: string; count: number }>;
+      topDays: string[];
       daysSince: number | null;
       lastVisitDate: string | null;
       visits: number;
@@ -341,6 +344,31 @@ export async function GET(
       const playedHours = Math.round((Number(g.playedHours) || 0) * 10) / 10;
       const avgCheck = visits > 0 ? Math.round(totalSpent / visits) : Math.round(totalSpent);
 
+      const topZonesList = Array.isArray(g.topZones)
+        ? g.topZones
+            .filter((z: any) => z?.zone && z.zone !== "Не определена")
+            .slice(0, 3)
+            .map((z: any) => ({
+              zone: String(z.zone),
+              hours: Math.round((Number(z.hours) || 0) * 10) / 10,
+              sessions: Number(z.sessions) || 0,
+            }))
+        : [];
+      const topSeatsList = Array.isArray(g.topSeatsDetailed)
+        ? g.topSeatsDetailed.slice(0, 3).map((s: any) => ({
+            seat: String(s.seat || ""),
+            zone: s.zone ? String(s.zone) : undefined,
+            count: Number(s.count) || 0,
+          }))
+        : Array.isArray(g.topSeats)
+          ? g.topSeats.slice(0, 3).map((s: any) => ({ seat: String(s), count: 0 }))
+          : [];
+      const topDaysList = Array.isArray(g.topDays)
+        ? g.topDays.map((d: any) => String(d)).filter(Boolean).slice(0, 3)
+        : g.favoriteDay
+          ? [String(g.favoriteDay)]
+          : [];
+
       scored.push({
         guestToken: encodeGuestPhoneToken(clubId, p10),
         name: g.name || "Гость",
@@ -354,6 +382,9 @@ export async function GET(
         favoriteTariff: g.favoriteTariff || "",
         preferredTime: g.preferredTime || "",
         favoriteDay: g.favoriteDay || "",
+        topZones: topZonesList,
+        topSeatsDetailed: topSeatsList,
+        topDays: topDaysList,
         daysSince,
         lastVisitDate: g.lastAuth ? String(g.lastAuth) : null,
         visits,

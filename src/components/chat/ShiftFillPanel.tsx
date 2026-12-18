@@ -30,6 +30,9 @@ interface Candidate {
   favoriteTariff: string;
   preferredTime: string;
   favoriteDay: string;
+  topZones?: Array<{ zone: string; hours: number; sessions: number }>;
+  topSeatsDetailed?: Array<{ seat: string; zone?: string; count: number }>;
+  topDays?: string[];
   daysSince: number | null;
   lastVisitDate?: string | null;
   visits: number;
@@ -586,9 +589,14 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
 
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                             <span className="inline-flex items-center gap-1 text-foreground/90 font-medium">
-                              <Monitor className="h-3 w-3 text-muted-foreground" />
-                              {c.favoriteZone || "—"}
-                              {c.favoriteSeat ? ` · ${c.favoriteSeat}` : ""}
+                              <Monitor className="h-3 w-3 text-muted-foreground shrink-0" />
+                              {c.topZones && c.topZones.length > 0
+                                ? c.topZones
+                                    .map((z) =>
+                                      z.hours > 0 ? `${z.zone} (${z.hours}ч)` : z.zone
+                                    )
+                                    .join(" · ")
+                                : c.favoriteZone || "—"}
                             </span>
                             {c.daysSince !== null && (
                               <span className="inline-flex items-center gap-1">
@@ -613,29 +621,54 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                            {c.favoriteDay && (
+                            {c.topSeatsDetailed && c.topSeatsDetailed.length > 0 ? (
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-foreground/85">
+                                ПК:{" "}
+                                {c.topSeatsDetailed
+                                  .map((s) =>
+                                    s.count > 1 ? `${s.seat} (${s.count})` : s.seat
+                                  )
+                                  .join(", ")}
+                              </span>
+                            ) : c.favoriteSeat ? (
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-foreground/85">
+                                ПК: {c.favoriteSeat}
+                              </span>
+                            ) : null}
+                            {c.topDays && c.topDays.length > 0 ? (
+                              <span className="rounded bg-muted px-1.5 py-0.5">
+                                Дни: {c.topDays.map((d) => SHORT_DAY[d] || d).join(", ")}
+                              </span>
+                            ) : c.favoriteDay ? (
                               <span className="rounded bg-muted px-1.5 py-0.5">
                                 День: {SHORT_DAY[c.favoriteDay] || c.favoriteDay}
                               </span>
-                            )}
+                            ) : null}
                             {c.preferredTime && (
                               <span className="rounded bg-muted px-1.5 py-0.5">
                                 Время: {TIME_SHORT[c.preferredTime] || c.preferredTime}
                               </span>
                             )}
                             {c.favoriteTariff && (
-                              <span className="rounded bg-muted px-1.5 py-0.5 truncate max-w-[180px]">
+                              <span className="rounded bg-muted px-1.5 py-0.5 truncate max-w-[200px]">
                                 Тариф: {c.favoriteTariff}
                               </span>
                             )}
-                            {c.matchReasons.map((r, i) => (
-                              <span
-                                key={i}
-                                className="rounded bg-muted/70 px-1.5 py-0.5 text-muted-foreground"
-                              >
-                                {r}
-                              </span>
-                            ))}
+                            {c.matchReasons
+                              .filter(
+                                (r) =>
+                                  !/^(Обычно играет|Любит:|Играет в зоне|VIP\b|Крупный клиент)/i.test(
+                                    r.trim()
+                                  )
+                              )
+                              .map((r, i) => (
+                                <span
+                                  key={i}
+                                  className="rounded bg-muted/70 px-1.5 py-0.5 text-muted-foreground"
+                                >
+                                  {r}
+                                </span>
+                              ))}
                           </div>
                         </div>
                       </div>
