@@ -99,9 +99,11 @@ interface GuestCardProfile {
 }
 
 const CHANNEL_BADGE: Record<string, string> = {
-  WHATSAPP: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  TELEGRAM: "bg-sky-50 text-sky-700 border-sky-200",
-  MAX: "bg-purple-50 text-purple-700 border-purple-200",
+  WHATSAPP:
+    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+  TELEGRAM:
+    "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
+  MAX: "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30",
 };
 
 const TIME_LABELS: Record<string, string> = {
@@ -112,10 +114,22 @@ const TIME_LABELS: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
-  active: { label: "Активный", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  cooling: { label: "Остывает", cls: "bg-amber-50 text-amber-700 border-amber-200" },
-  churned: { label: "В оттоке", cls: "bg-rose-50 text-rose-700 border-rose-200" },
-  newbie: { label: "Новичок", cls: "bg-sky-50 text-sky-700 border-sky-200" },
+  active: {
+    label: "Активный",
+    cls: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+  },
+  cooling: {
+    label: "Остывает",
+    cls: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
+  },
+  churned: {
+    label: "В оттоке",
+    cls: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+  },
+  newbie: {
+    label: "Новичок",
+    cls: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
+  },
 };
 
 export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:h-screen" }: Props) {
@@ -452,17 +466,17 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
   }, [conversations, channelFilter, search]);
 
   return (
-    <div className={cn("flex flex-col bg-[#FAFAFA] overflow-hidden", heightClassName)}>
+    <div className={cn("flex flex-col bg-background text-foreground overflow-hidden", heightClassName)}>
       {/* Top Mode Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 shrink-0">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => setMode("team")}
             className={cn(
               "inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
               mode === "team"
-                ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             <Users className="h-3.5 w-3.5" />
@@ -477,8 +491,8 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             className={cn(
               "inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
               mode === "guests"
-                ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             <MessageSquare className="h-3.5 w-3.5" />
@@ -495,8 +509,8 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             className={cn(
               "inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
               mode === "escalations"
-                ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             <BellRing className="h-3.5 w-3.5" />
@@ -513,8 +527,8 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             className={cn(
               "inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
               mode === "shift_fill"
-                ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-100"
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             <UserPlus className="h-3.5 w-3.5" />
@@ -526,14 +540,14 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           <div className="flex items-center gap-2">
             <button
               onClick={() => loadConversations(false)}
-              className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-50"
+              className="rounded-xl border border-border bg-card p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               title="Обновить диалоги"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", loadingConvs && "animate-spin")} />
             </button>
             <button
               onClick={() => setShowNewChat(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
             >
               <Plus className="h-3.5 w-3.5" /> Написать гостю
             </button>
@@ -555,15 +569,15 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
       {mode === "guests" && (
         <div className="flex flex-1 min-h-0 overflow-hidden">
           {/* Left: Conversation list */}
-          <div className="w-72 lg:w-80 border-r border-slate-200 bg-white flex flex-col shrink-0">
-            <div className="p-3 border-b border-slate-100 space-y-2">
+          <div className="w-72 lg:w-80 border-r border-border bg-card/60 flex flex-col shrink-0">
+            <div className="p-3 border-b border-border space-y-2">
               <div className="relative">
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Поиск гостя или телефона..."
-                  className="w-full rounded-xl border border-slate-200 pl-8 pr-3 py-1.5 text-xs outline-none focus:border-slate-900"
+                  className="w-full rounded-xl border border-border bg-background pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                 />
               </div>
               <div className="flex gap-1">
@@ -574,8 +588,8 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     className={cn(
                       "flex-1 rounded-lg py-1 text-[10px] font-semibold transition",
                       channelFilter === ch
-                        ? "bg-slate-900 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
                     )}
                   >
                     {ch === "ALL" ? "Все" : ch}
@@ -584,9 +598,9 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            <div className="flex-1 overflow-y-auto divide-y divide-border/60">
               {filteredConversations.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400">
+                <div className="p-6 text-center text-xs text-muted-foreground">
                   {loadingConvs
                     ? "Загрузка диалогов..."
                     : "Нет диалогов. Подключите WA/TG/MAX в «Маркетинг → Настройки»."}
@@ -600,24 +614,24 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       onClick={() => setSelectedId(c.id)}
                       className={cn(
                         "w-full p-3 text-left transition flex flex-col gap-1",
-                        active ? "bg-slate-100" : "hover:bg-slate-50"
+                        active ? "bg-muted" : "hover:bg-muted/50"
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-900 truncate">
+                        <span className="text-xs font-semibold text-foreground truncate">
                           {c.contact.name || c.contact.phone}
                         </span>
                         <span
                           className={cn(
                             "rounded border px-1.5 py-0.5 text-[9px] font-bold shrink-0",
-                            CHANNEL_BADGE[c.channel] || "bg-slate-100 text-slate-600"
+                            CHANNEL_BADGE[c.channel] || "bg-muted text-muted-foreground border-border"
                           )}
                         >
                           {c.channel}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-500 truncate">
+                        <span className="text-[11px] text-muted-foreground truncate">
                           {c.lastMessage || "Нет сообщений"}
                         </span>
                         {c.unreadCount > 0 && (
@@ -634,11 +648,11 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           </div>
 
           {/* Center: Messages */}
-          <div className="flex-1 flex flex-col min-w-0 bg-[#FAFAFA]">
+          <div className="flex-1 flex flex-col min-w-0 bg-background">
             {!selectedConv ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-slate-400">
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-muted-foreground">
                 <MessageSquare className="h-10 w-10 mb-2 opacity-40" />
-                <div className="text-sm font-semibold text-slate-600">Выберите диалог с гостем</div>
+                <div className="text-sm font-semibold text-foreground">Выберите диалог с гостем</div>
                 <div className="text-xs mt-1">
                   Все входящие сообщения из WhatsApp, Telegram и MAX появляются здесь в реальном времени
                 </div>
@@ -646,10 +660,10 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             ) : (
               <>
                 {/* Chat header */}
-                <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 shrink-0">
+                <div className="flex items-center justify-between gap-3 border-b border-border bg-card/60 px-4 py-3 shrink-0">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-slate-900 truncate">
+                      <span className="text-sm font-bold text-foreground truncate">
                         {selectedConv.contact.name || selectedConv.contact.phone}
                       </span>
                       <span
@@ -661,7 +675,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                         {selectedConv.channel}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-500 font-mono">
+                    <div className="text-[11px] text-muted-foreground font-mono">
                       {selectedConv.contact.phone} · {selectedConv.account.label}
                     </div>
                   </div>
@@ -671,8 +685,8 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
                       selectedConv.aiEnabled === false
-                        ? "border-slate-200 bg-slate-100 text-slate-600"
-                        : "border-indigo-200 bg-indigo-50 text-indigo-700"
+                        ? "border-border bg-muted text-muted-foreground"
+                        : "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
                     )}
                   >
                     <Bot className="h-3.5 w-3.5" />
@@ -683,7 +697,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                 {/* Messages stream */}
                 <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
                   {loadingMsgs && messages.length === 0 ? (
-                    <div className="flex justify-center py-8 text-xs text-slate-400">
+                    <div className="flex justify-center py-8 text-xs text-muted-foreground">
                       <Loader2 className="h-4 w-4 animate-spin" />
                     </div>
                   ) : (
@@ -699,15 +713,17 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                           className={cn(
                             "max-w-[75%] rounded-2xl px-3.5 py-2 text-xs shadow-xs whitespace-pre-wrap",
                             m.direction === "OUTGOING"
-                              ? "bg-slate-900 text-white"
-                              : "bg-white border border-slate-200 text-slate-800"
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-card border border-border text-foreground"
                           )}
                         >
                           <div>{m.body}</div>
                           <div
                             className={cn(
                               "mt-1 text-[10px] text-right",
-                              m.direction === "OUTGOING" ? "text-slate-400" : "text-slate-400"
+                              m.direction === "OUTGOING"
+                                ? "text-primary-foreground/70"
+                                : "text-muted-foreground"
                             )}
                           >
                             {new Date(m.createdAt).toLocaleTimeString("ru-RU", {
@@ -725,14 +741,14 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                 {/* Input bar */}
                 <form
                   onSubmit={handleSendMessage}
-                  className="border-t border-slate-200 bg-white p-3 flex items-center gap-2 shrink-0"
+                  className="border-t border-border bg-card/60 p-3 flex items-center gap-2 shrink-0"
                 >
                   <button
                     type="button"
                     onClick={handleSuggest}
                     disabled={suggesting}
                     title="Сгенерировать подсказку ответа с помощью AI"
-                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 shrink-0"
+                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 disabled:opacity-50 shrink-0"
                   >
                     {suggesting ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -745,12 +761,12 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder="Напишите ответ гостю..."
-                    className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-slate-900"
+                    className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                   />
                   <button
                     type="submit"
                     disabled={sending || !draft.trim()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
                   >
                     {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                     Отправить
@@ -762,25 +778,25 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
           {/* Right: Live Guest CRM Card from Marketing Snapshot */}
           {selectedConv && (
-            <div className="hidden xl:flex w-80 border-l border-slate-200 bg-white flex-col overflow-y-auto p-4 space-y-4 shrink-0">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <div className="hidden xl:flex w-80 border-l border-border bg-card/60 flex-col overflow-y-auto p-4 space-y-4 shrink-0">
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   Карточка гостя
                 </h3>
                 {guestCard.snapshotName && (
-                  <span className="text-[10px] text-slate-400 truncate max-w-[140px]">
+                  <span className="text-[10px] text-muted-foreground truncate max-w-[140px]">
                     {guestCard.snapshotName}
                   </span>
                 )}
               </div>
 
               {guestCard.loading ? (
-                <div className="flex items-center gap-2 text-xs text-slate-400 py-4">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground py-4">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" /> Ищем в базе клуба...
                 </div>
               ) : !guestCard.found || !guestCard.profile ? (
-                <div className="rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
-                  Гость с номером <span className="font-mono">{selectedConv.contact.phone}</span> пока
+                <div className="rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">
+                  Гость с номером <span className="font-mono text-foreground">{selectedConv.contact.phone}</span> пока
                   не найден в последнем срезе «Маркетинга».
                 </div>
               ) : (
@@ -797,24 +813,24 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       </span>
                     )}
                     {(guestCard.profile.isWhale || guestCard.profile.valueCategory === "diamond") && (
-                      <span className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
                         <Crown className="h-3 w-3" /> VIP-кит
                       </span>
                     )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5">
-                      <div className="text-[10px] text-slate-500 flex items-center gap-1">
+                    <div className="rounded-xl border border-border bg-muted/40 p-2.5">
+                      <div className="text-[10px] text-muted-foreground flex items-center gap-1">
                         <Wallet className="h-3 w-3" /> Потратил (LTV)
                       </div>
-                      <div className="text-sm font-bold text-slate-900 mt-0.5">
+                      <div className="text-sm font-bold text-foreground mt-0.5">
                         {Math.round(guestCard.profile.totalSpent || 0).toLocaleString("ru")} ₽
                       </div>
                     </div>
-                    <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5">
-                      <div className="text-[10px] text-slate-500">Баланс / Бонусы</div>
-                      <div className="text-sm font-bold text-emerald-700 mt-0.5">
+                    <div className="rounded-xl border border-border bg-muted/40 p-2.5">
+                      <div className="text-[10px] text-muted-foreground">Баланс / Бонусы</div>
+                      <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
                         {Math.round(guestCard.profile.balance || 0)} ₽ /{" "}
                         {Math.round(guestCard.profile.bonusBalance || 0)} б.
                       </div>
@@ -822,35 +838,35 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                   </div>
 
                   {/* Zones & PCs */}
-                  <div className="rounded-xl border border-slate-200 p-3 space-y-2">
-                    <div className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
-                      <Monitor className="h-3.5 w-3.5 text-indigo-600" />
+                  <div className="rounded-xl border border-border bg-background/40 p-3 space-y-2">
+                    <div className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                      <Monitor className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
                       Любимые зоны и ПК
                     </div>
                     {guestCard.profile.topZones && guestCard.profile.topZones.length > 0 ? (
                       <div className="space-y-1">
                         {guestCard.profile.topZones.map((z) => (
                           <div key={z.zone} className="flex items-center justify-between text-[11px]">
-                            <span className="font-medium text-slate-800">{z.zone}</span>
-                            <span className="text-slate-500">
+                            <span className="font-medium text-foreground">{z.zone}</span>
+                            <span className="text-muted-foreground">
                               {z.hours} ч · {z.sessions} сесс.
                             </span>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <div className="text-[11px] text-slate-500">
-                        Зона: <b>{guestCard.profile.favoriteZone || "Не определена"}</b>
+                      <div className="text-[11px] text-muted-foreground">
+                        Зона: <b className="text-foreground">{guestCard.profile.favoriteZone || "Не определена"}</b>
                       </div>
                     )}
 
                     {guestCard.profile.topSeatsDetailed &&
                       guestCard.profile.topSeatsDetailed.length > 0 && (
-                        <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-100">
+                        <div className="flex flex-wrap gap-1 pt-1 border-t border-border/60">
                           {guestCard.profile.topSeatsDetailed.map((s) => (
                             <span
                               key={s.seat}
-                              className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700"
+                              className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
                             >
                               {s.seat} ({s.count})
                             </span>
@@ -860,32 +876,32 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                   </div>
 
                   {/* Habits */}
-                  <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 space-y-1 text-[11px] text-slate-600">
+                  <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-1 text-[11px] text-muted-foreground">
                     <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1 text-slate-500">
+                      <span className="flex items-center gap-1">
                         <Clock className="h-3 w-3" /> Не был дней:
                       </span>
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-foreground">
                         {guestCard.profile.daysSince ?? "—"}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Любимое время:</span>
-                      <span className="font-semibold text-slate-900">
+                      <span>Любимое время:</span>
+                      <span className="font-semibold text-foreground">
                         {guestCard.profile.preferredTime
                           ? TIME_LABELS[guestCard.profile.preferredTime] || guestCard.profile.preferredTime
                           : "—"}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Любимый день:</span>
-                      <span className="font-semibold text-slate-900">
+                      <span>Любимый день:</span>
+                      <span className="font-semibold text-foreground">
                         {guestCard.profile.favoriteDay || "—"}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Тариф:</span>
-                      <span className="font-semibold text-slate-900 truncate max-w-[140px]">
+                      <span>Тариф:</span>
+                      <span className="font-semibold text-foreground truncate max-w-[140px]">
                         {guestCard.profile.favoriteTariff || "—"}
                       </span>
                     </div>
@@ -895,11 +911,11 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
               {/* AI Memory & Tags */}
               {selectedConv.contact.aiMemory && selectedConv.contact.aiMemory.length > 0 && (
-                <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 space-y-1.5">
-                  <div className="text-[11px] font-semibold text-indigo-800 flex items-center gap-1">
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 dark:border-indigo-500/30 dark:bg-indigo-500/10 p-3 space-y-1.5">
+                  <div className="text-[11px] font-semibold text-indigo-800 dark:text-indigo-300 flex items-center gap-1">
                     <Sparkles className="h-3 w-3" /> Память AI о госте
                   </div>
-                  <ul className="space-y-1 text-[11px] text-slate-700 list-disc pl-4">
+                  <ul className="space-y-1 text-[11px] text-foreground/85 list-disc pl-4">
                     {selectedConv.contact.aiMemory.map((fact, idx) => (
                       <li key={idx}>{fact}</li>
                     ))}
@@ -913,12 +929,12 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
       {/* MODE 3: AI ESCALATIONS (Уточнения AI) */}
       {mode === "escalations" && (
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-background">
           <div className="mx-auto max-w-4xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-slate-900">Уточнения AI (Вопросы админу на смене)</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-base font-bold text-foreground">Уточнения AI (Вопросы админу на смене)</h2>
+                <p className="text-xs text-muted-foreground">
                   Напишите короткий факт (например: «В VIP свободно 3 ПК, бронь с 20:00») — AI сама вежливо ответит гостю.
                 </p>
               </div>
@@ -936,8 +952,8 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     className={cn(
                       "rounded-xl px-3 py-1.5 font-semibold transition",
                       escFilter === val
-                        ? "bg-slate-900 text-white"
-                        : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
                     {lbl}
@@ -947,7 +963,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             </div>
 
             {escalations.length === 0 ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-xs text-slate-400">
+              <div className="rounded-2xl border border-border bg-card p-12 text-center text-xs text-muted-foreground">
                 {escFilter === "PENDING"
                   ? "Сейчас нет открытых вопросов от AI-ассистента."
                   : "История уточнений пока пуста."}
@@ -957,7 +973,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                 {escalations.map((esc) => (
                   <div
                     key={esc.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3"
+                    className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -969,15 +985,15 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                         >
                           {esc.conversation.channel}
                         </span>
-                        <span className="text-xs font-bold text-slate-900">
+                        <span className="text-xs font-bold text-foreground">
                           {esc.conversation.contact.name || esc.conversation.contact.phone}
                         </span>
-                        <span className="font-mono text-[11px] text-slate-400">
+                        <span className="font-mono text-[11px] text-muted-foreground">
                           {esc.conversation.contact.phone}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-slate-400">
+                        <span className="text-[11px] text-muted-foreground">
                           {new Date(esc.createdAt).toLocaleString("ru-RU", {
                             day: "2-digit",
                             month: "2-digit",
@@ -989,7 +1005,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                           onClick={() => handleDeleteEsc(esc.id)}
                           disabled={escBusyId === esc.id}
                           title="Удалить уточнение"
-                          className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          className="rounded-lg p-1 text-muted-foreground hover:bg-rose-500/15 hover:text-rose-500"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -997,15 +1013,15 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     </div>
 
                     <div className="grid gap-3 md:grid-cols-2">
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs">
-                        <div className="text-[10px] font-semibold text-slate-400 mb-1">Сообщение гостя:</div>
-                        <div className="text-slate-800 whitespace-pre-wrap">{esc.clientMessage}</div>
+                      <div className="rounded-xl border border-border bg-muted/40 p-3 text-xs">
+                        <div className="text-[10px] font-semibold text-muted-foreground mb-1">Сообщение гостя:</div>
+                        <div className="text-foreground whitespace-pre-wrap">{esc.clientMessage}</div>
                       </div>
-                      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
-                        <div className="text-[10px] font-semibold text-amber-700 mb-1 flex items-center gap-1">
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10 p-3 text-xs">
+                        <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 mb-1 flex items-center gap-1">
                           <Sparkles className="h-3 w-3" /> Что AI просит уточнить:
                         </div>
-                        <div className="text-amber-950">{esc.questionForManager}</div>
+                        <div className="text-amber-950 dark:text-amber-100">{esc.questionForManager}</div>
                       </div>
                     </div>
 
@@ -1023,12 +1039,12 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                             }
                           }}
                           placeholder="Короткий ответ для AI (напр. «Да, 3 компа в VIP свободны до 23:00»)..."
-                          className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-slate-900"
+                          className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                         />
                         <button
                           onClick={() => handleAnswerEsc(esc.id)}
                           disabled={escBusyId === esc.id || !(escAnswers[esc.id] || "").trim()}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
                         >
                           {escBusyId === esc.id ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1039,18 +1055,18 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                         </button>
                       </div>
                     ) : esc.status === "DISMISSED" ? (
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5 text-xs text-slate-400">
+                      <div className="rounded-xl border border-border bg-muted/40 p-2.5 text-xs text-muted-foreground">
                         Закрыто без ответа
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs space-y-1">
-                        <div className="flex items-center gap-1.5 font-semibold text-emerald-800">
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10 p-3 text-xs space-y-1">
+                        <div className="flex items-center gap-1.5 font-semibold text-emerald-800 dark:text-emerald-300">
                           <CheckCircle2 className="h-3.5 w-3.5" /> Ответ админа:{" "}
-                          <span className="font-normal text-slate-700">{esc.managerAnswer}</span>
+                          <span className="font-normal text-foreground">{esc.managerAnswer}</span>
                         </div>
                         {esc.aiFinalReply && (
-                          <div className="text-slate-600">
-                            <span className="font-semibold text-indigo-700">AI отправила гостю: </span>
+                          <div className="text-muted-foreground">
+                            <span className="font-semibold text-indigo-700 dark:text-indigo-300">AI отправила гостю: </span>
                             {esc.aiFinalReply}
                           </div>
                         )}
@@ -1066,17 +1082,20 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
       {/* New Guest Chat Modal */}
       {showNewChat && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl text-foreground">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Написать гостю</h3>
-              <button onClick={() => setShowNewChat(false)} className="rounded-lg p-1 text-slate-400">
+              <h3 className="text-base font-bold text-foreground">Написать гостю</h3>
+              <button
+                onClick={() => setShowNewChat(false)}
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <form onSubmit={handleStartNewChat} className="space-y-4">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Канал</label>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Канал</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(["WHATSAPP", "TELEGRAM", "MAX"] as const).map((ch) => (
                     <button
@@ -1084,10 +1103,10 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       type="button"
                       onClick={() => setNewChannel(ch)}
                       className={cn(
-                        "rounded-xl border py-2 text-xs font-semibold",
+                        "rounded-xl border py-2 text-xs font-semibold transition",
                         newChannel === ch
-                          ? "bg-slate-900 text-white border-slate-900"
-                          : "bg-white text-slate-600 border-slate-200"
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background text-muted-foreground border-border hover:bg-muted"
                       )}
                     >
                       {ch}
@@ -1096,38 +1115,38 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Телефон гостя</label>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Телефон гостя</label>
                 <input
                   required
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="+7 999 123-45-67"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Сообщение</label>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Сообщение</label>
                 <textarea
                   required
                   rows={3}
                   value={newBody}
                   onChange={(e) => setNewBody(e.target.value)}
                   placeholder="Привет! ..."
-                  className="w-full rounded-xl border border-slate-200 p-3 text-sm"
+                  className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                 />
               </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowNewChat(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700"
+                  className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-muted"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
                   disabled={startingChat}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
                 >
                   {startingChat && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Отправить
