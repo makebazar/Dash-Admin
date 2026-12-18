@@ -44,6 +44,7 @@ interface Candidate {
   hasMax: boolean | null;
   matchScore: number;
   matchReasons: string[];
+  onCooldown?: boolean;
 }
 
 interface ShiftFillTemplate {
@@ -152,6 +153,8 @@ function previewText(tpl: string, c?: Candidate): string {
 }
 
 export function ShiftFillPanel({ clubId }: { clubId: string }) {
+  const [guestSearch, setGuestSearch] = useState<string>("");
+  const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [zone, setZone] = useState<string>("all");
   const [seat, setSeat] = useState<string>("");
   const [day, setDay] = useState<string>(() => getTodayDayName());
@@ -168,10 +171,16 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(guestSearch.trim()), 280);
+    return () => clearTimeout(t);
+  }, [guestSearch]);
+
   const loadCandidates = useCallback(async () => {
     setLoading(true);
     try {
       const qs = new URLSearchParams();
+      if (debouncedSearch) qs.set("q", debouncedSearch);
       if (zone !== "all") qs.set("zone", zone);
       if (seat.trim()) qs.set("seat", seat.trim());
       if (day !== "all") qs.set("day", day);
@@ -196,7 +205,7 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [clubId, zone, seat, day, time, audience, strictDay, strictTime, templateId]);
+  }, [clubId, debouncedSearch, zone, seat, day, time, audience, strictDay, strictTime, templateId]);
 
   useEffect(() => {
     loadCandidates();
@@ -292,6 +301,47 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
                 Обновить
               </button>
             </div>
+          </div>
+
+          {/* Direct Guest Search */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[240px]">
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={guestSearch}
+                onChange={(e) => setGuestSearch(e.target.value)}
+                placeholder="Найти конкретного гостя по имени, фамилии, последним 4 цифрам телефона или ПК..."
+                className="w-full rounded-xl border border-border bg-background pl-9 pr-16 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+              />
+              {guestSearch && (
+                <button
+                  type="button"
+                  onClick={() => setGuestSearch("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  Сбросить
+                </button>
+              )}
+            </div>
+            {data && data.candidates.some((c) => !c.onCooldown) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const eligible = data.candidates
+                    .filter((c) => !c.onCooldown)
+                    .slice(0, maxBatch)
+                    .map((c) => c.guestToken);
+                  setSelectedTokens(
+                    selectedTokens.length === eligible.length ? [] : eligible
+                  );
+                }}
+                className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted shrink-0"
+              >
+                {selectedTokens.length > 0
+                  ? `Снять выбор (${selectedTokens.length})`
+                  : `Выбрать топ-${Math.min(maxBatch, data.candidates.filter((c) => !c.onCooldown).length)}`}
+              </button>
+            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
@@ -478,8 +528,9 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={Boolean(c.onCooldown)}
                           onChange={() => toggleToken(c.guestToken)}
-                          className="mt-1 h-4 w-4 accent-primary cursor-pointer"
+                          className="mt-1 h-4 w-4 accent-primary cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         />
                         <div className="min-w-0 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -494,6 +545,11 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
                             <span className="font-mono text-[11px] text-muted-foreground">
                               {c.phoneDisplay}
                             </span>
+                            {c.onCooldown && (
+                              <span className="rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                                На кулдауне
+                              </span>
+                            )}
                             <span
                               className={cn(
                                 "rounded-md px-1.5 py-0.5 text-[10px] font-bold border",
@@ -586,12 +642,12 @@ export function ShiftFillPanel({ clubId }: { clubId: string }) {
 
                       <button
                         type="button"
-                        disabled={sending || data.remainingToday <= 0}
+                        disabled={sending || data.remainingToday <= 0 || Boolean(c.onCooldown)}
                         onClick={() => handleSend([c.guestToken])}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 shrink-0"
                       >
                         <Send className="h-3 w-3" />
-                        Пригласить
+                        {c.onCooldown ? "Кулдаун" : "Пригласить"}
                       </button>
                     </div>
                   );

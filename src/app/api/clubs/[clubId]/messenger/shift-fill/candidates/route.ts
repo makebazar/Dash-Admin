@@ -39,6 +39,8 @@ export async function GET(
     }
 
     const { searchParams } = new URL(request.url);
+    const searchQuery = (searchParams.get("q") || "").trim().toLowerCase();
+    const searchDigits = searchQuery.replace(/\D/g, "");
     const zoneFilter = (searchParams.get("zone") || "all").trim();
     const seatFilter = (searchParams.get("seat") || "").trim().toLowerCase();
     const dayFilter = (searchParams.get("day") || "all").trim();
@@ -177,6 +179,7 @@ export async function GET(
       hasMax: boolean | null;
       matchScore: number;
       matchReasons: string[];
+      onCooldown: boolean;
       _spent: number;
     }
 
@@ -196,14 +199,26 @@ export async function GET(
       const p10 = norm10(g?.phone);
       if (p10.length !== 10 || excludedSet.has(p10)) continue;
 
-      if (cooldownSet.has(p10)) {
+      // Explicit guest search (name, surname, phone digits, or favorite PC/zone)
+      if (searchQuery) {
+        const nameLow = String(g?.name || "").toLowerCase();
+        const seatLow = String(g?.favoriteSeat || "").toLowerCase();
+        const zoneLow = String(g?.favoriteZone || "").toLowerCase();
+        const matchesName = nameLow.includes(searchQuery);
+        const matchesPhone = searchDigits.length >= 2 && p10.includes(searchDigits);
+        const matchesSeatOrZone = seatLow.includes(searchQuery) || zoneLow.includes(searchQuery);
+        if (!matchesName && !matchesPhone && !matchesSeatOrZone) continue;
+      }
+
+      const isOnCooldown = cooldownSet.has(p10);
+      if (isOnCooldown && !searchQuery) {
         cooldownSkipped++;
         continue;
       }
 
       const ms = messengerMap.get(p10) || { tg: null, wa: null, max: null };
       const hasAnyMessenger = Boolean(ms.tg || ms.wa || ms.max);
-      if (settings.onlyVerifiedMessengers && !hasAnyMessenger) continue;
+      if (settings.onlyVerifiedMessengers && !hasAnyMessenger && !searchQuery) continue;
 
       // Audience filter
       const visits = Number(g.visits || 0);
@@ -353,6 +368,7 @@ export async function GET(
         hasMax: ms.max,
         matchScore,
         matchReasons: reasons.slice(0, 4),
+        onCooldown: isOnCooldown,
         _spent: totalSpent,
       });
     }

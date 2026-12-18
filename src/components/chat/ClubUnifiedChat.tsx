@@ -36,6 +36,7 @@ interface ConversationItem {
   channel: "WHATSAPP" | "TELEGRAM" | "MAX";
   status: string;
   aiEnabled: boolean | null;
+  aiTyping?: boolean;
   unreadCount: number;
   lastMessage: string | null;
   lastMessageAt: string;
@@ -220,6 +221,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
   useEffect(() => {
     loadConversations(true);
     loadEscalations("PENDING");
+    const intervalMs = mode === "guests" ? 3000 : 6000;
     const timer = setInterval(() => {
       loadConversations(true);
       if (mode === "escalations") {
@@ -230,7 +232,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           .then((d) => Array.isArray(d) && setPendingEscCount(d.length))
           .catch(() => {});
       }
-    }, 6000);
+    }, intervalMs);
     return () => clearInterval(timer);
   }, [clubId, mode, escFilter, loadConversations, loadEscalations]);
 
@@ -631,9 +633,16 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-muted-foreground truncate">
-                          {c.lastMessage || "Нет сообщений"}
-                        </span>
+                        {c.aiTyping ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-500 dark:text-indigo-400 animate-pulse truncate">
+                            <Bot className="h-3 w-3 shrink-0" />
+                            AI печатает...
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground truncate">
+                            {c.lastMessage || "Нет сообщений"}
+                          </span>
+                        )}
                         {c.unreadCount > 0 && (
                           <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-white shrink-0">
                             {c.unreadCount}
@@ -734,6 +743,19 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                         </div>
                       </div>
                     ))
+                  )}
+                  {selectedConv.aiTyping && (
+                    <div className="flex justify-end">
+                      <div className="inline-flex items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 dark:border-indigo-500/30 dark:bg-indigo-500/15 px-3.5 py-2 text-xs text-indigo-700 dark:text-indigo-300">
+                        <Bot className="h-3.5 w-3.5 shrink-0" />
+                        <span className="font-medium">AI печатает</span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <span className="h-1.5 w-1.5 rounded-full bg-current animate-bounce [animation-delay:-0.3s]" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-current animate-bounce [animation-delay:-0.15s]" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-current animate-bounce" />
+                        </span>
+                      </div>
+                    </div>
                   )}
                   <div ref={msgsEndRef} />
                 </div>
