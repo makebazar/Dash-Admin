@@ -148,5 +148,14 @@ export function formatClubProfileNote(g: any): string {
     parts.push(`Пополняет чаще через: ${topupLabel}`);
   }
 
+  // Active / upcoming booking from LANGAME
+  if (g?.activeBooking?.dateStart) {
+    const b = g.activeBooking;
+    const seatPart = [b.pc, b.zone ? `[${b.zone}]` : ""].filter(Boolean).join(" ");
+    parts.push(`Активная бронь: ${seatPart ? `${seatPart}, ` : ""}${b.dateStart}${b.dateStop ? `–${b.dateStop}` : ""}`);
+  } else if (Number(g?.noShowCount) > 0) {
+    parts.push(`Неявки по броням: ${g.noShowCount}`);
+  }
+
   return parts.length > 0 ? `[Клубная CRM] ${parts.join(" | ")}` : "";
 }

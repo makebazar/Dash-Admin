@@ -21,10 +21,12 @@ import {
   ShieldAlert,
   Users,
   X,
+  Database,
 } from "lucide-react";
 import { normalizePhone } from "./segmentation";
 import { AiClubSettingsSection } from "./AiClubSettingsSection";
 import { ShiftFillSettingsSection } from "./ShiftFillSettingsSection";
+import { LangameSettingsSection } from "./LangameSettingsSection";
 
 type ChannelType = "WHATSAPP" | "TELEGRAM" | "MAX";
 type AccountStatus =
@@ -165,7 +167,7 @@ function QrPreview({ value }: { value: string }) {
 }
 
 export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Props) {
-  const [section, setSection] = useState<"accounts" | "ai" | "shift_fill" | "blacklist">("accounts");
+  const [section, setSection] = useState<"accounts" | "ai" | "shift_fill" | "langame" | "blacklist">("accounts");
 
   // --- Accounts state ---
   const [accounts, setAccounts] = useState<ChannelAccount[]>([]);
@@ -497,6 +499,17 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
             Заполнение зала (Админы)
           </button>
           <button
+            onClick={() => setSection("langame")}
+            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              section === "langame"
+                ? "bg-slate-900 text-white"
+                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            <Database className="h-3.5 w-3.5" />
+            LANGAME (Автосинк)
+          </button>
+          <button
             onClick={() => setSection("blacklist")}
             className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
               section === "blacklist"
@@ -738,6 +751,9 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
 
       {/* SECTION 2B: SHIFT FILL (ADMINS) */}
       {section === "shift_fill" && <ShiftFillSettingsSection clubId={clubId} />}
+
+      {/* SECTION 2C: LANGAME MCP AUTO-SYNC */}
+      {section === "langame" && <LangameSettingsSection clubId={clubId} />}
 
       {/* SECTION 3: BLACKLIST */}
       {section === "blacklist" && (

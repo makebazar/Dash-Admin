@@ -98,7 +98,8 @@ type PresetId =
   | "whales"
   | "night_owls"
   | "newbies_1"
-  | "bonus_burn";
+  | "bonus_burn"
+  | "booking_no_show";
 
 export function BroadcastsTab({
   clubId,
@@ -122,6 +123,7 @@ export function BroadcastsTab({
   const [spentMin, setSpentMin] = useState<string>("");
   const [balanceMin, setBalanceMin] = useState<string>("");
   const [antiSpamDays, setAntiSpamDays] = useState<number>(7);
+  const [excludeActiveBookings, setExcludeActiveBookings] = useState<boolean>(true);
   const [messengerFilter, setMessengerFilter] = useState<"all" | "any" | "tg" | "wa" | "max">("all");
 
   // Template & Launch settings
@@ -232,6 +234,11 @@ export function BroadcastsTab({
         return (p.visits || 0) === 1 && days >= 3 && days <= 21;
       case "bonus_burn":
         return (p.bonusBalance || 0) >= 200 && days >= 7;
+      case "booking_no_show":
+        return (
+          (Number(p.noShowCount || 0) > 0 || p.lastBookingStatus === "no_show") &&
+          !p.activeBooking
+        );
       default:
         return true;
     }
@@ -245,6 +252,7 @@ export function BroadcastsTab({
       "night_owls",
       "newbies_1",
       "bonus_burn",
+      "booking_no_show",
       "all",
     ];
     const out: Record<PresetId, number> = {
@@ -255,6 +263,7 @@ export function BroadcastsTab({
       night_owls: 0,
       newbies_1: 0,
       bonus_burn: 0,
+      booking_no_show: 0,
     };
     for (const id of ids) {
       out[id] = baseProfiles.filter((p) => applyPresetPredicate(p, id)).length;
@@ -266,6 +275,7 @@ export function BroadcastsTab({
     const pcQ = pcSearch.trim().toLowerCase();
     return baseProfiles.filter((p) => {
       if (!applyPresetPredicate(p, preset)) return false;
+      if (excludeActiveBookings && p.activeBooking) return false;
       const k = norm10(p.phone);
       if (recentlyContacted.has(k)) return false;
 
@@ -306,6 +316,7 @@ export function BroadcastsTab({
     baseProfiles,
     preset,
     applyPresetPredicate,
+    excludeActiveBookings,
     recentlyContacted,
     statusFilter,
     loyaltyFilter,
@@ -416,6 +427,7 @@ export function BroadcastsTab({
         night_owls: "Ночники",
         newbies_1: "Новички (1 визит)",
         bonus_burn: "С бонусами",
+        booking_no_show: "Не дошли / отмена брони",
       };
 
       const finalName =
@@ -499,6 +511,7 @@ export function BroadcastsTab({
     { id: "night_owls", title: "Ночники", sub: "Ночные сессии и тарифы" },
     { id: "newbies_1", title: "Новички (1 визит)", sub: "Дожим на 2-й визит" },
     { id: "bonus_burn", title: "С бонусами ≥200 ₽", sub: "Не были ≥7 дней" },
+    { id: "booking_no_show", title: "Не дошли / отмена брони", sub: "Бронировали, но не пришли" },
     { id: "all", title: "Вся база", sub: "Ручная фильтрация" },
   ];
 
@@ -513,7 +526,16 @@ export function BroadcastsTab({
               Выберите готовый сценарий в 1 клик или настройте точный фильтр по зонам, ПК и привычкам
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={excludeActiveBookings}
+                onChange={(e) => setExcludeActiveBookings(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+              />
+              Без активной брони
+            </label>
             <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white">
               <Users className="h-3.5 w-3.5" />
               Выбрано: {filteredGuests.length.toLocaleString("ru")}

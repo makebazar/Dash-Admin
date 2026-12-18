@@ -138,8 +138,99 @@ export async function ensureMarketingSnapshotsTable() {
     );
     CREATE INDEX IF NOT EXISTS idx_marketing_shift_invites_cooldown ON marketing_shift_invites(club_id, phone, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_marketing_shift_invites_emp_day ON marketing_shift_invites(club_id, employee_user_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS marketing_langame_settings (
+      club_id INTEGER PRIMARY KEY REFERENCES clubs(id) ON DELETE CASCADE,
+      enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      mcp_url TEXT NOT NULL DEFAULT '',
+      bearer_token TEXT NOT NULL DEFAULT '',
+      langame_club_id INTEGER NOT NULL DEFAULT 1,
+      lookback_days INTEGER NOT NULL DEFAULT 90,
+      sync_interval_hours INTEGER NOT NULL DEFAULT 12,
+      sync_guests BOOLEAN NOT NULL DEFAULT TRUE,
+      sync_ai_knowledge BOOLEAN NOT NULL DEFAULT TRUE,
+      sync_blacklist BOOLEAN NOT NULL DEFAULT TRUE,
+      sync_bookings BOOLEAN NOT NULL DEFAULT TRUE,
+      last_sync_at TIMESTAMPTZ,
+      last_sync_status VARCHAR(32),
+      last_sync_summary JSONB NOT NULL DEFAULT '{}'::jsonb,
+      last_sync_error TEXT,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
   `);
   tablesEnsured = true;
+}
+
+export interface LangameMarketingSettings {
+  clubId: number;
+  enabled: boolean;
+  mcpUrl: string;
+  bearerToken: string;
+  langameClubId: number;
+  lookbackDays: number;
+  syncIntervalHours: number;
+  syncGuests: boolean;
+  syncAiKnowledge: boolean;
+  syncBlacklist: boolean;
+  syncBookings: boolean;
+  lastSyncAt: string | null;
+  lastSyncStatus: string | null;
+  lastSyncSummary: Record<string, any>;
+  lastSyncError: string | null;
+}
+
+export const DEFAULT_LANGAME_SETTINGS: Omit<LangameMarketingSettings, "clubId"> = {
+  enabled: false,
+  mcpUrl: "",
+  bearerToken: "",
+  langameClubId: 1,
+  lookbackDays: 90,
+  syncIntervalHours: 12,
+  syncGuests: true,
+  syncAiKnowledge: true,
+  syncBlacklist: true,
+  syncBookings: true,
+  lastSyncAt: null,
+  lastSyncStatus: null,
+  lastSyncSummary: {},
+  lastSyncError: null,
+};
+
+export async function getClubLangameSettings(
+  clubId: string | number
+): Promise<LangameMarketingSettings> {
+  await ensureMarketingSnapshotsTable();
+  const clubIdNum = Number(clubId);
+  const res = await query(
+    `SELECT club_id, enabled, mcp_url, bearer_token, langame_club_id,
+            lookback_days, sync_interval_hours, sync_guests, sync_ai_knowledge,
+            sync_blacklist, sync_bookings, last_sync_at, last_sync_status,
+            last_sync_summary, last_sync_error
+     FROM marketing_langame_settings
+     WHERE club_id = $1`,
+    [clubIdNum]
+  );
+  const row = res.rows[0];
+  if (!row) {
+    return { clubId: clubIdNum, ...DEFAULT_LANGAME_SETTINGS };
+  }
+  return {
+    clubId: clubIdNum,
+    enabled: Boolean(row.enabled),
+    mcpUrl: String(row.mcp_url || ""),
+    bearerToken: String(row.bearer_token || ""),
+    langameClubId: Number(row.langame_club_id || 1),
+    lookbackDays: Math.min(365, Math.max(7, Number(row.lookback_days || 90))),
+    syncIntervalHours: Math.min(168, Math.max(1, Number(row.sync_interval_hours || 12))),
+    syncGuests: row.sync_guests !== false,
+    syncAiKnowledge: row.sync_ai_knowledge !== false,
+    syncBlacklist: row.sync_blacklist !== false,
+    syncBookings: row.sync_bookings !== false,
+    lastSyncAt: row.last_sync_at ? new Date(row.last_sync_at).toISOString() : null,
+    lastSyncStatus: row.last_sync_status || null,
+    lastSyncSummary: row.last_sync_summary && typeof row.last_sync_summary === "object" ? row.last_sync_summary : {},
+    lastSyncError: row.last_sync_error || null,
+  };
 }
 
 export async function getClubShiftFillSettings(clubId: string | number): Promise<ShiftFillSettings> {

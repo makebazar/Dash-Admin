@@ -5,6 +5,7 @@ import { ensureMarketingSnapshotsTable } from "@/lib/marketing-db";
 import { dashChatFetch } from "@/lib/dashchat";
 import { extractFirstName } from "@/lib/guest-name";
 import { formatClubProfileNote } from "@/lib/guest-crm-note";
+import { fetchLiveBookingsForClub } from "@/lib/langame-mcp";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,8 @@ function normalize10(raw: string): string {
 }
 
 /**
- * Looks up a guest's club profile from the latest saved marketing snapshot by phone.
+ * Looks up a guest's club profile from the latest saved marketing snapshot by phone,
+ * enriched with live on-demand LANGAME bookings (60s cache).
  * Used in Guest Chat sidebar for both Owners and Admins on shift.
  */
 export async function GET(
@@ -31,7 +33,7 @@ export async function GET(
       return NextResponse.json({ found: false, isExcluded: false, profile: null });
     }
 
-    const [res, exclRes] = await Promise.all([
+    const [res, exclRes, liveBookings] = await Promise.all([
       query(
         `SELECT id, name, period_start, period_end, created_at, guests_data
          FROM marketing_snapshots
@@ -44,6 +46,7 @@ export async function GET(
         `SELECT 1 FROM marketing_excluded_phones WHERE club_id = $1 AND phone = $2 LIMIT 1`,
         [clubId, phoneNorm]
       ),
+      fetchLiveBookingsForClub(clubId, phoneNorm).catch(() => null),
     ]);
 
     const isExcluded = (exclRes.rows?.length || 0) > 0;
@@ -52,8 +55,8 @@ export async function GET(
       return NextResponse.json({ found: false, isExcluded, profile: null });
     }
 
-    const match = snap.guests_data.find((g: any) => normalize10(g?.phone) === phoneNorm);
-    if (!match) {
+    const rawMatch = snap.guests_data.find((g: any) => normalize10(g?.phone) === phoneNorm);
+    if (!rawMatch) {
       return NextResponse.json({
         found: false,
         isExcluded,
@@ -62,7 +65,15 @@ export async function GET(
       });
     }
 
-    // Best-effort sync of club profile into DashChat contact.notes so AI knows favorite zone/PC/balance
+    const match = liveBookings?.configured
+      ? {
+          ...rawMatch,
+          activeBooking: liveBookings.guestBooking,
+          noShowCount: liveBookings.guestNoShowCount || rawMatch.noShowCount || 0,
+        }
+      : rawMatch;
+
+    // Best-effort sync of club profile into DashChat contact.notes so AI knows favorite zone/PC/balance/booking
     const note = formatClubProfileNote(match);
     if (note) {
       const cleanName = extractFirstName(match?.name);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import * as XLSX from "xlsx";
 import {
   CheckCircle2,
@@ -14,6 +14,8 @@ import {
   AlertTriangle,
   Send,
   BarChart3,
+  RefreshCw,
+  Database,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isSummaryReportFile, isPackagesFile } from "./segmentation";
@@ -144,6 +146,64 @@ export function UploadTab({
 }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lgStatus, setLgStatus] = useState<{
+    enabled: boolean;
+    hasToken: boolean;
+    mcpUrl: string;
+    lookbackDays: number;
+    syncIntervalHours: number;
+    lastSyncAt: string | null;
+    lastSyncStatus: string | null;
+  } | null>(null);
+  const [lgSyncing, setLgSyncing] = useState(false);
+  const [lgMsg, setLgMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/clubs/${clubId}/marketing/langame-settings`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (alive && d) setLgStatus(d);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [clubId]);
+
+  const handleLangameSyncNow = async () => {
+    setLgSyncing(true);
+    setLgMsg(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/marketing/langame-sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) throw new Error(data?.error || "Ошибка синхронизации LANGAME");
+
+      setLgMsg(
+        `Обновлено из LANGAME: гостей ${data.guestsSynced}, пакетов ${data.packagesSynced}, броней ${data.bookingsSynced}`
+      );
+      setLgStatus((prev) =>
+        prev ? { ...prev, lastSyncAt: new Date().toISOString(), lastSyncStatus: "ok" } : prev
+      );
+
+      if (data.snapshotId) {
+        const snapRes = await fetch(`/api/clubs/${clubId}/marketing/snapshots/${data.snapshotId}`);
+        if (snapRes.ok) {
+          const fullSnap = await snapRes.json();
+          onSelectSnapshot(fullSnap);
+        }
+      }
+    } catch (e: any) {
+      setError(e?.message || "Ошибка синхронизации LANGAME");
+    } finally {
+      setLgSyncing(false);
+    }
+  };
 
   const guestInputRef = useRef<HTMLInputElement>(null);
   const summaryInputRef = useRef<HTMLInputElement>(null);
@@ -177,6 +237,37 @@ export function UploadTab({
 
   return (
     <div className="space-y-6">
+      {lgStatus?.hasToken && lgStatus?.mcpUrl && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-violet-50/70 p-4 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white">
+              <Database className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-slate-900">
+                Интеграция LANGAME MCP {lgStatus.enabled ? "активна" : "подключена (автосинк выкл.)"}
+              </div>
+              <div className="text-[11px] text-slate-600 mt-0.5">
+                Глубина: {lgStatus.lookbackDays} дн. · Автообновление каждые {lgStatus.syncIntervalHours} ч.
+                {lgStatus.lastSyncAt
+                  ? ` · Последний синк: ${new Date(lgStatus.lastSyncAt).toLocaleString("ru-RU")}`
+                  : " · Ещё не синхронизировалось"}
+              </div>
+              {lgMsg && <div className="text-[11px] font-medium text-emerald-700 mt-1">{lgMsg}</div>}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleLangameSyncNow}
+            disabled={lgSyncing}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50 shadow-xs"
+          >
+            {lgSyncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            {lgSyncing ? "Синхронизация..." : "Обновить из LANGAME"}
+          </button>
+        </div>
+      )}
+
       <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 space-y-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>

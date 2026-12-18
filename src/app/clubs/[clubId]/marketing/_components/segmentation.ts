@@ -74,6 +74,17 @@ export interface ClientProfile {
   favoriteDay?: string;
   topDays?: string[];
   dayPattern?: "weekend" | "weekday" | "mixed";
+
+  // Bookings from LANGAME MCP
+  activeBooking?: {
+    pc: string;
+    zone?: string;
+    dateStart: string;
+    dateStop: string;
+    status: string;
+  } | null;
+  lastBookingStatus?: string | null;
+  noShowCount?: number;
 }
 
 export interface ClubZoneStat {
