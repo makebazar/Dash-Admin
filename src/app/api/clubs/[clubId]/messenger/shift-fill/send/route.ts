@@ -182,26 +182,19 @@ export async function POST(
       };
     });
 
-    // Best-effort sync of club CRM notes so AI already knows each guest's zone/PC/balance when they reply
+    // Best-effort sync of full club CRM notes so AI already knows each guest's zones/PCs/balance/habits without overwriting rich data
+    const { formatClubProfileNote } = await import("@/lib/guest-crm-note");
     const crmContacts = eligiblePhones
       .map((p10) => {
         const g = profileMap.get(p10);
         if (!g) return null;
-        const parts: string[] = [];
-        if (g.isWhale || g.valueCategory === "diamond") parts.push("VIP-гость");
-        if (g.favoriteZone && g.favoriteZone !== "Не определена") {
-          parts.push(`Любимая зона: ${g.favoriteZone}${g.favoriteSeat ? ` (ПК: ${g.favoriteSeat})` : ""}`);
-        }
-        const bal = Math.round((Number(g.balance) || 0) + (Number(g.bonusBalance) || 0));
-        if (bal > 0) parts.push(`Баланс: ${bal} ₽`);
-        if (Number(g.visits) > 0) parts.push(`Визитов: ${g.visits}`);
-        if (g.favoriteTariff) parts.push(`Тариф: ${g.favoriteTariff}`);
-        if (parts.length === 0) return null;
+        const note = formatClubProfileNote(g);
+        if (!note) return null;
         const cleanName = extractFirstName(g.name);
         return {
           phone: `+7${p10}`,
           ...(cleanName ? { name: cleanName } : {}),
-          notes: `[Клубная CRM] ${parts.join(" | ")}`,
+          notes: note,
         };
       })
       .filter(Boolean);
@@ -240,8 +233,8 @@ export async function POST(
         useAiRewrite: settings.useAiRewrite,
         aiRewritePrompt: settings.aiRewritePrompt,
         channelPriority: resolvedChannelPriority,
-        delayMinSec: 8,
-        delayMaxSec: 20,
+        delayMinSec: 20,
+        delayMaxSec: 45,
         recipients,
       },
     });
