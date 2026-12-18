@@ -17,6 +17,7 @@ import {
   Zap,
   CheckCircle2,
   AlertCircle,
+  Database,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EscalationBotsCard } from "./EscalationBotsCard";
@@ -387,6 +388,27 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
       await runPriceParser({ rawText: text, fileName: file.name });
     } catch (err: any) {
       setPriceParseMsg({ ok: false, text: err?.message || "Не удалось прочитать файл прайса" });
+    }
+  };
+
+  const handleImportPriceFromLangame = async () => {
+    setParsingPrice(true);
+    setPriceParseMsg(null);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/marketing/langame-price`, {
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok || !data?.rawText) {
+        throw new Error(data?.error || "Не удалось загрузить прайс из LANGAME");
+      }
+      await runPriceParser({ rawText: data.rawText, fileName: "LANGAME MCP" });
+    } catch (err: any) {
+      setPriceParseMsg({
+        ok: false,
+        text: err?.message || "Ошибка загрузки прайса из LANGAME",
+      });
+      setParsingPrice(false);
     }
   };
 
@@ -818,6 +840,15 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 Excel / CSV
+              </button>
+              <button
+                type="button"
+                disabled={parsingPrice}
+                onClick={handleImportPriceFromLangame}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-50"
+              >
+                {parsingPrice ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
+                Из LANGAME
               </button>
               <button
                 type="button"

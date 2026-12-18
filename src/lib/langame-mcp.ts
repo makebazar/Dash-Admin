@@ -952,3 +952,159 @@ export async function fetchLiveBookingsForClub(
   };
 }
 
+/**
+ * Fetches raw tariffs, day types, zones, combos, and bar menu from LANGAME MCP
+ * formatted as plain text for the AI price parser (/api/ai/parse-price).
+ */
+export async function fetchRawPriceTextFromLangame(
+  clubId: string | number
+): Promise<{ rawText: string; stats: { tariffs: number; combos: number; products: number; zones: number } }> {
+  const clubIdNum = Number(clubId);
+  const settings = await getClubLangameSettings(clubIdNum);
+  if (!settings.mcpUrl || !settings.bearerToken) {
+    throw new Error("Сначала настройте подключение LANGAME во вкладке «Настройки → LANGAME (Автосинк)»");
+  }
+
+  const client = new LangameMcpClient(settings.mcpUrl, settings.bearerToken);
+  const lgClubId = settings.langameClubId || 1;
+  const sections: string[] = [];
+  let tariffsCount = 0;
+  let combosCount = 0;
+  let productsCount = 0;
+  let zonesCount = 0;
+
+  // 1. Club info & Zones
+  try {
+    const infoRes = await client.callRoute("GET /clubs/{club}/info", {
+      path: { club: String(lgClubId) },
+    });
+    const info = infoRes?.data || infoRes?.item || infoRes;
+    if (info?.name) {
+      sections.push(`Клуб: ${info.name}${info.address ? `, ${info.address}` : ""}`);
+    }
+  } catch {
+    // optional
+  }
+
+  try {
+    const devRaw = await client.callRoute("GET /clients/all_clubs_pc/clubs/{club}/devices", {
+      path: { club: String(lgClubId) },
+    });
+    const devices = parseLangameDevices(devRaw);
+    const byZone = new Map<string, number>();
+    for (const d of devices) {
+      if (d.zone) byZone.set(d.zone, (byZone.get(d.zone) || 0) + 1);
+    }
+    zonesCount = byZone.size;
+    if (byZone.size > 0) {
+      const zLines = Array.from(byZone.entries()).map(([z, cnt]) => `- ${z}: ${cnt} мест`);
+      sections.push(`ЗОНЫ КЛУБА:\n${zLines.join("\n")}`);
+    }
+  } catch {
+    // optional
+  }
+
+  // 2. Day types (weekday / weekend)
+  try {
+    const dgRes = await client.callRoute("GET /tariffs/day-groups/list", {});
+    const dayGroups: any[] = Array.isArray(dgRes?.items)
+      ? dgRes.items
+      : Array.isArray(dgRes?.data)
+        ? dgRes.data
+        : [];
+    if (dayGroups.length > 0) {
+      const dgLines = dayGroups
+        .map((d: any) => `- ${d?.name || d?.title || JSON.stringify(d)}`)
+        .filter(Boolean);
+      if (dgLines.length > 0) {
+        sections.push(`ТИПЫ ДНЕЙ:\n${dgLines.join("\n")}`);
+      }
+    }
+  } catch {
+    // optional
+  }
+
+  // 3. Tariffs & Packages
+  const tRes = await client.callRoute("GET /tariffs/type-groups/list", {
+    query: { page: 1, onpage: 100 },
+  });
+  const tariffs: any[] = (Array.isArray(tRes?.items) ? tRes.items : []).filter(
+    (t: any) => !t?.is_deleted
+  );
+  tariffsCount = tariffs.length;
+  if (tariffs.length > 0) {
+    const lines = tariffs.map((t: any) => {
+      const bits: string[] = [String(t.name || "Тариф")];
+      if (t.type) bits.push(`тип: ${t.type}`);
+      if (t.duration && Number(t.duration) > 0) {
+        const hrs = Math.round((Number(t.duration) / 60) * 10) / 10;
+        bits.push(`длительность: ${hrs} ч`);
+      }
+      if (t.stop_time) bits.push(`действует до ${t.stop_time}`);
+      if (t.min_price !== undefined && t.min_price !== null) {
+        bits.push(`цена от ${t.min_price} ₽`);
+      }
+      if (t.use_bonuses) bits.push("оплата бонусами: да");
+      if (t.cashback_prc) bits.push(`кэшбэк: ${t.cashback_prc}%`);
+      if (t.comment) bits.push(`примечание: ${String(t.comment).trim()}`);
+      return `- ${bits.join(" | ")}`;
+    });
+    sections.push(`ТАРИФЫ И ПАКЕТЫ LANGAME:\n${lines.join("\n")}`);
+  }
+
+  // 4. Combos
+  try {
+    const cRes = await client.callRoute("GET /products/combo/club/{club}", {
+      path: { club: String(lgClubId) },
+      query: { start: "0", length: "40" },
+    });
+    const combos: any[] = (
+      Array.isArray(cRes?.items) ? cRes.items : Array.isArray(cRes?.data) ? cRes.data : []
+    ).filter((c: any) => c?.active !== false && c?.name);
+    combosCount = combos.length;
+    if (combos.length > 0) {
+      const lines = combos.map((c: any) => {
+        const price = c?.price || c?.price_sale;
+        return `- ${c.name}${price ? `: ${Math.round(Number(price))} ₽` : ""}`;
+      });
+      sections.push(`КОМБО-НАБОРЫ:\n${lines.join("\n")}`);
+    }
+  } catch {
+    // optional
+  }
+
+  // 5. Bar / Shop active products
+  try {
+    const pRes = await client.callRoute("GET /products/configuration/club/{club}", {
+      path: { club: String(lgClubId) },
+    });
+    const products: any[] = (Array.isArray(pRes?.items) ? pRes.items : []).filter(
+      (p: any) => p?.active !== false && Number(p?.price_sale || 0) > 0
+    );
+    const inStock = products.filter((p: any) => Number(p?.remaining_stock ?? 1) > 0);
+    const list = (inStock.length > 0 ? inStock : products).slice(0, 80);
+    productsCount = list.length;
+    if (list.length > 0) {
+      const lines = list.map((p: any) => `- ${p.product_name}: ${Math.round(Number(p.price_sale))} ₽`);
+      sections.push(`БАР И МАГАЗИН:\n${lines.join("\n")}`);
+    }
+  } catch {
+    // optional
+  }
+
+  if (sections.length === 0) {
+    throw new Error("Не удалось получить тарифы или товары из LANGAME");
+  }
+
+  return {
+    rawText: sections.join("\n\n"),
+    stats: {
+      tariffs: tariffsCount,
+      combos: combosCount,
+      products: productsCount,
+      zones: zonesCount,
+    },
+  };
+}
+
+
