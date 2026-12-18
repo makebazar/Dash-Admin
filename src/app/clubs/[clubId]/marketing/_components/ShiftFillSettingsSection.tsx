@@ -118,21 +118,44 @@ export function ShiftFillSettingsSection({ clubId }: { clubId: string }) {
         </label>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">
-            Кулдаун на 1 гостя (дней)
-          </label>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label className="text-xs font-medium text-slate-700">
+              Кулдаун на гостя (дней)
+            </label>
+            <label className="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer text-slate-700">
+              <input
+                type="checkbox"
+                checked={settings.guestCooldownDays > 0}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    guestCooldownDays: e.target.checked
+                      ? settings.guestCooldownDays > 0
+                        ? settings.guestCooldownDays
+                        : 7
+                      : 0,
+                  })
+                }
+                className="h-3.5 w-3.5 accent-slate-900"
+              />
+              {settings.guestCooldownDays > 0 ? "Вкл" : "Выкл"}
+            </label>
+          </div>
           <input
             type="number"
             min={0}
             max={90}
+            disabled={settings.guestCooldownDays <= 0}
             value={settings.guestCooldownDays}
             onChange={(e) =>
-              setSettings({ ...settings, guestCooldownDays: Number(e.target.value) })
+              setSettings({ ...settings, guestCooldownDays: Math.max(0, Number(e.target.value)) })
             }
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold disabled:bg-slate-100 disabled:text-slate-400"
           />
           <p className="mt-0.5 text-[10px] text-slate-400">
-            Общий анти-спам на клуб (рассылки + админы)
+            {settings.guestCooldownDays > 0
+              ? "Общий анти-спам на клуб (рассылки + админы)"
+              : "Кулдаун отключён — можно писать повторно без паузы"}
           </p>
         </div>
 

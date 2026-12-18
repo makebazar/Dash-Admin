@@ -22,6 +22,9 @@ import {
   X,
   Ban,
   BookPlus,
+  Check,
+  CheckCheck,
+  AlertCircle,
 } from "lucide-react";
 import { ClubChatWorkspace } from "./ClubChatWorkspace";
 import { ShiftFillPanel } from "./ShiftFillPanel";
@@ -60,7 +63,8 @@ interface MessageItem {
   id: string;
   direction: "INCOMING" | "OUTGOING";
   body: string;
-  status: string;
+  status: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | string;
+  error?: string | null;
   createdAt: string;
 }
 
@@ -841,39 +845,88 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       <Loader2 className="h-4 w-4 animate-spin" />
                     </div>
                   ) : (
-                    messages.map((m) => (
-                      <div
-                        key={m.id}
-                        className={cn(
-                          "flex",
-                          m.direction === "OUTGOING" ? "justify-end" : "justify-start"
-                        )}
-                      >
+                    messages.map((m) => {
+                      const isOutgoing = m.direction === "OUTGOING";
+                      const isFailed = isOutgoing && m.status === "FAILED";
+                      return (
                         <div
+                          key={m.id}
                           className={cn(
-                            "max-w-[75%] rounded-2xl px-3.5 py-2 text-xs shadow-xs whitespace-pre-wrap",
-                            m.direction === "OUTGOING"
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-card border border-border text-foreground"
+                            "flex flex-col",
+                            isOutgoing ? "items-end" : "items-start"
                           )}
                         >
-                          <div>{m.body}</div>
                           <div
                             className={cn(
-                              "mt-1 text-[10px] text-right",
-                              m.direction === "OUTGOING"
-                                ? "text-primary-foreground/70"
-                                : "text-muted-foreground"
+                              "max-w-[75%] rounded-2xl px-3.5 py-2 text-xs shadow-xs whitespace-pre-wrap",
+                              isFailed
+                                ? "bg-rose-600 text-white border border-rose-500"
+                                : isOutgoing
+                                  ? "bg-primary text-primary-foreground"
+                                  : "bg-card border border-border text-foreground"
                             )}
                           >
-                            {new Date(m.createdAt).toLocaleTimeString("ru-RU", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
+                            <div>{m.body}</div>
+                            <div
+                              className={cn(
+                                "mt-1 flex items-center justify-end gap-1 text-[10px]",
+                                isFailed
+                                  ? "text-rose-100"
+                                  : isOutgoing
+                                    ? "text-primary-foreground/70"
+                                    : "text-muted-foreground"
+                              )}
+                            >
+                              <span>
+                                {new Date(m.createdAt).toLocaleTimeString("ru-RU", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                              {isOutgoing && (
+                                <span
+                                  title={
+                                    m.status === "READ"
+                                      ? "Прочитано"
+                                      : m.status === "DELIVERED"
+                                        ? "Доставлено"
+                                        : m.status === "SENT"
+                                          ? "Отправлено"
+                                          : m.status === "FAILED"
+                                            ? m.error || "Ошибка доставки"
+                                            : "Отправляется..."
+                                  }
+                                  className="inline-flex items-center"
+                                >
+                                  {m.status === "READ" ? (
+                                    <CheckCheck className="h-3.5 w-3.5 text-sky-400" />
+                                  ) : m.status === "DELIVERED" ? (
+                                    <CheckCheck className="h-3.5 w-3.5 opacity-80" />
+                                  ) : m.status === "SENT" ? (
+                                    <Check className="h-3.5 w-3.5 opacity-80" />
+                                  ) : m.status === "FAILED" ? (
+                                    <AlertCircle className="h-3.5 w-3.5 text-rose-200" />
+                                  ) : (
+                                    <Clock className="h-3 w-3 opacity-70" />
+                                  )}
+                                </span>
+                              )}
+                            </div>
                           </div>
+                          {isFailed && (
+                            <div className="mt-1 max-w-[75%] flex items-center gap-1 text-[10px] text-rose-500 dark:text-rose-400">
+                              <AlertCircle className="h-3 w-3 shrink-0" />
+                              <span>Не доставлено: {m.error || "ошибка отправки"}</span>
+                            </div>
+                          )}
+                          {isOutgoing && m.status === "PENDING" && m.error && (
+                            <div className="mt-1 max-w-[75%] text-[10px] text-amber-500">
+                              {m.error}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                   {selectedConv.aiTyping && (
                     <div className="flex justify-end">
