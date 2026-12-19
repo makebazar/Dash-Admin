@@ -310,7 +310,15 @@ export async function syncLangamePaymentsForPromo(
             try {
               await processPlayerVisit(dbClient, clubId, playerId);
             } catch (e) {
-              console.warn("[LANGAME Promo Sync] visit quest error:", e);
+              console.warn("[LANGAME Promo Sync] visit loyalty error:", e);
+            }
+
+            try {
+              const { processBalanceTopupEvent, processVisitEvent } = await import("@/lib/promo-quests");
+              await processBalanceTopupEvent(dbClient, clubId, playerId, realRubles);
+              await processVisitEvent(dbClient, clubId, playerId);
+            } catch (e) {
+              console.warn("[LANGAME Promo Sync] topup/visit quest error:", e);
             }
 
             await dbClient.query("COMMIT");
@@ -538,9 +546,22 @@ export async function syncLangamePaymentsForPromo(
             }
           }
 
-          // Count real-money package/session play as a club visit (deduplicated 1x/day inside processPlayerVisit)
+          // Count real-money package/session play as a club visit (deduplicated 1x/day)
           try {
             await processPlayerVisit(dbClient, clubId, playerId, lgZoneKey || undefined);
+          } catch (e) {
+            console.warn("[LANGAME Promo Sync] visit loyalty error:", e);
+          }
+
+          try {
+            const { processVisitEvent } = await import("@/lib/promo-quests");
+            await processVisitEvent(
+              dbClient,
+              clubId,
+              playerId,
+              row?.device_name ? String(row.device_name) : undefined,
+              lgZoneKey || undefined
+            );
           } catch (e) {
             console.warn("[LANGAME Promo Sync] visit quest error:", e);
           }
