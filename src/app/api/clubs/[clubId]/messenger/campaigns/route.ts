@@ -52,6 +52,8 @@ export async function POST(
       autoStart = true,
       segmentLabel = "",
       baselineMap = {},
+      draftCampaignId = null,
+      config = {},
     } = body || {};
 
     const created = await dashChatFetch<any>(clubId, "/api/campaigns", {
@@ -99,20 +101,71 @@ export async function POST(
         )
       : [];
 
-    await query(
-      `INSERT INTO marketing_campaigns
-        (club_id, dashchat_campaign_id, name, channel, segment_label, template, target_phones, baseline_map, sent_count, replied_count)
-       VALUES ($1, $2, $3, 'messenger', $4, $5, $6::jsonb, $7::jsonb, 0, 0)`,
-      [
-        clubId,
-        created?.id || null,
-        String(name || "Рассылка"),
-        String(segmentLabel || ""),
-        String(template || ""),
-        JSON.stringify(targetPhones),
-        JSON.stringify(baselineMap && typeof baselineMap === "object" ? baselineMap : {}),
-      ]
-    );
+    const finalStatus =
+      scheduledAt && new Date(scheduledAt).getTime() > Date.now()
+        ? "SCHEDULED"
+        : finalCampaign?.status || "RUNNING";
+
+    const mergedConfig = {
+      ...(config && typeof config === "object" ? config : {}),
+      channelPriority:
+        Array.isArray(channelPriority) && channelPriority.length > 0
+          ? channelPriority
+          : ["TELEGRAM", "WHATSAPP", "MAX"],
+      delayMinSec: Number(delayMinSec) || 45,
+      delayMaxSec: Number(delayMaxSec) || 90,
+      quietHoursEnabled: quietHoursEnabled !== false,
+      sendWindowStart: Number.isFinite(Number(sendWindowStart)) ? Number(sendWindowStart) : 10,
+      sendWindowEnd: Number.isFinite(Number(sendWindowEnd)) ? Number(sendWindowEnd) : 22,
+      maxPerHour: Number(maxPerHour) || 25,
+      breakEvery: Number.isFinite(Number(breakEvery)) ? Number(breakEvery) : 15,
+      scheduledAt: scheduledAt || null,
+      useAiRewrite: Boolean(useAiRewrite),
+    };
+
+    if (draftCampaignId) {
+      await query(
+        `UPDATE marketing_campaigns
+         SET dashchat_campaign_id = $3,
+             name = $4,
+             segment_label = $5,
+             template = $6,
+             target_phones = $7::jsonb,
+             baseline_map = $8::jsonb,
+             status = $9,
+             config = $10::jsonb
+         WHERE id = $1 AND club_id = $2`,
+        [
+          draftCampaignId,
+          clubId,
+          created?.id || null,
+          String(name || "Рассылка"),
+          String(segmentLabel || ""),
+          String(template || ""),
+          JSON.stringify(targetPhones),
+          JSON.stringify(baselineMap && typeof baselineMap === "object" ? baselineMap : {}),
+          finalStatus,
+          JSON.stringify(mergedConfig),
+        ]
+      );
+    } else {
+      await query(
+        `INSERT INTO marketing_campaigns
+          (club_id, dashchat_campaign_id, name, channel, segment_label, template, target_phones, baseline_map, sent_count, replied_count, status, config)
+         VALUES ($1, $2, $3, 'messenger', $4, $5, $6::jsonb, $7::jsonb, 0, 0, $8, $9::jsonb)`,
+        [
+          clubId,
+          created?.id || null,
+          String(name || "Рассылка"),
+          String(segmentLabel || ""),
+          String(template || ""),
+          JSON.stringify(targetPhones),
+          JSON.stringify(baselineMap && typeof baselineMap === "object" ? baselineMap : {}),
+          finalStatus,
+          JSON.stringify(mergedConfig),
+        ]
+      );
+    }
 
     return NextResponse.json(finalCampaign, { status: 201 });
   } catch (error: any) {

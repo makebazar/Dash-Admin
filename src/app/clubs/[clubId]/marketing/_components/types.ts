@@ -53,5 +53,7 @@ export interface MarketingCampaignRecord {
   repliedCount: number;
   failedCount?: number;
   liveStatus?: string | null;
+  status?: "DRAFT" | "SCHEDULED" | "RUNNING" | "PAUSED" | "COMPLETED";
+  config?: Record<string, any>;
   createdAt: string;
 }

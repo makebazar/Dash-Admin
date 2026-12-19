@@ -103,6 +103,10 @@ export async function ensureMarketingSnapshotsTable() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_marketing_campaigns_club_id ON marketing_campaigns(club_id, created_at DESC);
+    ALTER TABLE marketing_campaigns
+      ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'RUNNING';
+    ALTER TABLE marketing_campaigns
+      ADD COLUMN IF NOT EXISTS config JSONB NOT NULL DEFAULT '{}'::jsonb;
 
     CREATE TABLE IF NOT EXISTS marketing_shift_fill_settings (
       club_id INTEGER PRIMARY KEY REFERENCES clubs(id) ON DELETE CASCADE,
