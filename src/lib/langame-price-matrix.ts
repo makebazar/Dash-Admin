@@ -378,7 +378,7 @@ export function calculateSessionQuote(
   if (!zone) return null;
 
   const pcCount = Math.max(1, Math.min(50, Math.round(input.pcCount || 1)));
-  const durationMinutes = Math.max(30, Math.min(24 * 60, Math.round(input.durationMinutes || 60)));
+  const durationMinutes = Math.max(15, Math.min(24 * 60, Math.round(input.durationMinutes || 60)));
   const startMinutes = ((Math.round(input.startMinutes) % 1440) + 1440) % 1440;
   const weekday = ((Math.round(input.weekday) % 7) + 7) % 7;
 
