@@ -94,8 +94,9 @@ export async function syncLangamePaymentsForPromo(
   const now = new Date();
   const cutoffMs = now.getTime() - Math.max(1, lookbackHours) * 3600_000;
   const fromDate = new Date(cutoffMs);
+  const tomorrow = new Date(now.getTime() + 24 * 3600_000);
   const dateFromStr = formatYmd(fromDate);
-  const dateToStr = formatYmd(now);
+  const dateToStr = formatYmd(tomorrow);
 
   // 1. Fetch recent balance refills (real-money account topups, excludes bar)
   const balanceItems: any[] = [];
@@ -116,30 +117,80 @@ export async function syncLangamePaymentsForPromo(
     console.warn("[LANGAME Promo Sync] balance log fetch error:", e);
   }
 
-  // 2. Fetch tariff/package purchases (for package rules, loyalty & quests; bar is NOT in this report)
+  // 2. Fetch newest tariff/package purchases (jumps to tail if >100 rows so newest purchases are never cut off)
   const purchaseRows: any[] = [];
   const PAGE_LEN = 100;
-  const MAX_PAGES = 5;
 
   try {
-    for (let p = 0; p < MAX_PAGES; p++) {
-      const res = await client.callRoute("GET /management/reports/tariff_purchases", {
-        query: {
-          club_id: lgClubId,
-          date_from: dateFromStr,
-          date_to: dateToStr,
-          length: PAGE_LEN,
-          start: p * PAGE_LEN,
-          export: false,
-        },
-      });
-      const rows: any[] = Array.isArray(res?.data) ? res.data : [];
-      if (rows.length === 0) break;
-      purchaseRows.push(...rows);
-      if (rows.length < PAGE_LEN) break;
+    const firstRes = await client.callRoute("GET /management/reports/tariff_purchases", {
+      query: {
+        club_id: lgClubId,
+        date_from: dateFromStr,
+        date_to: dateToStr,
+        length: PAGE_LEN,
+        start: 0,
+        export: false,
+      },
+    });
+    const firstRows: any[] = Array.isArray(firstRes?.data) ? firstRes.data : [];
+    const totalRecords = Number(firstRes?.recordsFiltered ?? firstRes?.recordsTotal ?? firstRows.length);
+
+    if (totalRecords > PAGE_LEN) {
+      // Fetch the newest 300 rows from the tail of the report (oldest-first pagination in LANGAME)
+      const tailStart = Math.max(PAGE_LEN, totalRecords - 300);
+      for (let offset = tailStart; offset < totalRecords; offset += PAGE_LEN) {
+        const tailRes = await client.callRoute("GET /management/reports/tariff_purchases", {
+          query: {
+            club_id: lgClubId,
+            date_from: dateFromStr,
+            date_to: dateToStr,
+            length: PAGE_LEN,
+            start: offset,
+            export: false,
+          },
+        });
+        const rows: any[] = Array.isArray(tailRes?.data) ? tailRes.data : [];
+        if (rows.length === 0) break;
+        purchaseRows.push(...rows);
+      }
+      // Also include first page if tail didn't cover everything
+      purchaseRows.push(...firstRows);
+    } else {
+      purchaseRows.push(...firstRows);
     }
   } catch (e) {
     console.warn("[LANGAME Promo Sync] tariff_purchases fetch error:", e);
+  }
+
+  // Build lookup maps: tariff name -> langame:<id>, device_name -> langame:<zoneId>
+  const tariffNameToKey = new Map<string, string>();
+  const zoneNameToKey = new Map<string, string>();
+  const deviceNameToZoneKey = new Map<string, string>();
+  try {
+    const { getCachedPriceMatrixForClub } = await import("@/lib/langame-mcp");
+    const { matrix } = await getCachedPriceMatrixForClub(clubId);
+    if (matrix) {
+      for (const z of matrix.zones) {
+        const zKey = `langame:${z.id}`;
+        zoneNameToKey.set(z.name.trim().toLowerCase(), zKey);
+        for (const t of z.tariffs) {
+          const tKey = `langame:${t.id}`;
+          tariffNameToKey.set(t.name.trim().toLowerCase(), tKey);
+        }
+      }
+    }
+    const wsRes = await query(
+      `SELECT name, zone FROM club_workstations WHERE club_id = $1 AND zone IS NOT NULL`,
+      [clubId]
+    );
+    for (const ws of wsRes.rows) {
+      const zKey = zoneNameToKey.get(String(ws.zone || "").trim().toLowerCase());
+      if (zKey && ws.name) {
+        deviceNameToZoneKey.set(String(ws.name).trim().toLowerCase(), zKey);
+      }
+    }
+  } catch {
+    // non-fatal
   }
 
   const clubRes = await query(`SELECT promo_settings FROM clubs WHERE id = $1`, [clubId]);
@@ -324,14 +375,25 @@ export async function syncLangamePaymentsForPromo(
 
         // Match package rule (tariff_ticket_rules with zone override, or active service_rules)
         const rawTariffId = row?.tariff_id ?? row?.type_id ?? null;
+        const resolvedLangameTariffKey =
+          (rawTariffId ? `langame:${rawTariffId}` : null) ||
+          tariffNameToKey.get(tariffName.toLowerCase()) ||
+          null;
         const rawZoneId = row?.zone_id ?? null;
-        const lgZoneKey = rawZoneId ? `langame:${rawZoneId}` : null;
+        const deviceKey = String(row?.device_name || "").trim().toLowerCase();
+        const lgZoneKey =
+          (rawZoneId ? `langame:${rawZoneId}` : null) ||
+          (deviceKey ? deviceNameToZoneKey.get(deviceKey) || null : null);
 
-        const candidateKeys = [
-          rawTariffId ? `langame:${rawTariffId}` : "",
-          rawTariffId ? String(rawTariffId) : "",
-          tariffName,
-        ].filter(Boolean);
+        const candidateKeys = Array.from(
+          new Set(
+            [
+              resolvedLangameTariffKey || "",
+              rawTariffId ? String(rawTariffId) : "",
+              tariffName,
+            ].filter(Boolean)
+          )
+        );
 
         let matchedRuleKey: string | null = null;
         let matchedServiceRuleId: string | null = null;
@@ -381,11 +443,6 @@ export async function syncLangamePaymentsForPromo(
           }
         }
 
-        if (packageTickets <= 0) {
-          skippedCount++;
-          continue;
-        }
-
         // Only registered Promo players
         const playerRes = await dbClient.query(
           `SELECT p.id
@@ -402,6 +459,21 @@ export async function syncLangamePaymentsForPromo(
         }
 
         const playerId: string = playerRes.rows[0].id;
+
+        // Even if package gives 0 tickets, still count visit & package loyalty if it's a real-money package!
+        const loyaltyServiceIds = Array.from(
+          new Set(
+            [
+              matchedServiceRuleId,
+              matchedRuleKey,
+              resolvedLangameTariffKey,
+            ].filter((x): x is string => Boolean(x))
+          )
+        );
+        if (packageTickets <= 0 && loyaltyServiceIds.length === 0) {
+          skippedCount++;
+          continue;
+        }
 
         try {
           await dbClient.query("BEGIN");
@@ -423,7 +495,7 @@ export async function syncLangamePaymentsForPromo(
               JSON.stringify({
                 langame_purchase_id: purchaseKey,
                 tariff_name: tariffName || undefined,
-                tariff_id: rawTariffId || undefined,
+                tariff_id: resolvedLangameTariffKey || rawTariffId || undefined,
                 service_rule_id: matchedServiceRuleId || undefined,
                 device_name: row?.device_name || undefined,
                 tickets_awarded: packageTickets,
@@ -434,22 +506,15 @@ export async function syncLangamePaymentsForPromo(
           );
           const historyId = histRes.rows[0].id;
 
-          await dbClient.query(
-            `INSERT INTO promo_tickets (player_id, club_id, status, source, expires_at, history_id)
-             SELECT $1::uuid, $2::int, 'available', 'langame_tariff', NULL, $3::uuid
-             FROM generate_series(1, $4)`,
-            [playerId, clubId, historyId, packageTickets]
-          );
+          if (packageTickets > 0) {
+            await dbClient.query(
+              `INSERT INTO promo_tickets (player_id, club_id, status, source, expires_at, history_id)
+               SELECT $1::uuid, $2::int, 'available', 'langame_tariff', NULL, $3::uuid
+               FROM generate_series(1, $4)`,
+              [playerId, clubId, historyId, packageTickets]
+            );
+          }
 
-          const loyaltyServiceIds = Array.from(
-            new Set(
-              [
-                matchedServiceRuleId,
-                matchedRuleKey,
-                rawTariffId ? `langame:${rawTariffId}` : null,
-              ].filter((x): x is string => Boolean(x))
-            )
-          );
           if (loyaltyServiceIds.length > 0) {
             try {
               await processPackagePurchase(
@@ -473,11 +538,20 @@ export async function syncLangamePaymentsForPromo(
             }
           }
 
+          // Count real-money package/session play as a club visit (deduplicated 1x/day inside processPlayerVisit)
+          try {
+            await processPlayerVisit(dbClient, clubId, playerId, lgZoneKey || undefined);
+          } catch (e) {
+            console.warn("[LANGAME Promo Sync] visit quest error:", e);
+          }
+
           await dbClient.query("COMMIT");
 
           processedCount++;
           totalTicketsAwarded += packageTickets;
-          ticketsByPhone[phone] = (ticketsByPhone[phone] || 0) + packageTickets;
+          if (packageTickets > 0) {
+            ticketsByPhone[phone] = (ticketsByPhone[phone] || 0) + packageTickets;
+          }
         } catch (rowErr) {
           await dbClient.query("ROLLBACK").catch(() => {});
           console.warn("[LANGAME Promo Sync] package row failed:", rowErr);

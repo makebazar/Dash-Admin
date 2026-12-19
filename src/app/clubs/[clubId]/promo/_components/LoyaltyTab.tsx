@@ -143,9 +143,10 @@ export function LoyaltyTab({
   };
 
   const billingTariffs = tariffs.filter((t) => t.source === "smartshell" || t.source === "langame");
-  const allSelectablePackages = tariffs.filter(
-    (t) => t.source === "smartshell" || t.source === "langame" || t.source === "custom"
-  );
+  const allSelectablePackages =
+    billingTariffs.length > 0
+      ? billingTariffs
+      : tariffs.filter((t) => t.source === "custom");
   const hasLangameTariffs = billingTariffs.some((t) => t.source === "langame");
   const syncBadgeLabel = hasLangameTariffs && !isSmartShellEnabled ? "LANGAME Sync" : "SmartShell Sync";
 

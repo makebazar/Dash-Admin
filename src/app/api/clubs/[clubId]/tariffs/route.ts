@@ -16,29 +16,39 @@ export async function GET(
     const tariffs: Array<{ id: string | number; name: string; duration?: number; source?: string }> = [];
     let zones: Array<{ id: string | number; title: string; source?: string }> = [];
 
-    // 1. Fetch from SmartShell
-    const ssClient = await getSmartShellClientForClub(clubIdInt);
-    if (ssClient) {
-      const [ssTariffs, ssHostGroups] = await Promise.all([
-        ssClient.getTariffs(),
-        ssClient.getHostGroups(),
-      ]);
+    const clubRes = await query(
+      `SELECT promo_settings, inventory_settings FROM clubs WHERE id = $1`,
+      [clubIdInt]
+    );
+    const promoSettings = clubRes.rows[0]?.promo_settings || {};
+    const invSettings = clubRes.rows[0]?.inventory_settings || {};
 
-      for (const t of ssTariffs) {
-        if (t.is_active !== false) {
-          tariffs.push({
-            id: String(t.id),
-            name: t.title,
-            duration: t.duration,
-            source: "smartshell",
-          });
+    // 1. Fetch from SmartShell (ONLY when SmartShell integration is enabled)
+    if (invSettings?.smartshell_integration_enabled === true) {
+      const ssClient = await getSmartShellClientForClub(clubIdInt);
+      if (ssClient) {
+        const [ssTariffs, ssHostGroups] = await Promise.all([
+          ssClient.getTariffs(),
+          ssClient.getHostGroups(),
+        ]);
+
+        for (const t of ssTariffs) {
+          if (t.is_active !== false) {
+            tariffs.push({
+              id: String(t.id),
+              name: t.title,
+              duration: t.duration,
+              source: "smartshell",
+            });
+          }
         }
-      }
 
-      zones = ssHostGroups.map((g) => ({
-        id: String(g.id),
-        title: g.title,
-      }));
+        zones = ssHostGroups.map((g) => ({
+          id: String(g.id),
+          title: g.title,
+          source: "smartshell",
+        }));
+      }
     }
 
     // 1.5 Fetch from LANGAME MCP cached price matrix (if enabled)
@@ -77,8 +87,6 @@ export async function GET(
     }
 
     // 2. Fetch custom service_rules from promo_settings
-    const clubRes = await query(`SELECT promo_settings FROM clubs WHERE id = $1`, [clubIdInt]);
-    const promoSettings = clubRes.rows[0]?.promo_settings || {};
     if (Array.isArray(promoSettings.service_rules)) {
       for (const r of promoSettings.service_rules) {
         if (r.id && r.name && !tariffs.some(t => String(t.id) === String(r.id))) {
