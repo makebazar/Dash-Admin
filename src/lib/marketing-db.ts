@@ -157,6 +157,17 @@ export async function ensureMarketingSnapshotsTable() {
       last_sync_error TEXT,
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS marketing_templates (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      club_id INTEGER NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+      title VARCHAR(160) NOT NULL,
+      goal VARCHAR(120) DEFAULT '',
+      body TEXT NOT NULL,
+      promo_code VARCHAR(64) DEFAULT '',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_marketing_templates_club_id ON marketing_templates(club_id, created_at DESC);
   `);
   tablesEnsured = true;
 }
