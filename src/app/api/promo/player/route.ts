@@ -3,8 +3,22 @@ import { getClient } from "@/db";
 import { cookies } from "next/headers";
 import { extractClientIp, isPromoSessionValid, registerBrowserSession } from "@/lib/promo-session";
 
+// Cache club tariffs & zones for 5 minutes so 5s player polling never hammers SmartShell or holds DB connections
+const clubTariffsCache = new Map<
+  number,
+  { fetchedAt: number; tariffs: Array<{ id: string; name: string }>; zones: Array<{ id: string; title: string }> }
+>();
+const CLUB_TARIFFS_TTL_MS = 5 * 60_000;
+
 export async function GET(request: Request) {
   const client = await getClient();
+  let clientReleased = false;
+  const releaseClient = () => {
+    if (!clientReleased) {
+      clientReleased = true;
+      client.release();
+    }
+  };
   try {
     const cookieStore = await cookies();
     const playerId = cookieStore.get("promo_player_id")?.value;
@@ -280,21 +294,58 @@ export async function GET(request: Request) {
       console.error("Failed to fetch package progress for player:", err);
     }
 
+    // Release DB connection BEFORE any external HTTP / secondary pool calls to prevent pool deadlock
+    releaseClient();
+
+    const clubIdNum = parseInt(activeClubId, 10);
     let clubTariffs: Array<{ id: string; name: string }> = [];
     let clubZones: Array<{ id: string; title: string }> = [];
-    try {
-      const { getSmartShellClientForClub } = await import("@/lib/smartshell/shift-sync");
-      const ssClient = await getSmartShellClientForClub(parseInt(activeClubId));
-      if (ssClient) {
-        const [ssTariffs, ssZones] = await Promise.all([
-          ssClient.getTariffs(),
-          ssClient.getHostGroups(),
-        ]);
-        clubTariffs = ssTariffs.map((t) => ({ id: String(t.id), name: t.title }));
-        clubZones = ssZones.map((z) => ({ id: String(z.id), title: z.title }));
+    const cachedMeta = clubTariffsCache.get(clubIdNum);
+    if (cachedMeta && Date.now() - cachedMeta.fetchedAt < CLUB_TARIFFS_TTL_MS) {
+      clubTariffs = [...cachedMeta.tariffs];
+      clubZones = [...cachedMeta.zones];
+    } else {
+      try {
+        const { getSmartShellClientForClub } = await import("@/lib/smartshell/shift-sync");
+        const ssClient = await getSmartShellClientForClub(clubIdNum);
+        if (ssClient) {
+          const [ssTariffs, ssZones] = await Promise.all([
+            ssClient.getTariffs(),
+            ssClient.getHostGroups(),
+          ]);
+          clubTariffs = ssTariffs.map((t) => ({ id: String(t.id), name: t.title }));
+          clubZones = ssZones.map((z) => ({ id: String(z.id), title: z.title }));
+        }
+      } catch (ssErr) {
+        console.warn("[Player Route SS Fetch Error]", ssErr);
       }
-    } catch (ssErr) {
-      console.warn("[Player Route SS Fetch Error]", ssErr);
+
+      try {
+        const { getCachedPriceMatrixForClub } = await import("@/lib/langame-mcp");
+        const { matrix } = await getCachedPriceMatrixForClub(clubIdNum);
+        if (matrix) {
+          for (const z of matrix.zones) {
+            const zId = `langame:${z.id}`;
+            if (!clubZones.some((x) => x.id === zId)) {
+              clubZones.push({ id: zId, title: z.name });
+            }
+            for (const t of z.tariffs) {
+              const tId = `langame:${t.id}`;
+              if (!clubTariffs.some((x) => x.id === tId)) {
+                clubTariffs.push({ id: tId, name: t.name });
+              }
+            }
+          }
+        }
+      } catch {
+        // non-fatal
+      }
+
+      clubTariffsCache.set(clubIdNum, {
+        fetchedAt: Date.now(),
+        tariffs: [...clubTariffs],
+        zones: [...clubZones],
+      });
     }
 
     // Merge manual service rules
@@ -356,6 +407,6 @@ export async function GET(request: Request) {
       { status: 500 },
     );
   } finally {
-    client.release();
+    releaseClient();
   }
 }
