@@ -11,6 +11,14 @@ import {
   parseDate,
   type WorkstationInfo,
 } from "@/app/clubs/[clubId]/marketing/_components/segmentation";
+import {
+  parseWeekdaysFromNames,
+  type LangamePriceMatrix,
+  type PriceDayGroup,
+  type PriceTariffEntry,
+  type PriceTimeSlot,
+  type PriceZoneEntry,
+} from "@/lib/langame-price-matrix";
 
 const KB_START_MARKER = "--- [LANGAME AUTO-SYNC START] ---";
 const KB_END_MARKER = "--- [LANGAME AUTO-SYNC END] ---";
@@ -959,25 +967,50 @@ export async function fetchLiveBookingsForClub(
 }
 
 /**
- * Fetches detailed tariff & package price matrix from LANGAME MCP broken down by:
+ * Reads cached structured LANGAME price matrix from DB (instant, <50ms).
+ */
+export async function getCachedPriceMatrixForClub(
+  clubId: string | number
+): Promise<{ matrix: LangamePriceMatrix | null; updatedAt: string | null }> {
+  await ensureMarketingSnapshotsTable();
+  const res = await query(
+    `SELECT price_matrix_cache, price_matrix_updated_at
+     FROM marketing_langame_settings
+     WHERE club_id = $1`,
+    [Number(clubId)]
+  );
+  const row = res.rows[0];
+  const raw = row?.price_matrix_cache;
+  if (raw && typeof raw === "object" && Array.isArray(raw.zones) && raw.zones.length > 0) {
+    return {
+      matrix: raw as LangamePriceMatrix,
+      updatedAt: row.price_matrix_updated_at ? new Date(row.price_matrix_updated_at).toISOString() : null,
+    };
+  }
+  return { matrix: null, updatedAt: null };
+}
+
+/**
+ * Fetches structured tariff & package price matrix from LANGAME MCP broken down by:
  * Zone -> Tariff/Package -> Day Type (Пн–Чт / Пт / Сб / Вс) -> Time interval -> Exact price (₽).
  * Excludes bar/shop items and internal admin/test tariffs.
+ * Saves result into marketing_langame_settings.price_matrix_cache.
  */
-export async function fetchRawPriceTextFromLangame(
-  clubId: string | number
-): Promise<{ rawText: string; stats: { tariffs: number; zones: number; periods: number } }> {
+export async function fetchPriceMatrixFromLangame(
+  clubId: string | number,
+  saveToCache = true
+): Promise<{ matrix: LangamePriceMatrix; stats: { tariffs: number; zones: number; periods: number } }> {
   const clubIdNum = Number(clubId);
   const settings = await getClubLangameSettings(clubIdNum);
   if (!settings.mcpUrl || !settings.bearerToken) {
-    throw new Error("Сначала настройте подключение LANGAME во вкладке «Настройки → LANGAME (Автосинк)»");
+    throw new Error("Сначала настройте подключение LANGAME в Общих настройках клуба");
   }
 
   const client = new LangameMcpClient(settings.mcpUrl, settings.bearerToken);
   const lgClubId = settings.langameClubId || 1;
-  const sections: string[] = [];
 
   // 1. Zones & device counts from loading_detailed/filters
-  const zones: Array<{ id: number; name: string; count: number }> = [];
+  const rawZonesList: Array<{ id: number; name: string; count: number }> = [];
   try {
     const fRes = await client.callRoute("GET /analytics/loading_detailed/filters", {});
     const rawZones: any[] = Array.isArray(fRes?.data?.zones) ? fRes.data.zones : [];
@@ -991,38 +1024,36 @@ export async function fetchRawPriceTextFromLangame(
     }
     for (const z of rawZones) {
       if (!z?.id || !z?.name) continue;
-      zones.push({
+      rawZonesList.push({
         id: Number(z.id),
         name: String(z.name).trim(),
         count: countByZone.get(Number(z.id)) || 0,
       });
     }
-    zones.sort((a, b) => a.id - b.id);
+    rawZonesList.sort((a, b) => a.id - b.id);
   } catch {
     // fallback handled below
   }
 
-  // 2. Day types (group_id -> readable label with weekdays)
-  const dayGroupMap = new Map<number, string>();
+  // 2. Day types (group_id -> weekdays)
+  const dayGroups: PriceDayGroup[] = [];
   try {
     const dgRes = await client.callRoute("GET /tariffs/day-groups/list", {});
-    const dayGroups: any[] = Array.isArray(dgRes?.items)
+    const rawDayGroups: any[] = Array.isArray(dgRes?.items)
       ? dgRes.items
       : Array.isArray(dgRes?.data)
         ? dgRes.data
         : [];
-    const dgLines: string[] = [];
-    for (const d of dayGroups) {
+    for (const d of rawDayGroups) {
       if (!d?.id) continue;
-      const daysStr = Array.isArray(d.days_names) && d.days_names.length > 0
-        ? ` (${d.days_names.join(", ")})`
-        : "";
-      const label = `${String(d.name || `Тип дня #${d.id}`).trim()}${daysStr}`;
-      dayGroupMap.set(Number(d.id), label);
-      dgLines.push(`- ${label}`);
-    }
-    if (dgLines.length > 0) {
-      sections.push(`ТИПЫ ДНЕЙ В КЛУБЕ:\n${dgLines.join("\n")}`);
+      const rawDayNames = Array.isArray(d.days_names) ? d.days_names.map(String) : [];
+      const name = String(d.name || `Тип дня #${d.id}`).trim();
+      dayGroups.push({
+        id: Number(d.id),
+        name,
+        weekdays: parseWeekdaysFromNames(rawDayNames, name),
+        rawDayNames,
+      });
     }
   } catch {
     // optional
@@ -1043,93 +1074,147 @@ export async function fetchRawPriceTextFromLangame(
     throw new Error("Не найдено активных тарифов в LANGAME");
   }
 
-  // 4. Fetch exact price matrix: Zone -> Tariff -> Day Group -> Time Interval -> Price
+  // 4. Build exact price matrix: Zone -> Tariff -> Day Group -> Time Interval -> Price
   let totalPeriods = 0;
+  const zones: PriceZoneEntry[] = [];
 
-  if (zones.length > 0) {
-    for (const zone of zones) {
-      const zoneLines: string[] = [];
-      for (const t of tariffs) {
-        try {
-          const tpRes = await client.callRoute("GET /tariffs/time-periods", {
-            query: {
-              tariff_id: Number(t.id),
-              club_id: lgClubId,
-              zone_id: zone.id,
-              is_draft: false,
-            },
-          });
-          const items: any[] = (Array.isArray(tpRes?.items) ? tpRes.items : []).filter(
-            (x: any) => !x?.is_draft && Number(x?.price) > 0
-          );
-          if (items.length === 0) continue;
+  for (const zone of rawZonesList) {
+    const zoneTariffs: PriceTariffEntry[] = [];
 
-          totalPeriods += items.length;
+    for (const t of tariffs) {
+      try {
+        const tpRes = await client.callRoute("GET /tariffs/time-periods", {
+          query: {
+            tariff_id: Number(t.id),
+            club_id: lgClubId,
+            zone_id: zone.id,
+            is_draft: false,
+          },
+        });
+        const items: any[] = (Array.isArray(tpRes?.items) ? tpRes.items : []).filter(
+          (x: any) => !x?.is_draft && Number(x?.price) > 0
+        );
+        if (items.length === 0) continue;
 
-          // Group periods by day group
-          const byGroup = new Map<string, Array<{ from: string; to: string; price: number }>>();
-          for (const p of items) {
-            const gLabel = dayGroupMap.get(Number(p.group_id)) || `Группа дней #${p.group_id}`;
-            const arr = byGroup.get(gLabel) || [];
-            const from = String(p.time_from || p.visible_time_from || "").trim();
-            const to = String(p.time_to || p.visible_time_to || "").trim();
-            const price = Math.round(Number(p.price));
-            if (!arr.some((e) => e.from === from && e.to === to && e.price === price)) {
-              arr.push({ from, to, price });
-            }
-            byGroup.set(gLabel, arr);
+        totalPeriods += items.length;
+
+        const slotsByDayGroup: Record<string, PriceTimeSlot[]> = {};
+        for (const p of items) {
+          const gKey = String(Number(p.group_id));
+          if (!slotsByDayGroup[gKey]) slotsByDayGroup[gKey] = [];
+          const from = String(p.time_from || p.visible_time_from || "00:00").trim().slice(0, 5);
+          const to = String(p.time_to || p.visible_time_to || "00:00").trim().slice(0, 5);
+          const price = Math.round(Number(p.price));
+          if (!slotsByDayGroup[gKey].some((e) => e.from === from && e.to === to && e.price === price)) {
+            slotsByDayGroup[gKey].push({ from, to, price });
           }
-
-          const metaBits: string[] = [];
-          if (t.type === "basic") metaBits.push("почасовой базовый");
-          else if (t.duration && Number(t.duration) > 0) {
-            const hrs = Math.round((Number(t.duration) / 60) * 10) / 10;
-            metaBits.push(`пакет ${hrs} ч`);
-          }
-          if (t.stop_time) metaBits.push(`до ${t.stop_time}`);
-          if (t.use_bonuses) metaBits.push("можно бонусами");
-
-          zoneLines.push(
-            `### ${t.name}${metaBits.length > 0 ? ` (${metaBits.join(", ")})` : ""}`
-          );
-          for (const [gLabel, slots] of byGroup.entries()) {
-            slots.sort((a, b) => a.from.localeCompare(b.from));
-            const slotStr = slots.map((s) => `${s.from}–${s.to}: ${s.price} ₽`).join("; ");
-            zoneLines.push(`- ${gLabel}: ${slotStr}`);
-          }
-        } catch {
-          // skip zone/tariff combo if not configured
         }
-      }
+        for (const arr of Object.values(slotsByDayGroup)) {
+          arr.sort((a, b) => a.from.localeCompare(b.from));
+        }
 
-      if (zoneLines.length > 0) {
-        const header = `## ЗОНА: ${zone.name}${zone.count > 0 ? ` (${zone.count} мест)` : ""}`;
-        sections.push(`${header}\n${zoneLines.join("\n")}`);
+        const isBasic = t.type === "basic" || /базов/i.test(String(t.name || ""));
+        zoneTariffs.push({
+          id: Number(t.id),
+          name: String(t.name).trim(),
+          type: isBasic ? "basic" : "package",
+          durationMinutes: isBasic ? 60 : Math.max(0, Number(t.duration || 0)),
+          stopTime: t.stop_time ? String(t.stop_time).trim().slice(0, 5) : null,
+          useBonuses: Boolean(t.use_bonuses),
+          slotsByDayGroup,
+        });
+      } catch {
+        // skip zone/tariff combo if not configured
       }
+    }
+
+    if (zoneTariffs.length > 0) {
+      zones.push({
+        id: zone.id,
+        name: zone.name,
+        pcCount: zone.count,
+        tariffs: zoneTariffs,
+      });
     }
   }
 
-  // Fallback if no time-periods were returned
-  if (totalPeriods === 0) {
-    const lines = tariffs.map((t: any) => {
-      const bits: string[] = [String(t.name)];
-      if (t.duration && Number(t.duration) > 0) {
-        bits.push(`${Math.round((Number(t.duration) / 60) * 10) / 10} ч`);
-      }
-      if (t.stop_time) bits.push(`до ${t.stop_time}`);
-      if (t.min_price !== undefined && t.min_price !== null) bits.push(`от ${t.min_price} ₽`);
-      return `- ${bits.join(" | ")}`;
-    });
-    sections.push(`ТАРИФЫ И ПАКЕТЫ:\n${lines.join("\n")}`);
+  const matrix: LangamePriceMatrix = {
+    fetchedAt: new Date().toISOString(),
+    clubId: lgClubId,
+    dayGroups,
+    zones,
+  };
+
+  if (saveToCache && zones.length > 0) {
+    await query(
+      `UPDATE marketing_langame_settings
+       SET price_matrix_cache = $2::jsonb,
+           price_matrix_updated_at = NOW(),
+           updated_at = NOW()
+       WHERE club_id = $1`,
+      [clubIdNum, JSON.stringify(matrix)]
+    );
   }
 
   return {
-    rawText: sections.join("\n\n"),
+    matrix,
     stats: {
       tariffs: tariffs.length,
       zones: zones.length,
       periods: totalPeriods,
     },
+  };
+}
+
+/**
+ * Formats the structured LANGAME price matrix as readable text for AI Knowledge Base.
+ */
+export async function fetchRawPriceTextFromLangame(
+  clubId: string | number
+): Promise<{ rawText: string; stats: { tariffs: number; zones: number; periods: number } }> {
+  const { matrix, stats } = await fetchPriceMatrixFromLangame(clubId, true);
+  const sections: string[] = [];
+
+  const dayGroupMap = new Map<string, string>();
+  const dgLines: string[] = [];
+  for (const d of matrix.dayGroups) {
+    const daysStr = d.rawDayNames && d.rawDayNames.length > 0 ? ` (${d.rawDayNames.join(", ")})` : "";
+    const label = `${d.name}${daysStr}`;
+    dayGroupMap.set(String(d.id), label);
+    dgLines.push(`- ${label}`);
+  }
+  if (dgLines.length > 0) {
+    sections.push(`ТИПЫ ДНЕЙ В КЛУБЕ:\n${dgLines.join("\n")}`);
+  }
+
+  for (const zone of matrix.zones) {
+    const zoneLines: string[] = [];
+    for (const t of zone.tariffs) {
+      const metaBits: string[] = [];
+      if (t.type === "basic") metaBits.push("почасовой базовый");
+      else if (t.durationMinutes > 0) {
+        const hrs = Math.round((t.durationMinutes / 60) * 10) / 10;
+        metaBits.push(`пакет ${hrs} ч`);
+      }
+      if (t.stopTime) metaBits.push(`до ${t.stopTime}`);
+      if (t.useBonuses) metaBits.push("можно бонусами");
+
+      zoneLines.push(`### ${t.name}${metaBits.length > 0 ? ` (${metaBits.join(", ")})` : ""}`);
+      for (const [gKey, slots] of Object.entries(t.slotsByDayGroup)) {
+        const gLabel = dayGroupMap.get(gKey) || `Группа дней #${gKey}`;
+        const slotStr = slots.map((s) => `${s.from}–${s.to}: ${s.price} ₽`).join("; ");
+        zoneLines.push(`- ${gLabel}: ${slotStr}`);
+      }
+    }
+    if (zoneLines.length > 0) {
+      const header = `## ЗОНА: ${zone.name}${zone.pcCount > 0 ? ` (${zone.pcCount} мест)` : ""}`;
+      sections.push(`${header}\n${zoneLines.join("\n")}`);
+    }
+  }
+
+  return {
+    rawText: sections.join("\n\n"),
+    stats,
   };
 }
 

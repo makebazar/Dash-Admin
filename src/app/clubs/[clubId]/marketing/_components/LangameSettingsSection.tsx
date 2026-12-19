@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   RefreshCw,
   Save,
@@ -13,6 +14,9 @@ import {
   ShieldAlert,
   CalendarClock,
   Clock,
+  Ticket,
+  Calculator,
+  ExternalLink,
 } from "lucide-react";
 
 interface LangameSettingsState {
@@ -27,6 +31,10 @@ interface LangameSettingsState {
   syncAiKnowledge: boolean;
   syncBlacklist: boolean;
   syncBookings: boolean;
+  promoEnabled: boolean;
+  priceCalcEnabled: boolean;
+  priceMatrixUpdatedAt: string | null;
+  lastPromoSyncAt: string | null;
   lastSyncAt: string | null;
   lastSyncStatus: string | null;
   lastSyncSummary: Record<string, any>;
@@ -41,14 +49,16 @@ interface DiscoveredClub {
 
 interface Props {
   clubId: string;
+  variant?: "general" | "marketing";
   onSynced?: () => void;
 }
 
-export function LangameSettingsSection({ clubId, onSynced }: Props) {
+export function LangameSettingsSection({ clubId, variant = "marketing", onSynced }: Props) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [syncingPromo, setSyncingPromo] = useState(false);
 
   const [enabled, setEnabled] = useState(false);
   const [mcpUrl, setMcpUrl] = useState("");
@@ -62,6 +72,9 @@ export function LangameSettingsSection({ clubId, onSynced }: Props) {
   const [syncAiKnowledge, setSyncAiKnowledge] = useState(true);
   const [syncBlacklist, setSyncBlacklist] = useState(true);
   const [syncBookings, setSyncBookings] = useState(true);
+  const [promoEnabled, setPromoEnabled] = useState(false);
+  const [priceCalcEnabled, setPriceCalcEnabled] = useState(true);
+  const [lastPromoSyncAt, setLastPromoSyncAt] = useState<string | null>(null);
 
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [lastSyncStatus, setLastSyncStatus] = useState<string | null>(null);
@@ -90,6 +103,9 @@ export function LangameSettingsSection({ clubId, onSynced }: Props) {
       setSyncAiKnowledge(data.syncAiKnowledge !== false);
       setSyncBlacklist(data.syncBlacklist !== false);
       setSyncBookings(data.syncBookings !== false);
+      setPromoEnabled(Boolean(data.promoEnabled));
+      setPriceCalcEnabled(data.priceCalcEnabled !== false);
+      setLastPromoSyncAt(data.lastPromoSyncAt || null);
       setLastSyncAt(data.lastSyncAt || null);
       setLastSyncStatus(data.lastSyncStatus || null);
       setLastSyncSummary(data.lastSyncSummary || {});
@@ -121,6 +137,8 @@ export function LangameSettingsSection({ clubId, onSynced }: Props) {
           syncAiKnowledge,
           syncBlacklist,
           syncBookings,
+          promoEnabled,
+          priceCalcEnabled,
         }),
       });
       const data = await res.json();
@@ -133,6 +151,28 @@ export function LangameSettingsSection({ clubId, onSynced }: Props) {
       setNotice({ ok: false, text: e?.message || "Не удалось сохранить настройки" });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSyncPromoNow = async () => {
+    setSyncingPromo(true);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/promo/admin/sync-langame`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clubId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || data?.message || "Ошибка синхронизации Промо");
+      }
+      await loadSettings();
+      setNotice({ ok: true, text: data.message || "Синхронизация Промо завершена" });
+    } catch (e: any) {
+      setNotice({ ok: false, text: e?.message || "Ошибка синхронизации Промо" });
+    } finally {
+      setSyncingPromo(false);
     }
   };
 
@@ -249,69 +289,93 @@ export function LangameSettingsSection({ clubId, onSynced }: Props) {
           </div>
         )}
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              MCP URL сервера LANGAME
-            </label>
-            <input
-              value={mcpUrl}
-              onChange={(e) => setMcpUrl(e.target.value)}
-              placeholder="https://188-0.cls.expert/master_api/mcp"
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-mono outline-none focus:border-slate-900"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label className="text-xs font-medium text-slate-700">Bearer-токен</label>
-              {hasToken && (
-                <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                  Сохранён: {tokenPreview}
-                </span>
-              )}
+        {variant === "marketing" ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs">
+            <div className="space-y-0.5">
+              <div className="font-semibold text-slate-900">
+                {hasToken && mcpUrl
+                  ? `Подключение настроено (клуб #${langameClubId})`
+                  : "Подключение LANGAME не настроено"}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                URL, токен и модули (Промо, Прайс-калькулятор) настраиваются централизованно в Общих настройках клуба.
+              </div>
             </div>
-            <input
-              type="password"
-              value={bearerToken}
-              onChange={(e) => setBearerToken(e.target.value)}
-              placeholder={hasToken ? "Оставьте пустым, чтобы не менять" : "lgmcp_..."}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-mono outline-none focus:border-slate-900"
-            />
+            <Link
+              href={`/clubs/${clubId}/settings/general`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Общие настройки
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
           </div>
-        </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                MCP URL сервера LANGAME
+              </label>
+              <input
+                value={mcpUrl}
+                onChange={(e) => setMcpUrl(e.target.value)}
+                placeholder="https://188-0.cls.expert/master_api/mcp"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-mono outline-none focus:border-slate-900"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-xs font-medium text-slate-700">Bearer-токен</label>
+                {hasToken && (
+                  <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                    Сохранён: {tokenPreview}
+                  </span>
+                )}
+              </div>
+              <input
+                type="password"
+                value={bearerToken}
+                onChange={(e) => setBearerToken(e.target.value)}
+                placeholder={hasToken ? "Оставьте пустым, чтобы не менять" : "lgmcp_..."}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-mono outline-none focus:border-slate-900"
+              />
+            </div>
+          </div>
+        )}
 
         <div className="grid gap-4 md:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Клуб в LANGAME (ID)
-            </label>
-            {clubs.length > 0 ? (
-              <select
-                value={langameClubId}
-                onChange={(e) => setLangameClubId(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-slate-900"
-              >
-                {clubs.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    #{c.id} — {c.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type="number"
-                min={1}
-                value={langameClubId}
-                onChange={(e) => setLangameClubId(Number(e.target.value) || 1)}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-slate-900"
-              />
-            )}
-          </div>
+          {variant === "general" && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Клуб в LANGAME (ID)
+              </label>
+              {clubs.length > 0 ? (
+                <select
+                  value={langameClubId}
+                  onChange={(e) => setLangameClubId(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-slate-900"
+                >
+                  {clubs.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      #{c.id} — {c.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="number"
+                  min={1}
+                  value={langameClubId}
+                  onChange={(e) => setLangameClubId(Number(e.target.value) || 1)}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs outline-none focus:border-slate-900"
+                />
+              )}
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">
-              Глубина данных (дней)
+              Глубина данных маркетинга (дней)
             </label>
             <select
               value={lookbackDays}
@@ -327,7 +391,7 @@ export function LangameSettingsSection({ clubId, onSynced }: Props) {
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">
-              Частота автообновления
+              Частота автообновления маркетинга
             </label>
             <select
               value={syncIntervalHours}
@@ -342,6 +406,47 @@ export function LangameSettingsSection({ clubId, onSynced }: Props) {
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 pt-1">
+          <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3.5 cursor-pointer hover:bg-slate-50/70">
+            <input
+              type="checkbox"
+              checked={promoEnabled}
+              onChange={(e) => setPromoEnabled(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-900"
+            />
+            <div>
+              <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                <Ticket className="h-3.5 w-3.5 text-orange-500" />
+                Промо: автоначисление билетов и квестов (без бара)
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Начисляет билеты за реальные рубли (тарифы/пакеты), подтягивает зоны и тарифы. Сотрудникам остаётся только выдача призов.
+                {lastPromoSyncAt && (
+                  <span className="block text-[10px] text-emerald-700 mt-1">
+                    Последний синк Промо: {new Date(lastPromoSyncAt).toLocaleString("ru-RU")}
+                  </span>
+                )}
+              </div>
+            </div>
+          </label>
+
+          <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3.5 cursor-pointer hover:bg-slate-50/70">
+            <input
+              type="checkbox"
+              checked={priceCalcEnabled}
+              onChange={(e) => setPriceCalcEnabled(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-900"
+            />
+            <div>
+              <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                <Calculator className="h-3.5 w-3.5 text-emerald-600" />
+                Кнопка «Прайс и калькулятор» на дашборде
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Текущие цены по зонам и быстрый расчёт сессий/пакетов для владельца и сотрудников на смене.
+              </div>
+            </div>
+          </label>
+
           <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3.5 cursor-pointer hover:bg-slate-50/70">
             <input
               type="checkbox"
@@ -417,15 +522,17 @@ export function LangameSettingsSection({ clubId, onSynced }: Props) {
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleTest}
-              disabled={testing || (!mcpUrl.trim() && !hasToken)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plug className="h-3.5 w-3.5" />}
-              Проверить подключение
-            </button>
+            {variant === "general" && (
+              <button
+                type="button"
+                onClick={handleTest}
+                disabled={testing || (!mcpUrl.trim() && !hasToken)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plug className="h-3.5 w-3.5" />}
+                Проверить подключение
+              </button>
+            )}
 
             <button
               type="button"
@@ -436,6 +543,18 @@ export function LangameSettingsSection({ clubId, onSynced }: Props) {
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
               Сохранить настройки
             </button>
+
+            {promoEnabled && hasToken && mcpUrl.trim() && (
+              <button
+                type="button"
+                onClick={handleSyncPromoNow}
+                disabled={syncingPromo}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-semibold text-orange-700 hover:bg-orange-100 disabled:opacity-50"
+              >
+                {syncingPromo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ticket className="h-3.5 w-3.5" />}
+                Синхронизировать Промо
+              </button>
+            )}
           </div>
 
           <button

@@ -41,6 +41,41 @@ export async function GET(
       }));
     }
 
+    // 1.5 Fetch from LANGAME MCP cached price matrix (if enabled)
+    try {
+      const { getClubLangameSettings } = await import("@/lib/marketing-db");
+      const { getCachedPriceMatrixForClub, fetchPriceMatrixFromLangame } = await import("@/lib/langame-mcp");
+      const lgSettings = await getClubLangameSettings(clubIdInt);
+      if (lgSettings.enabled && lgSettings.mcpUrl && lgSettings.bearerToken) {
+        let { matrix } = await getCachedPriceMatrixForClub(clubIdInt);
+        if (!matrix) {
+          const fetched = await fetchPriceMatrixFromLangame(clubIdInt, true).catch(() => null);
+          matrix = fetched?.matrix || null;
+        }
+        if (matrix) {
+          for (const z of matrix.zones) {
+            const zId = `langame:${z.id}`;
+            if (!zones.some((existing) => String(existing.id) === zId || existing.title.toLowerCase() === z.name.toLowerCase())) {
+              zones.push({ id: zId, title: z.name, source: "langame" });
+            }
+            for (const t of z.tariffs) {
+              const tId = `langame:${t.id}`;
+              if (!tariffs.some((existing) => String(existing.id) === tId)) {
+                tariffs.push({
+                  id: tId,
+                  name: t.name,
+                  duration: t.durationMinutes,
+                  source: "langame",
+                });
+              }
+            }
+          }
+        }
+      }
+    } catch (lgErr) {
+      console.warn("[GET /api/clubs/[clubId]/tariffs] LANGAME load skipped:", lgErr);
+    }
+
     // 2. Fetch custom service_rules from promo_settings
     const clubRes = await query(`SELECT promo_settings FROM clubs WHERE id = $1`, [clubIdInt]);
     const promoSettings = clubRes.rows[0]?.promo_settings || {};

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Ticket, Coins, Gift } from "lucide-react";
+import { Ticket, Coins, Gift, RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,29 @@ export function PromoHeader({
 }: PromoHeaderProps) {
   const [player, setPlayer] = useState<any>(initialPlayer || null);
   const [tickets, setTickets] = useState<number>(initialTickets || 0);
+  const [checkingAccruals, setCheckingAccruals] = useState(false);
+  const [justAdded, setJustAdded] = useState<number>(0);
+
+  const handleQuickCheck = async () => {
+    if (checkingAccruals) return;
+    setCheckingAccruals(true);
+    try {
+      const res = await fetch("/api/promo/player/check-accruals", { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.tickets === "number") setTickets(data.tickets);
+        if (data.newTicketsForPlayer > 0) {
+          setJustAdded(data.newTicketsForPlayer);
+          setTimeout(() => setJustAdded(0), 3500);
+        }
+        window.dispatchEvent(new CustomEvent("promo-player-updated"));
+      }
+    } catch {
+      // silent
+    } finally {
+      setCheckingAccruals(false);
+    }
+  };
 
   useEffect(() => {
     async function fetchPlayer() {
@@ -128,13 +151,30 @@ export function PromoHeader({
 
 
 
-            <Link
-              href="/promo/accruals"
-              className="bg-white/5 border border-white/10 rounded-xl sm:rounded-2xl px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center gap-1.5 sm:gap-3 hover:bg-white/10 transition-colors"
-            >
-              <Ticket className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-orange-500" />
-              <span className="text-xs sm:text-sm font-black">{tickets}</span>
-            </Link>
+            <div className="flex items-center bg-white/5 border border-white/10 rounded-xl sm:rounded-2xl relative">
+              <Link
+                href="/promo/accruals"
+                className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 flex items-center gap-1.5 sm:gap-2.5 hover:bg-white/10 rounded-l-xl sm:rounded-l-2xl transition-colors"
+              >
+                <Ticket className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-orange-500" />
+                <span className="text-xs sm:text-sm font-black">{tickets}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleQuickCheck}
+                disabled={checkingAccruals}
+                title="Проверить новые начисления"
+                aria-label="Проверить новые начисления"
+                className="px-2 sm:px-2.5 py-2 sm:py-2.5 border-l border-white/10 text-gray-400 hover:text-amber-400 hover:bg-white/10 rounded-r-xl sm:rounded-r-2xl transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={cn("w-3 h-3 sm:w-3.5 sm:h-3.5", checkingAccruals && "animate-spin text-amber-400")} />
+              </button>
+              {justAdded > 0 && (
+                <span className="absolute -top-2 -right-1 bg-emerald-500 text-black font-black text-[9px] px-1.5 py-0.5 rounded-full border border-black animate-bounce leading-none">
+                  +{justAdded}
+                </span>
+              )}
+            </div>
 
             <Link
               href="/promo/withdraw"

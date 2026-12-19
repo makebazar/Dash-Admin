@@ -24,6 +24,10 @@ function serializePublicSettings(s: Awaited<ReturnType<typeof getClubLangameSett
     syncAiKnowledge: s.syncAiKnowledge,
     syncBlacklist: s.syncBlacklist,
     syncBookings: s.syncBookings,
+    promoEnabled: s.promoEnabled,
+    priceCalcEnabled: s.priceCalcEnabled,
+    priceMatrixUpdatedAt: s.priceMatrixUpdatedAt,
+    lastPromoSyncAt: s.lastPromoSyncAt,
     lastSyncAt: s.lastSyncAt,
     lastSyncStatus: s.lastSyncStatus,
     lastSyncSummary: s.lastSyncSummary,
@@ -61,7 +65,7 @@ export async function PUT(
     const body = await request.json().catch(() => ({}));
     const existing = await getClubLangameSettings(clubId);
 
-    const enabled = Boolean(body.enabled);
+    const enabled = body.enabled !== undefined ? Boolean(body.enabled) : existing.enabled;
     const rawUrl = typeof body.mcpUrl === "string" ? body.mcpUrl.trim() : existing.mcpUrl;
     const mcpUrl = rawUrl ? validateLangameMcpUrl(rawUrl) : "";
 
@@ -76,13 +80,15 @@ export async function PUT(
     const syncAiKnowledge = body.syncAiKnowledge !== undefined ? Boolean(body.syncAiKnowledge) : existing.syncAiKnowledge;
     const syncBlacklist = body.syncBlacklist !== undefined ? Boolean(body.syncBlacklist) : existing.syncBlacklist;
     const syncBookings = body.syncBookings !== undefined ? Boolean(body.syncBookings) : existing.syncBookings;
+    const promoEnabled = body.promoEnabled !== undefined ? Boolean(body.promoEnabled) : existing.promoEnabled;
+    const priceCalcEnabled = body.priceCalcEnabled !== undefined ? Boolean(body.priceCalcEnabled) : existing.priceCalcEnabled;
 
     await query(
       `INSERT INTO marketing_langame_settings (
          club_id, enabled, mcp_url, bearer_token, langame_club_id,
          lookback_days, sync_interval_hours, sync_guests, sync_ai_knowledge,
-         sync_blacklist, sync_bookings, updated_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+         sync_blacklist, sync_bookings, promo_enabled, price_calc_enabled, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())
        ON CONFLICT (club_id) DO UPDATE SET
          enabled = EXCLUDED.enabled,
          mcp_url = EXCLUDED.mcp_url,
@@ -94,6 +100,8 @@ export async function PUT(
          sync_ai_knowledge = EXCLUDED.sync_ai_knowledge,
          sync_blacklist = EXCLUDED.sync_blacklist,
          sync_bookings = EXCLUDED.sync_bookings,
+         promo_enabled = EXCLUDED.promo_enabled,
+         price_calc_enabled = EXCLUDED.price_calc_enabled,
          updated_at = NOW()`,
       [
         Number(clubId),
@@ -107,6 +115,8 @@ export async function PUT(
         syncAiKnowledge,
         syncBlacklist,
         syncBookings,
+        promoEnabled,
+        priceCalcEnabled,
       ]
     );
 

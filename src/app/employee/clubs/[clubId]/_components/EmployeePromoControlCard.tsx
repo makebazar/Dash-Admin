@@ -458,15 +458,24 @@ export function EmployeePromoControlCard({
                 <Copy className="w-3 h-3 text-muted-foreground opacity-50 group-hover:opacity-100" />
               </div>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 rounded-xl bg-orange-500/10 border-orange-500/20 text-orange-500 hover:bg-orange-500/20 text-[10px] font-black uppercase shadow-none"
-              onClick={() => setIsAccrualDialogOpen(true)}
-            >
-              <Wallet className="w-3.5 h-3.5 mr-2" />
-              Начислить
-            </Button>
+            {(!promoSettings.auto_accrual_enabled || promoSettings.is_owner) ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-xl bg-orange-500/10 border-orange-500/20 text-orange-500 hover:bg-orange-500/20 text-[10px] font-black uppercase shadow-none"
+                onClick={() => setIsAccrualDialogOpen(true)}
+              >
+                <Wallet className="w-3.5 h-3.5 mr-2" />
+                Начислить
+              </Button>
+            ) : (
+              <span
+                className="inline-flex items-center h-8 px-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold"
+                title="Билеты начисляются автоматически из биллинга. Доступна только выдача призов."
+              >
+                Авто · только вывод
+              </span>
+            )}
           </div>
         </div>
 
@@ -524,8 +533,9 @@ export function EmployeePromoControlCard({
           </div>
         )}
 
-        {/* Checkin Players (intent=topup) — снизу */}
-        {checkedInPlayers.filter((p) => p.intent !== "visit").length > 0 && (
+        {/* Checkin Players (intent=topup) — снизу (только если разрешено ручное начисление) */}
+        {(!promoSettings.auto_accrual_enabled || promoSettings.is_owner) &&
+          checkedInPlayers.filter((p) => p.intent !== "visit").length > 0 && (
           <div className="space-y-2">
             <div className="text-[9px] font-black uppercase tracking-widest text-muted-foreground ml-1 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-blue-400 inline-block" />

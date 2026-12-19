@@ -16,6 +16,18 @@ export async function POST(
     return NextResponse.json({ error: e.message || "Forbidden" }, { status: e.status || 403 });
   }
 
+  const { isClubAutoPromoAccrualEnabled, isClubOwner } = await import("@/lib/marketing-db");
+  const [autoAccrual, owner] = await Promise.all([
+    isClubAutoPromoAccrualEnabled(clubId),
+    isClubOwner(clubId, String(userId)),
+  ]);
+  if (autoAccrual.enabled && !owner) {
+    return NextResponse.json(
+      { error: "Ручное начисление отключено: билеты начисляются автоматически. Сотрудникам доступна только выдача призов." },
+      { status: 403 },
+    );
+  }
+
   const client = await getClient();
   try {
     await client.query("BEGIN");

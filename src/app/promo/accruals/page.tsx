@@ -11,6 +11,7 @@ import {
   Zap,
   Gift,
   Award,
+  RefreshCw,
 } from "lucide-react";
 import Link from "next/link";
 import { PromoHeader } from "../components/PromoHeader";
@@ -18,36 +19,65 @@ import { BottomNav } from "../components/BottomNav";
 
 export default function AccrualsPage() {
   const [loading, setLoading] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [checkNotice, setCheckNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [player, setPlayer] = useState<any>(null);
   const [tickets, setTickets] = useState(0);
   const [history, setHistory] = useState<any[]>([]);
 
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const [pRes, hRes] = await Promise.all([
-          fetch("/api/promo/player"),
-          fetch("/api/promo/player/accruals"),
-        ]);
+  const fetchData = async () => {
+    try {
+      const [pRes, hRes] = await Promise.all([
+        fetch("/api/promo/player"),
+        fetch("/api/promo/player/accruals"),
+      ]);
 
-        if (pRes.ok) {
-          const pData = await pRes.json();
-          setPlayer(pData.player);
-          setTickets(pData.tickets);
-        }
-
-        if (hRes.ok) {
-          const hData = await hRes.json();
-          setHistory(hData.accruals || []);
-        }
-      } catch (err) {
-        console.error("Failed to fetch accruals data", err);
-      } finally {
-        setLoading(false);
+      if (pRes.ok) {
+        const pData = await pRes.json();
+        setPlayer(pData.player);
+        setTickets(pData.tickets);
       }
+
+      if (hRes.ok) {
+        const hData = await hRes.json();
+        setHistory(hData.accruals || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch accruals data", err);
+    } finally {
+      setLoading(false);
     }
+  };
+
+  useEffect(() => {
     fetchData();
   }, []);
+
+  const handleCheckAccruals = async () => {
+    if (checking) return;
+    setChecking(true);
+    setCheckNotice(null);
+    try {
+      const res = await fetch("/api/promo/player/check-accruals", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || "Не удалось проверить начисления");
+      }
+      if (typeof data.tickets === "number") {
+        setTickets(data.tickets);
+      }
+      await fetchData();
+      window.dispatchEvent(new CustomEvent("promo-player-updated"));
+      setCheckNotice({
+        ok: data.newTicketsForPlayer > 0,
+        text: data.message || "Баланс обновлён",
+      });
+    } catch (e: any) {
+      setCheckNotice({ ok: false, text: e?.message || "Ошибка проверки" });
+    } finally {
+      setChecking(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -93,15 +123,38 @@ export default function AccrualsPage() {
                 <Ticket className="w-24 h-24 text-amber-400 rotate-12" />
               </div>
               <div className="relative z-10">
-                <div className="text-[10px] text-amber-400 font-black uppercase tracking-widest mb-1.5">
-                  Доступно сейчас
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <div className="text-[10px] text-amber-400 font-black uppercase tracking-widest">
+                    Доступно сейчас
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCheckAccruals}
+                    disabled={checking}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-300 transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${checking ? "animate-spin" : ""}`} />
+                    {checking ? "Проверяем..." : "Проверить начисления"}
+                  </button>
                 </div>
-                <div className="text-4xl sm:text-5xl font-black italic tracking-tight text-white flex items-baseline gap-2 mb-6">
+                <div className="text-4xl sm:text-5xl font-black italic tracking-tight text-white flex items-baseline gap-2 mb-4">
                   {tickets}
                   <span className="text-base font-bold uppercase tracking-wider text-gray-400">
                     билетов
                   </span>
                 </div>
+
+                {checkNotice && (
+                  <div
+                    className={`mb-4 rounded-xl px-3 py-2 text-xs font-semibold border ${
+                      checkNotice.ok
+                        ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                        : "bg-white/5 border-white/10 text-gray-300"
+                    }`}
+                  >
+                    {checkNotice.text}
+                  </div>
+                )}
 
                 <div className="pt-4 border-t border-white/5 flex items-center gap-5">
                   <div>
@@ -114,7 +167,7 @@ export default function AccrualsPage() {
                   </div>
                   <div className="w-px h-7 bg-white/10" />
                   <p className="flex-1 text-gray-400 text-xs font-medium leading-tight">
-                    Пополняйте баланс и покупайте в баре для начисления билетов.
+                    Оплачивайте игровое время и пакеты — билеты начисляются автоматически.
                   </p>
                 </div>
               </div>

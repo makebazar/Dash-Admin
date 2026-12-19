@@ -14,6 +14,7 @@ import { getAttentionSnapshot } from "./_queries/attentionSnapshot";
 import { EmployeesSection } from "./_components/EmployeesSection";
 import { AttentionSection } from "./_components/AttentionSection";
 import RevenueTrendChart from "./RevenueTrendChart";
+import { PriceCalculatorButton } from "@/components/club/PriceCalculatorButton";
 
 import type { RevenuePoint } from "./_types";
 import { query } from "@/db";
@@ -133,7 +134,9 @@ export default async function ClubDashboardPage({
       <PageHeader
         title={access.clubName}
         description="Обзор показателей клуба, смены и задачи, требующие внимания"
-      />
+      >
+        <PriceCalculatorButton clubId={clubId} timezone={clubTimezone} variant="header" />
+      </PageHeader>
 
       <div className="flex flex-col gap-10">
         {/* 1. Revenue */}

@@ -33,6 +33,18 @@ export async function POST(request: Request) {
       );
     }
 
+    const { isClubAutoPromoAccrualEnabled, isClubOwner } = await import("@/lib/marketing-db");
+    const [autoAccrual, owner] = await Promise.all([
+      isClubAutoPromoAccrualEnabled(numericClubId),
+      isClubOwner(numericClubId, userId),
+    ]);
+    if (autoAccrual.enabled && !owner) {
+      return NextResponse.json(
+        { error: "Ручное начисление отключено: билеты начисляются автоматически. Сотрудникам доступна только выдача призов." },
+        { status: 403 },
+      );
+    }
+
     // 1. Get club settings
     const clubResult = await query(
       `SELECT promo_settings FROM clubs WHERE id = $1`,
@@ -137,6 +149,18 @@ export async function DELETE(request: Request) {
 
     if (!userId || !clubId || !playerId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { isClubAutoPromoAccrualEnabled, isClubOwner } = await import("@/lib/marketing-db");
+    const [autoAccrual, owner] = await Promise.all([
+      isClubAutoPromoAccrualEnabled(clubId),
+      isClubOwner(clubId, userId),
+    ]);
+    if (autoAccrual.enabled && !owner) {
+      return NextResponse.json(
+        { error: "Сброс билетов недоступен сотрудникам при включённой автосинхронизации." },
+        { status: 403 },
+      );
     }
 
     // Mark all available tickets as 'expired' or just delete them?

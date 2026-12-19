@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, Save, Globe, Building, MapPin, Sun, Moon, Plus, Trash2, Link2, Sparkles } from "lucide-react"
 import { PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell"
+import { LangameSettingsSection } from "../../marketing/_components/LangameSettingsSection"
 
 // Common Russian timezones
 const TIMEZONES = [
@@ -637,6 +638,11 @@ export default function GeneralSettingsPage({ params }: { params: Promise<{ club
                             )}
                         </div>
                     )}
+                </div>
+
+                {/* LANGAME MCP Global Integration */}
+                <div className="lg:col-span-2">
+                    <LangameSettingsSection clubId={clubId} variant="general" />
                 </div>
 
                 {/* Polza.ai (LLM) Integration */}

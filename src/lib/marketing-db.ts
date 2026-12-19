@@ -161,6 +161,16 @@ export async function ensureMarketingSnapshotsTable() {
       last_sync_error TEXT,
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
+    ALTER TABLE marketing_langame_settings
+      ADD COLUMN IF NOT EXISTS promo_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE marketing_langame_settings
+      ADD COLUMN IF NOT EXISTS price_calc_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+    ALTER TABLE marketing_langame_settings
+      ADD COLUMN IF NOT EXISTS price_matrix_cache JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE marketing_langame_settings
+      ADD COLUMN IF NOT EXISTS price_matrix_updated_at TIMESTAMPTZ;
+    ALTER TABLE marketing_langame_settings
+      ADD COLUMN IF NOT EXISTS last_promo_sync_at TIMESTAMPTZ;
 
     CREATE TABLE IF NOT EXISTS marketing_templates (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -188,6 +198,10 @@ export interface LangameMarketingSettings {
   syncAiKnowledge: boolean;
   syncBlacklist: boolean;
   syncBookings: boolean;
+  promoEnabled: boolean;
+  priceCalcEnabled: boolean;
+  priceMatrixUpdatedAt: string | null;
+  lastPromoSyncAt: string | null;
   lastSyncAt: string | null;
   lastSyncStatus: string | null;
   lastSyncSummary: Record<string, any>;
@@ -205,6 +219,10 @@ export const DEFAULT_LANGAME_SETTINGS: Omit<LangameMarketingSettings, "clubId"> 
   syncAiKnowledge: true,
   syncBlacklist: true,
   syncBookings: true,
+  promoEnabled: false,
+  priceCalcEnabled: true,
+  priceMatrixUpdatedAt: null,
+  lastPromoSyncAt: null,
   lastSyncAt: null,
   lastSyncStatus: null,
   lastSyncSummary: {},
@@ -219,8 +237,9 @@ export async function getClubLangameSettings(
   const res = await query(
     `SELECT club_id, enabled, mcp_url, bearer_token, langame_club_id,
             lookback_days, sync_interval_hours, sync_guests, sync_ai_knowledge,
-            sync_blacklist, sync_bookings, last_sync_at, last_sync_status,
-            last_sync_summary, last_sync_error
+            sync_blacklist, sync_bookings, promo_enabled, price_calc_enabled,
+            price_matrix_updated_at, last_promo_sync_at,
+            last_sync_at, last_sync_status, last_sync_summary, last_sync_error
      FROM marketing_langame_settings
      WHERE club_id = $1`,
     [clubIdNum]
@@ -241,11 +260,59 @@ export async function getClubLangameSettings(
     syncAiKnowledge: row.sync_ai_knowledge !== false,
     syncBlacklist: row.sync_blacklist !== false,
     syncBookings: row.sync_bookings !== false,
+    promoEnabled: Boolean(row.promo_enabled),
+    priceCalcEnabled: row.price_calc_enabled !== false,
+    priceMatrixUpdatedAt: row.price_matrix_updated_at ? new Date(row.price_matrix_updated_at).toISOString() : null,
+    lastPromoSyncAt: row.last_promo_sync_at ? new Date(row.last_promo_sync_at).toISOString() : null,
     lastSyncAt: row.last_sync_at ? new Date(row.last_sync_at).toISOString() : null,
     lastSyncStatus: row.last_sync_status || null,
     lastSyncSummary: row.last_sync_summary && typeof row.last_sync_summary === "object" ? row.last_sync_summary : {},
     lastSyncError: row.last_sync_error || null,
   };
+}
+
+/**
+ * Checks whether automatic billing-based Promo accrual (LANGAME or SmartShell) is enabled for a club.
+ * When enabled, employees are restricted to prize payouts only (no manual ticket accrual).
+ */
+export async function isClubAutoPromoAccrualEnabled(
+  clubId: string | number
+): Promise<{ enabled: boolean; source: "langame" | "smartshell" | null }> {
+  await ensureMarketingSnapshotsTable();
+  const clubIdNum = Number(clubId);
+  if (!Number.isFinite(clubIdNum)) return { enabled: false, source: null };
+
+  const [lgRes, clubRes] = await Promise.all([
+    query(
+      `SELECT enabled, promo_enabled, mcp_url, bearer_token
+       FROM marketing_langame_settings
+       WHERE club_id = $1`,
+      [clubIdNum]
+    ),
+    query(`SELECT inventory_settings FROM clubs WHERE id = $1`, [clubIdNum]),
+  ]);
+
+  const lg = lgRes.rows[0];
+  if (lg?.enabled && lg?.promo_enabled && lg?.mcp_url && lg?.bearer_token) {
+    return { enabled: true, source: "langame" };
+  }
+
+  const inv = clubRes.rows[0]?.inventory_settings || {};
+  if (inv?.smartshell_integration_enabled === true) {
+    return { enabled: true, source: "smartshell" };
+  }
+
+  return { enabled: false, source: null };
+}
+
+export async function isClubOwner(clubId: string | number, userId: string): Promise<boolean> {
+  const clubIdNum = Number(clubId);
+  if (!Number.isFinite(clubIdNum) || !userId) return false;
+  const res = await query(
+    `SELECT 1 FROM clubs WHERE id = $1 AND owner_id::text = $2::text LIMIT 1`,
+    [clubIdNum, String(userId)]
+  );
+  return (res.rowCount || 0) > 0;
 }
 
 export async function getClubShiftFillSettings(clubId: string | number): Promise<ShiftFillSettings> {

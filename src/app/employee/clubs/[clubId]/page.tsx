@@ -39,6 +39,7 @@ import { EmployeeRequestWizard } from "./_components/EmployeeRequestWizard";
 import { EmployeeSignageControlCard } from "./_components/EmployeeSignageControlCard";
 import { EmployeePromoControlCard } from "./_components/EmployeePromoControlCard";
 import { EmployeeExpirationWidget } from "./_components/EmployeeExpirationWidget";
+import { PriceCalculatorButton } from "@/components/club/PriceCalculatorButton";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 type ShiftAccountabilityStatusResponse = {
@@ -1367,6 +1368,11 @@ export default function EmployeeClubPage({
                           Перемещение
                         </Button>
                       )}
+                      <PriceCalculatorButton
+                        clubId={clubId}
+                        timezone={club?.timezone}
+                        variant="utility"
+                      />
                     </div>
                     <Button
                       variant="ghost"

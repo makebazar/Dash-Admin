@@ -1039,14 +1039,19 @@ export function getActionErrorMessage(error: unknown, fallback: string) {
 
 export async function getClubPromoSettings(clubId: string, userId: string) {
   await assertUserCanAccessClub(clubId, userId);
-  const result = await query(
-    `SELECT promo_settings, bp_settings FROM clubs WHERE id = $1`,
-    [clubId],
-  );
+  const { isClubAutoPromoAccrualEnabled, isClubOwner } = await import("@/lib/marketing-db");
+  const [result, autoAccrual, owner] = await Promise.all([
+    query(`SELECT promo_settings, bp_settings FROM clubs WHERE id = $1`, [clubId]),
+    isClubAutoPromoAccrualEnabled(clubId),
+    isClubOwner(clubId, userId),
+  ]);
   const row = result.rows[0];
   return {
     ...(row?.promo_settings || {}),
     bp_settings: row?.bp_settings || {},
+    auto_accrual_enabled: autoAccrual.enabled,
+    auto_accrual_source: autoAccrual.source,
+    is_owner: owner,
   };
 }
 
@@ -1297,6 +1302,19 @@ export async function bulkAccruePromoSafe(
   const client = await getClient();
   try {
     await assertUserCanAccessClub(clubId, userId);
+
+    const { isClubAutoPromoAccrualEnabled, isClubOwner } = await import("@/lib/marketing-db");
+    const [autoAccrual, owner] = await Promise.all([
+      isClubAutoPromoAccrualEnabled(clubId),
+      isClubOwner(clubId, userId),
+    ]);
+    if (autoAccrual.enabled && !owner) {
+      return {
+        ok: false as const,
+        error: "Ручное начисление отключено: билеты начисляются автоматически. Сотрудникам доступна только выдача призов.",
+      };
+    }
+
     await client.query("BEGIN");
 
     // 1. Get promo settings and timezone
