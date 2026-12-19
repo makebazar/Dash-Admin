@@ -248,6 +248,7 @@ export async function POST(
         useAiRewrite: settings.useAiRewrite,
         aiRewritePrompt: settings.aiRewritePrompt,
         channelPriority: resolvedChannelPriority,
+        quietHoursEnabled: false,
         delayMinSec: 20,
         delayMaxSec: 45,
         recipients,
