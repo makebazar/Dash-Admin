@@ -364,6 +364,19 @@ export function BroadcastsTab({
     loadExternalData();
   }, [loadExternalData]);
 
+  // Live auto-refresh every 10s while any campaign is RUNNING
+  const hasRunningCampaign = useMemo(
+    () => campaigns.some((c) => c.status === "RUNNING"),
+    [campaigns]
+  );
+  useEffect(() => {
+    if (!hasRunningCampaign || view === "wizard") return;
+    const t = setInterval(() => {
+      loadExternalData();
+    }, 10_000);
+    return () => clearInterval(t);
+  }, [hasRunningCampaign, view, loadExternalData]);
+
   // Reset wizard to fresh campaign
   const openNewCampaign = () => {
     setEditingDraftId(null);

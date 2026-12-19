@@ -293,9 +293,9 @@ export async function syncClubFromLangame(
     const dateFromStr = formatYmd(periodStartDate);
     const dateToStr = formatYmd(now);
 
-    // 1. Load local workstations + LANGAME devices for accurate PC -> Zone mapping
+    // 1. Load local club_workstations + LANGAME zones/devices for accurate PC -> Zone mapping
     const wsRes = await query(
-      `SELECT name, zone FROM workstations WHERE club_id = $1`,
+      `SELECT name, zone FROM club_workstations WHERE club_id = $1`,
       [clubIdNum]
     ).catch(() => ({ rows: [] }));
     const workstations: WorkstationInfo[] = (wsRes.rows || []).map((w: any) => ({
@@ -304,19 +304,25 @@ export async function syncClubFromLangame(
     }));
 
     try {
-      const lgDevicesRaw = await client.callRoute(
-        "GET /clients/all_clubs_pc/clubs/{club}/devices",
-        { path: { club: String(lgClubId) } }
-      );
-      const lgDevices = parseLangameDevices(lgDevicesRaw);
-      const existingNames = new Set(workstations.map((w) => w.name.toLowerCase()));
-      for (const d of lgDevices) {
-        if (!existingNames.has(d.name.toLowerCase())) {
-          workstations.push(d);
+      const fRes = await client.callRoute("GET /analytics/loading_detailed/filters", {});
+      const rawZones: any[] = Array.isArray(fRes?.data?.zones) ? fRes.data.zones : [];
+      const rawDevices: any[] = Array.isArray(fRes?.data?.devices) ? fRes.data.devices : [];
+      const zoneNameById = new Map<number, string>();
+      for (const z of rawZones) {
+        if (z?.id && z?.name) zoneNameById.set(Number(z.id), String(z.name).trim());
+      }
+      const existingNames = new Set(workstations.map((w) => w.name.toLowerCase().trim()));
+      for (const d of rawDevices) {
+        if (Number(d?.club_id) !== lgClubId || !d?.zone_id || !d?.name) continue;
+        const cleanName = String(d.name).replace(/^№\s*/i, "").trim();
+        const zName = zoneNameById.get(Number(d.zone_id));
+        if (cleanName && zName && !existingNames.has(cleanName.toLowerCase())) {
+          existingNames.add(cleanName.toLowerCase());
+          workstations.push({ name: cleanName, zone: zName });
         }
       }
     } catch (e: any) {
-      warnings.push(`Устройства LANGAME: ${e?.message || "не удалось загрузить"}`);
+      warnings.push(`Устройства и зоны LANGAME: ${e?.message || "не удалось загрузить"}`);
     }
 
     // 2. Fetch recent bookings (needed for both snapshot profiles and AI KB)
