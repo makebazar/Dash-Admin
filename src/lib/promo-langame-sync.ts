@@ -167,8 +167,33 @@ export async function syncLangamePaymentsForPromo(
           }
         }
 
-        // Skip pure bonus purchases with 0 real rubles and no explicit package rule
-        if (realRubles <= 0 && packageTickets <= 0) {
+        // Only sync for already-registered Promo players (do not pollute Promo with unregistered shadow guests)
+        const playerRes = await dbClient.query(
+          `SELECT p.id, b.limit_group_id, b.active_boost_percent
+           FROM promo_players p
+           LEFT JOIN promo_player_balances b ON b.player_id = p.id AND b.club_id = $2::int
+           WHERE p.phone_number = $1
+             AND p.pin_hash IS NOT NULL
+             AND p.pin_hash <> 'PENDING'
+           LIMIT 1`,
+          [phone, clubId]
+        );
+        if (playerRes.rows.length === 0) {
+          skippedCount++;
+          continue;
+        }
+
+        const playerId: string = playerRes.rows[0].id;
+        const limitGroupId: string | null = playerRes.rows[0].limit_group_id || null;
+
+        // Strictly respect club accrual_rules & group_amounts: skip purchases that don't qualify for tickets
+        const topupTickets =
+          realRubles > 0 && promoSettings.topup_accrual_enabled !== false
+            ? calculateTicketsForAmount(realRubles, promoSettings, limitGroupId)
+            : 0;
+
+        const totalForPurchase = Math.floor(topupTickets) + Math.floor(packageTickets);
+        if (totalForPurchase <= 0) {
           skippedCount++;
           continue;
         }
@@ -176,34 +201,14 @@ export async function syncLangamePaymentsForPromo(
         try {
           await dbClient.query("BEGIN");
 
-          // Find or create player
-          let playerId: string;
-          const playerRes = await dbClient.query(
-            `SELECT id FROM promo_players WHERE phone_number = $1 LIMIT 1`,
-            [phone]
-          );
-          if (playerRes.rows.length === 0) {
-            const guestName = String(row?.guest_name || row?.client_name || "").trim() || "Гость LANGAME";
-            const newP = await dbClient.query(
-              `INSERT INTO promo_players (phone_number, full_name, pin_hash)
-               VALUES ($1, $2, 'PENDING')
-               RETURNING id`,
-              [phone, guestName]
-            );
-            playerId = newP.rows[0].id;
-          } else {
-            playerId = playerRes.rows[0].id;
-          }
-
-          // Ensure club balance row & fetch limit_group_id + active_boost_percent
+          // Ensure club balance row & fetch active_boost_percent
           const balRes = await dbClient.query(
             `INSERT INTO promo_player_balances (player_id, club_id)
              VALUES ($1::uuid, $2::int)
              ON CONFLICT (player_id, club_id) DO UPDATE SET updated_at = NOW()
-             RETURNING limit_group_id, active_boost_percent`,
+             RETURNING active_boost_percent`,
             [playerId, clubId]
           );
-          const limitGroupId = balRes.rows[0]?.limit_group_id || null;
           const activeBoostPercent = parseInt(balRes.rows[0]?.active_boost_percent || 0, 10);
 
           if (realRubles > 0 && activeBoostPercent > 0) {
@@ -217,13 +222,6 @@ export async function syncLangamePaymentsForPromo(
               [extraLimit, playerId, clubId]
             );
           }
-
-          const topupTickets =
-            realRubles > 0 && promoSettings.topup_accrual_enabled !== false
-              ? calculateTicketsForAmount(realRubles, promoSettings)
-              : 0;
-
-          const totalForPurchase = Math.floor(topupTickets) + Math.floor(packageTickets);
 
           const histRes = await dbClient.query(
             `INSERT INTO promo_history (player_id, club_id, game_type, prize_id, result_data)
