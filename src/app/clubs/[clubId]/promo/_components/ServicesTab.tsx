@@ -55,7 +55,9 @@ export function ServicesTab({
 
   const rules = settings.service_rules || [];
   const tariffTicketRules: Record<string, any> = settings.tariff_ticket_rules || {};
-  const smartshellTariffs = tariffs.filter((t) => t.source === "smartshell");
+  const billingTariffs = tariffs.filter((t) => t.source === "smartshell" || t.source === "langame");
+  const hasLangameTariffs = billingTariffs.some((t) => t.source === "langame");
+  const billingLabel = hasLangameTariffs && !isSmartShellEnabled ? "LANGAME" : "SmartShell";
 
   const toggleZoneExpand = (tariffId: string | number) => {
     setExpandedZoneTariffs((prev) => ({
@@ -151,14 +153,14 @@ export function ServicesTab({
 
   return (
     <div className="space-y-6">
-      {/* SmartShell Synced Tariffs Section with Zone Controls */}
-      {isSmartShellEnabled && (
+      {/* Billing Synced Tariffs Section (SmartShell / LANGAME) with Zone Controls */}
+      {(isSmartShellEnabled || billingTariffs.length > 0) && (
         <div className="bg-white border border-slate-200 p-5 sm:p-6 rounded-2xl shadow-xs space-y-6">
           <div className="flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-                  Начисление билетов за пакеты SmartShell
+                  Начисление билетов за пакеты {billingLabel}
                 </h3>
                 <span className="bg-emerald-50 text-emerald-700 text-[11px] font-semibold px-2 py-0.5 rounded-md border border-emerald-200/60">
                   Синхронизировано
@@ -170,19 +172,26 @@ export function ServicesTab({
             </div>
           </div>
 
-          {smartshellTariffs.length === 0 ? (
+          {billingTariffs.length === 0 ? (
             <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 text-center">
               <p className="text-sm font-semibold text-slate-600">
-                Тарифы SmartShell еще не загружены
+                Тарифы {billingLabel} еще не загружены
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                Нажмите «Синхронизация со SmartShell» вверху страницы для получения тарифов клуба.
+                Нажмите «Синхронизация» для получения тарифов клуба.
               </p>
             </div>
           ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {smartshellTariffs.map((t) => {
-              const hours = t.duration ? Math.round(t.duration / 3600) : null;
+            {billingTariffs.map((t) => {
+              const durationLabel =
+                t.source === "langame"
+                  ? t.duration >= 60
+                    ? `${Math.round((t.duration / 60) * 10) / 10} ч.`
+                    : `${t.duration || 0} мин.`
+                  : t.duration
+                    ? `${Math.round(t.duration / 3600)} ч.`
+                    : "0 ч.";
               const baseTickets = getTariffTickets(t.id);
               const isExpanded = !!expandedZoneTariffs[String(t.id)];
 
@@ -196,7 +205,7 @@ export function ServicesTab({
                       <span className="text-[10px] font-mono text-slate-400">ID: {t.id}</span>
                       <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
                         <Clock className="w-3 h-3 text-slate-400" />
-                        {hours ? `${hours} ч.` : `${t.duration || 0} сек.`}
+                        {durationLabel}
                       </span>
                     </div>
                     <h4 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">

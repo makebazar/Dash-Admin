@@ -148,8 +148,16 @@ export async function syncLangamePaymentsForPromo(
           continue;
         }
 
-        // Resolve package rule match (by langame tariff id or name)
+        // Resolve package rule match:
+        // 1) tariff_ticket_rules (with optional zone override `${key}_zone_langame:${zoneId}`)
+        // 2) promo_settings.service_rules (active custom rules matched by package name)
         const rawTariffId = row?.tariff_id ?? row?.type_id ?? null;
+        const rawZoneId = row?.zone_id ?? null;
+        const lgZoneKey = rawZoneId ? `langame:${rawZoneId}` : null;
+        const isBasicTariff =
+          String(row?.type || "").toLowerCase() === "basic" ||
+          /базов/i.test(tariffName);
+
         const candidateKeys = [
           rawTariffId ? `langame:${rawTariffId}` : "",
           rawTariffId ? String(rawTariffId) : "",
@@ -157,13 +165,53 @@ export async function syncLangamePaymentsForPromo(
         ].filter(Boolean);
 
         let matchedRuleKey: string | null = null;
+        let matchedServiceRuleId: string | null = null;
         let packageTickets = 0;
+
         for (const k of candidateKeys) {
-          const tVal = Number(tariffTicketRules[k] || 0);
+          // Check zone-specific override first
+          if (lgZoneKey) {
+            const zKey = `${k}_zone_${lgZoneKey}`;
+            const zVal = Number(tariffTicketRules[zKey] || 0);
+            if (zVal > 0) {
+              matchedRuleKey = k;
+              packageTickets = Math.floor(zVal);
+              break;
+            }
+          }
+          const rawRule: any = tariffTicketRules[k];
+          const tVal =
+            typeof rawRule === "number"
+              ? rawRule
+              : typeof rawRule === "object" && rawRule?.base !== undefined
+                ? Number(rawRule.base)
+                : 0;
           if (tVal > 0) {
             matchedRuleKey = k;
             packageTickets = Math.floor(tVal);
             break;
+          }
+        }
+
+        // Fallback to active service_rules by name (only for non-basic packages)
+        if (!isBasicTariff && tariffName) {
+          const serviceRules: any[] = Array.isArray(promoSettings.service_rules)
+            ? promoSettings.service_rules
+            : [];
+          const normTariff = tariffName.toLowerCase();
+          const matchedSvc = serviceRules.find((r) => {
+            if (r?.is_active === false || !r?.name) return false;
+            const normRule = String(r.name).trim().toLowerCase();
+            if (normTariff === normRule) return true;
+            // Match e.g. "Пакет ночь" <-> "10 часов ночь" / "Короткая ночь 6 часов"
+            if (normRule.includes("ноч") && normTariff.includes("ноч")) return true;
+            return false;
+          });
+          if (matchedSvc) {
+            matchedServiceRuleId = String(matchedSvc.id);
+            if (packageTickets <= 0 && Number(matchedSvc.tickets) > 0) {
+              packageTickets = Math.floor(Number(matchedSvc.tickets));
+            }
           }
         }
 
@@ -236,6 +284,7 @@ export async function syncLangamePaymentsForPromo(
                 bonus_spent: bonusSpent > 0 ? bonusSpent : undefined,
                 tariff_name: tariffName || undefined,
                 tariff_id: rawTariffId || undefined,
+                service_rule_id: matchedServiceRuleId || undefined,
                 device_name: row?.device_name || undefined,
                 tickets_awarded: totalForPurchase,
                 tariff_tickets_awarded: packageTickets > 0 ? packageTickets : undefined,
@@ -263,20 +312,42 @@ export async function syncLangamePaymentsForPromo(
             );
           }
 
-          // Advance package loyalty & visit quests
-          if (matchedRuleKey || rawTariffId) {
+          // Advance package loyalty & service quests
+          const loyaltyServiceIds = Array.from(
+            new Set(
+              [
+                matchedServiceRuleId,
+                matchedRuleKey,
+                rawTariffId ? `langame:${rawTariffId}` : null,
+              ].filter((x): x is string => Boolean(x))
+            )
+          );
+          if (loyaltyServiceIds.length > 0) {
             try {
-              await processPackagePurchase(dbClient, clubId, playerId, [
-                { service_id: matchedRuleKey || `langame:${rawTariffId}`, quantity: 1 },
-              ]);
+              await processPackagePurchase(
+                dbClient,
+                clubId,
+                playerId,
+                loyaltyServiceIds.map((service_id) => ({ service_id, quantity: 1 })),
+                lgZoneKey || undefined
+              );
             } catch (e) {
               console.warn("[LANGAME Promo Sync] package loyalty error:", e);
             }
           }
 
+          if (matchedServiceRuleId) {
+            try {
+              const { processServiceAwardEvent } = await import("@/lib/promo-quests");
+              await processServiceAwardEvent(dbClient, String(clubId), playerId, matchedServiceRuleId);
+            } catch (e) {
+              console.warn("[LANGAME Promo Sync] service quest error:", e);
+            }
+          }
+
           if (realRubles > 0) {
             try {
-              await processPlayerVisit(dbClient, clubId, playerId);
+              await processPlayerVisit(dbClient, clubId, playerId, lgZoneKey || undefined);
             } catch (e) {
               console.warn("[LANGAME Promo Sync] visit quest error:", e);
             }
