@@ -316,8 +316,8 @@ export default function AccrualsPage() {
                           ? "Бонус новичка"
                           : item.source === "pos_sale"
                             ? "Покупка в баре"
-                            : item.source === "smartshell_tariff"
-                              ? "Покупка пакета/тарифа"
+                            : item.source === "smartshell_tariff" || item.source === "langame_tariff"
+                              ? "Покупка пакета"
                               : item.source === "admin_manual"
                                 ? "Ручное начисление"
                                 : item.source === "quest_reward" || item.source === "quest" || item.source === "quest_completion"
@@ -336,12 +336,12 @@ export default function AccrualsPage() {
                           {item.bar_products || (item.topup_amount ? `Сумма чека: ${Number(item.topup_amount).toLocaleString()} ₽` : "Покупка в баре")}
                         </div>
                       )}
-                      {item.source === "smartshell_tariff" && (
+                      {(item.source === "smartshell_tariff" || item.source === "langame_tariff") && (
                         <div className="text-[11px] text-amber-300/90 font-medium line-clamp-1">
-                          {item.tariff_name ? `Тариф: ${item.tariff_name}` : "Игровой пакет"}
+                          {item.tariff_name ? `Пакет: ${item.tariff_name}` : "Игровой пакет"}
                         </div>
                       )}
-                      {(item.source === "smartshell_topup" || item.source === "topup" || (!["welcome_bonus", "pos_sale", "smartshell_tariff", "admin_manual", "quest", "quest_reward", "quest_completion", "referral", "referral_bonus"].includes(item.source))) && (
+                      {(item.source === "smartshell_topup" || item.source === "langame_topup" || item.source === "topup" || (!["welcome_bonus", "pos_sale", "smartshell_tariff", "langame_tariff", "admin_manual", "quest", "quest_reward", "quest_completion", "referral", "referral_bonus"].includes(item.source))) && (
                         <div className="text-[11px] text-gray-400 font-medium">
                           {item.topup_amount
                             ? `Сумма: ${Number(item.topup_amount).toLocaleString()} ₽`
