@@ -321,8 +321,8 @@ function computeHourlyCost(
   const segments: HourlyBreakdownSegment[] = [];
   let totalExact = 0;
 
-  // Walk in 5-minute increments for clean accuracy across arbitrary slot boundaries & midnight
-  const step = 5;
+  // Walk in 1-minute increments for exact accuracy on any minute input & slot boundaries
+  const step = 1;
   let elapsed = 0;
   while (elapsed < durationMinutes) {
     const chunk = Math.min(step, durationMinutes - elapsed);
@@ -376,9 +376,10 @@ export function calculateSessionQuote(
 ): SessionQuoteResult | null {
   const zone = matrix.zones.find((z) => z.id === input.zoneId);
   if (!zone) return null;
+  if (!input.durationMinutes || input.durationMinutes <= 0) return null;
 
   const pcCount = Math.max(1, Math.min(50, Math.round(input.pcCount || 1)));
-  const durationMinutes = Math.max(15, Math.min(24 * 60, Math.round(input.durationMinutes || 60)));
+  const durationMinutes = Math.max(1, Math.min(24 * 60, Math.round(input.durationMinutes)));
   const startMinutes = ((Math.round(input.startMinutes) % 1440) + 1440) % 1440;
   const weekday = ((Math.round(input.weekday) % 7) + 7) % 7;
 

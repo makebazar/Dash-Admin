@@ -131,12 +131,15 @@ export function PriceCalculatorButton({
   const initialNow = useMemo(() => getNowInTimezone(clubTz), [clubTz]);
   const [selectedWeekday, setSelectedWeekday] = useState<number>(initialNow.weekday);
   const [calcZoneId, setCalcZoneId] = useState<number>(0);
-  const [calcPcCount, setCalcPcCount] = useState<number>(1);
+  const [calcPcInput, setCalcPcInput] = useState<string>("1");
   const [calcStartTime, setCalcStartTime] = useState<string>(
     formatMinutesToHHMM(initialNow.minutes)
   );
-  const [calcDurationMinutes, setCalcDurationMinutes] = useState<number>(180);
+  const [calcDurationInput, setCalcDurationInput] = useState<string>("180");
   const [copied, setCopied] = useState(false);
+
+  const calcPcCount = Math.max(1, Math.min(50, parseInt(calcPcInput, 10) || 1));
+  const calcDurationMinutes = parseInt(calcDurationInput, 10) || 0;
 
   const applyMatrix = useCallback((payload: StoredPricePayload) => {
     setMatrix(payload.matrix);
@@ -476,7 +479,7 @@ export function PriceCalculatorButton({
                               onClick={() => {
                                 setCalcZoneId(snap.zoneId);
                                 if (pkg.durationMinutes > 0) {
-                                  setCalcDurationMinutes(pkg.durationMinutes);
+                                  setCalcDurationInput(String(pkg.durationMinutes));
                                 }
                                 setTab("calc");
                               }}
@@ -532,9 +535,9 @@ export function PriceCalculatorButton({
                         <button
                           key={n}
                           type="button"
-                          onClick={() => setCalcPcCount(n)}
+                          onClick={() => setCalcPcInput(String(n))}
                           className={`h-9 w-9 rounded-lg text-xs font-semibold border tabular-nums transition-colors ${
-                            calcPcCount === n
+                            calcPcInput === String(n)
                               ? "bg-primary text-primary-foreground border-primary"
                               : "bg-background text-foreground border-border hover:bg-accent"
                           }`}
@@ -543,13 +546,11 @@ export function PriceCalculatorButton({
                         </button>
                       ))}
                       <input
-                        type="number"
-                        min={1}
-                        max={50}
-                        value={calcPcCount}
-                        onChange={(e) =>
-                          setCalcPcCount(Math.max(1, Math.min(50, Number(e.target.value) || 1)))
-                        }
+                        type="text"
+                        inputMode="numeric"
+                        value={calcPcInput}
+                        onChange={(e) => setCalcPcInput(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                        placeholder="1"
                         className="h-9 w-14 rounded-lg border border-border bg-background px-2 text-center text-xs font-semibold text-foreground tabular-nums outline-none focus:border-foreground"
                       />
                     </div>
@@ -585,16 +586,11 @@ export function PriceCalculatorButton({
                       Минуты
                     </div>
                     <input
-                      type="number"
-                      min={15}
-                      max={1440}
-                      step={15}
-                      value={calcDurationMinutes}
-                      onChange={(e) =>
-                        setCalcDurationMinutes(
-                          Math.max(15, Math.min(1440, Math.round(Number(e.target.value) || 60)))
-                        )
-                      }
+                      type="text"
+                      inputMode="numeric"
+                      value={calcDurationInput}
+                      onChange={(e) => setCalcDurationInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                      placeholder="Например, 90"
                       className="h-9 w-full rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground tabular-nums outline-none focus:border-foreground"
                     />
                   </div>
@@ -606,9 +602,9 @@ export function PriceCalculatorButton({
                     <button
                       key={p.minutes}
                       type="button"
-                      onClick={() => setCalcDurationMinutes(p.minutes)}
+                      onClick={() => setCalcDurationInput(String(p.minutes))}
                       className={`rounded-lg px-2.5 py-1 text-xs font-semibold border tabular-nums transition-colors ${
-                        calcDurationMinutes === p.minutes
+                        calcDurationInput === String(p.minutes)
                           ? "bg-primary text-primary-foreground border-primary"
                           : "bg-background text-muted-foreground border-border hover:text-foreground hover:bg-accent"
                       }`}
