@@ -37,6 +37,20 @@ function formatYmd(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Parses LANGAME balance log dates like "19.12.26 23:11" or "19.12.2026 23:11" */
+function parseLangameShortDate(raw: unknown): Date | null {
+  const s = String(raw || "").trim();
+  const m = s.match(/^(\d{2})\.(\d{2})\.(\d{2,4})(?:\s+(\d{2}):(\d{2}))?/);
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const yr = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]);
+  const hour = Number(m[4] || 0);
+  const min = Number(m[5] || 0);
+  const d = new Date(yr, month, day, hour, min, 0, 0);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function buildPurchaseKey(row: any, phone: string): string {
   if (row?.purchase_id !== undefined && row?.purchase_id !== null && String(row.purchase_id).trim() !== "") {
     return String(row.purchase_id).trim();
@@ -52,10 +66,10 @@ function buildPurchaseKey(row: any, phone: string): string {
 }
 
 /**
- * Syncs LANGAME tariff/package purchases into Promo (tickets, visits, loyalty).
- * - Strictly excludes bar/shop (tariff_purchases report contains only gaming tariffs & packages).
- * - Counts ONLY real rubles (`balance`), ignoring bonus balance (`bonus_balance`).
- * - Deduplicates via `promo_history.result_data->>'langame_purchase_id'`.
+ * Syncs LANGAME into Promo:
+ * 1) Real-money balance topups from `GET /guests/logs/balance/list` (`is_refill = true`, `balance > 0`, ignores `bonus_balance`).
+ * 2) Package purchases from `GET /management/reports/tariff_purchases` (awards package tickets, loyalty & quests; no bar).
+ * Strictly respects club accrual_rules, group_amounts, and only syncs already-registered Promo players.
  */
 export async function syncLangamePaymentsForPromo(
   clubId: number,
@@ -78,45 +92,195 @@ export async function syncLangamePaymentsForPromo(
   const lgClubId = settings.langameClubId || 1;
 
   const now = new Date();
-  const fromDate = new Date(now.getTime() - Math.max(1, lookbackHours) * 3600_000);
+  const cutoffMs = now.getTime() - Math.max(1, lookbackHours) * 3600_000;
+  const fromDate = new Date(cutoffMs);
   const dateFromStr = formatYmd(fromDate);
   const dateToStr = formatYmd(now);
 
-  // Fetch tariff/package purchases (bar is NOT included in this report)
-  const allRows: any[] = [];
-  const PAGE_LEN = 100;
-  const MAX_PAGES = 10;
-
-  for (let p = 0; p < MAX_PAGES; p++) {
-    const res = await client.callRoute("GET /management/reports/tariff_purchases", {
-      query: {
-        club_id: lgClubId,
-        date_from: dateFromStr,
-        date_to: dateToStr,
-        length: PAGE_LEN,
-        start: p * PAGE_LEN,
-        export: false,
-      },
+  // 1. Fetch recent balance refills (real-money account topups, excludes bar)
+  const balanceItems: any[] = [];
+  try {
+    const bRes = await client.callRoute("GET /guests/logs/balance/list", {
+      query: { page: 1, onpage: 100 },
     });
-    const rows: any[] = Array.isArray(res?.data) ? res.data : [];
-    if (rows.length === 0) break;
-    allRows.push(...rows);
-    if (rows.length < PAGE_LEN) break;
+    const rawItems: any[] = Array.isArray(bRes?.items) ? bRes.items : [];
+    for (const it of rawItems) {
+      if (!it?.is_refill) continue;
+      if (Number(it?.balance || 0) <= 0) continue; // ignore pure bonus refills
+      const d = parseLangameShortDate(it?.date);
+      // Allow +6h tolerance for club timezone offset vs UTC server clock
+      if (d && d.getTime() < cutoffMs - 6 * 3600_000) continue;
+      balanceItems.push(it);
+    }
+  } catch (e) {
+    console.warn("[LANGAME Promo Sync] balance log fetch error:", e);
+  }
+
+  // 2. Fetch tariff/package purchases (for package rules, loyalty & quests; bar is NOT in this report)
+  const purchaseRows: any[] = [];
+  const PAGE_LEN = 100;
+  const MAX_PAGES = 5;
+
+  try {
+    for (let p = 0; p < MAX_PAGES; p++) {
+      const res = await client.callRoute("GET /management/reports/tariff_purchases", {
+        query: {
+          club_id: lgClubId,
+          date_from: dateFromStr,
+          date_to: dateToStr,
+          length: PAGE_LEN,
+          start: p * PAGE_LEN,
+          export: false,
+        },
+      });
+      const rows: any[] = Array.isArray(res?.data) ? res.data : [];
+      if (rows.length === 0) break;
+      purchaseRows.push(...rows);
+      if (rows.length < PAGE_LEN) break;
+    }
+  } catch (e) {
+    console.warn("[LANGAME Promo Sync] tariff_purchases fetch error:", e);
   }
 
   const clubRes = await query(`SELECT promo_settings FROM clubs WHERE id = $1`, [clubId]);
   const promoSettings = clubRes.rows[0]?.promo_settings || {};
-  const tariffTicketRules: Record<string, number> = promoSettings.tariff_ticket_rules || {};
+  const tariffTicketRules: Record<string, any> = promoSettings.tariff_ticket_rules || {};
 
   let processedCount = 0;
   let skippedCount = 0;
   let totalTicketsAwarded = 0;
   const ticketsByPhone: Record<string, number> = {};
 
-  if (allRows.length > 0) {
+  if (balanceItems.length > 0 || purchaseRows.length > 0) {
     const dbClient = await getClient();
     try {
-      for (const row of allRows) {
+      // ───────────────────────────────────────────────────────────────────
+      // PASS A: Real-money balance topups (GET /guests/logs/balance/list)
+      // ───────────────────────────────────────────────────────────────────
+      if (promoSettings.topup_accrual_enabled !== false) {
+        for (const item of balanceItems) {
+          const phone = normalizePhone(String(item?.phone || ""));
+          const realRubles = Math.max(0, Number(item?.balance || 0));
+          const balanceId = String(item?.id || "").trim();
+          if (!phone || realRubles <= 0 || !balanceId) {
+            skippedCount++;
+            continue;
+          }
+
+          // Deduplication check
+          const dupCheck = await dbClient.query(
+            `SELECT id FROM promo_history
+             WHERE club_id = $1 AND result_data->>'langame_balance_id' = $2
+             LIMIT 1`,
+            [clubId, balanceId]
+          );
+          if (dupCheck.rows.length > 0) {
+            skippedCount++;
+            continue;
+          }
+
+          // Only registered Promo players
+          const playerRes = await dbClient.query(
+            `SELECT p.id, b.limit_group_id
+             FROM promo_players p
+             LEFT JOIN promo_player_balances b ON b.player_id = p.id AND b.club_id = $2::int
+             WHERE p.phone_number = $1
+               AND p.pin_hash IS NOT NULL
+               AND p.pin_hash <> 'PENDING'
+             LIMIT 1`,
+            [phone, clubId]
+          );
+          if (playerRes.rows.length === 0) {
+            skippedCount++;
+            continue;
+          }
+
+          const playerId: string = playerRes.rows[0].id;
+          const limitGroupId: string | null = playerRes.rows[0].limit_group_id || null;
+
+          // Strictly respect accrual_rules & group_amounts
+          const topupTickets = Math.floor(
+            calculateTicketsForAmount(realRubles, promoSettings, limitGroupId)
+          );
+          if (topupTickets <= 0) {
+            skippedCount++;
+            continue;
+          }
+
+          try {
+            await dbClient.query("BEGIN");
+
+            const balRes = await dbClient.query(
+              `INSERT INTO promo_player_balances (player_id, club_id)
+               VALUES ($1::uuid, $2::int)
+               ON CONFLICT (player_id, club_id) DO UPDATE SET updated_at = NOW()
+               RETURNING active_boost_percent`,
+              [playerId, clubId]
+            );
+            const activeBoostPercent = parseInt(balRes.rows[0]?.active_boost_percent || 0, 10);
+
+            if (activeBoostPercent > 0) {
+              const extraLimit = (realRubles * activeBoostPercent) / 100;
+              await dbClient.query(
+                `UPDATE promo_player_balances
+                 SET extra_withdraw_limit = COALESCE(extra_withdraw_limit, 0) + $1,
+                     active_boost_percent = 0,
+                     updated_at = NOW()
+                 WHERE player_id = $2::uuid AND club_id = $3::int`,
+                [extraLimit, playerId, clubId]
+              );
+            }
+
+            const histRes = await dbClient.query(
+              `INSERT INTO promo_history (player_id, club_id, game_type, prize_id, result_data)
+               VALUES ($1::uuid, $2::int, 'langame_topup', NULL, $3)
+               RETURNING id`,
+              [
+                playerId,
+                clubId,
+                JSON.stringify({
+                  langame_balance_id: balanceId,
+                  amount: realRubles,
+                  source: item?.source || "касса",
+                  tickets_awarded: topupTickets,
+                  created_at: item?.date || new Date().toISOString(),
+                }),
+              ]
+            );
+            const historyId = histRes.rows[0].id;
+
+            await dbClient.query(
+              `INSERT INTO promo_tickets (player_id, club_id, status, source, expires_at, history_id)
+               SELECT $1::uuid, $2::int, 'available', 'langame_topup', NULL, $3::uuid
+               FROM generate_series(1, $4)`,
+              [playerId, clubId, historyId, topupTickets]
+            );
+
+            try {
+              await processPlayerVisit(dbClient, clubId, playerId);
+            } catch (e) {
+              console.warn("[LANGAME Promo Sync] visit quest error:", e);
+            }
+
+            await dbClient.query("COMMIT");
+
+            processedCount++;
+            totalTicketsAwarded += topupTickets;
+            ticketsByPhone[phone] = (ticketsByPhone[phone] || 0) + topupTickets;
+          } catch (rowErr) {
+            await dbClient.query("ROLLBACK").catch(() => {});
+            console.warn("[LANGAME Promo Sync] balance row failed:", rowErr);
+            skippedCount++;
+          }
+        }
+      }
+
+      // ───────────────────────────────────────────────────────────────────
+      // PASS B: Package purchases (GET /management/reports/tariff_purchases)
+      // Awards package-specific tickets, loyalty progress & service quests
+      // (does NOT double-count topup rubles already handled in Pass A).
+      // ───────────────────────────────────────────────────────────────────
+      for (const row of purchaseRows) {
         const rawPhone = String(row?.phone || "").trim();
         const phone = normalizePhone(rawPhone);
         if (!phone) {
@@ -124,19 +288,29 @@ export async function syncLangamePaymentsForPromo(
           continue;
         }
 
-        // Ignore internal admin/test tariffs
         const tariffName = String(row?.name || "").trim();
         if (/админ|тест|служеб|техн/i.test(tariffName)) {
           skippedCount++;
           continue;
         }
 
-        // Real rubles ONLY — explicitly ignore bonus_balance
+        const isBasicTariff =
+          String(row?.type || "").toLowerCase() === "basic" ||
+          /базов/i.test(tariffName);
+        if (isBasicTariff) {
+          skippedCount++;
+          continue;
+        }
+
         const realRubles = Math.max(0, Number(row?.balance || 0));
-        const bonusSpent = Math.max(0, Number(row?.bonus_balance || 0));
+        if (realRubles <= 0) {
+          // Purchased purely with bonuses — skip
+          skippedCount++;
+          continue;
+        }
+
         const purchaseKey = buildPurchaseKey(row, phone);
 
-        // Deduplication check
         const dupCheck = await dbClient.query(
           `SELECT id FROM promo_history
            WHERE club_id = $1 AND result_data->>'langame_purchase_id' = $2
@@ -148,15 +322,10 @@ export async function syncLangamePaymentsForPromo(
           continue;
         }
 
-        // Resolve package rule match:
-        // 1) tariff_ticket_rules (with optional zone override `${key}_zone_langame:${zoneId}`)
-        // 2) promo_settings.service_rules (active custom rules matched by package name)
+        // Match package rule (tariff_ticket_rules with zone override, or active service_rules)
         const rawTariffId = row?.tariff_id ?? row?.type_id ?? null;
         const rawZoneId = row?.zone_id ?? null;
         const lgZoneKey = rawZoneId ? `langame:${rawZoneId}` : null;
-        const isBasicTariff =
-          String(row?.type || "").toLowerCase() === "basic" ||
-          /базов/i.test(tariffName);
 
         const candidateKeys = [
           rawTariffId ? `langame:${rawTariffId}` : "",
@@ -169,7 +338,6 @@ export async function syncLangamePaymentsForPromo(
         let packageTickets = 0;
 
         for (const k of candidateKeys) {
-          // Check zone-specific override first
           if (lgZoneKey) {
             const zKey = `${k}_zone_${lgZoneKey}`;
             const zVal = Number(tariffTicketRules[zKey] || 0);
@@ -193,8 +361,7 @@ export async function syncLangamePaymentsForPromo(
           }
         }
 
-        // Fallback to active service_rules by name (only for non-basic packages)
-        if (!isBasicTariff && tariffName) {
+        if (tariffName) {
           const serviceRules: any[] = Array.isArray(promoSettings.service_rules)
             ? promoSettings.service_rules
             : [];
@@ -203,7 +370,6 @@ export async function syncLangamePaymentsForPromo(
             if (r?.is_active === false || !r?.name) return false;
             const normRule = String(r.name).trim().toLowerCase();
             if (normTariff === normRule) return true;
-            // Match e.g. "Пакет ночь" <-> "10 часов ночь" / "Короткая ночь 6 часов"
             if (normRule.includes("ноч") && normTariff.includes("ноч")) return true;
             return false;
           });
@@ -215,16 +381,20 @@ export async function syncLangamePaymentsForPromo(
           }
         }
 
-        // Only sync for already-registered Promo players (do not pollute Promo with unregistered shadow guests)
+        if (packageTickets <= 0) {
+          skippedCount++;
+          continue;
+        }
+
+        // Only registered Promo players
         const playerRes = await dbClient.query(
-          `SELECT p.id, b.limit_group_id, b.active_boost_percent
+          `SELECT p.id
            FROM promo_players p
-           LEFT JOIN promo_player_balances b ON b.player_id = p.id AND b.club_id = $2::int
            WHERE p.phone_number = $1
              AND p.pin_hash IS NOT NULL
              AND p.pin_hash <> 'PENDING'
            LIMIT 1`,
-          [phone, clubId]
+          [phone]
         );
         if (playerRes.rows.length === 0) {
           skippedCount++;
@@ -232,87 +402,45 @@ export async function syncLangamePaymentsForPromo(
         }
 
         const playerId: string = playerRes.rows[0].id;
-        const limitGroupId: string | null = playerRes.rows[0].limit_group_id || null;
-
-        // Strictly respect club accrual_rules & group_amounts: skip purchases that don't qualify for tickets
-        const topupTickets =
-          realRubles > 0 && promoSettings.topup_accrual_enabled !== false
-            ? calculateTicketsForAmount(realRubles, promoSettings, limitGroupId)
-            : 0;
-
-        const totalForPurchase = Math.floor(topupTickets) + Math.floor(packageTickets);
-        if (totalForPurchase <= 0) {
-          skippedCount++;
-          continue;
-        }
 
         try {
           await dbClient.query("BEGIN");
 
-          // Ensure club balance row & fetch active_boost_percent
-          const balRes = await dbClient.query(
+          await dbClient.query(
             `INSERT INTO promo_player_balances (player_id, club_id)
              VALUES ($1::uuid, $2::int)
-             ON CONFLICT (player_id, club_id) DO UPDATE SET updated_at = NOW()
-             RETURNING active_boost_percent`,
+             ON CONFLICT (player_id, club_id) DO NOTHING`,
             [playerId, clubId]
           );
-          const activeBoostPercent = parseInt(balRes.rows[0]?.active_boost_percent || 0, 10);
-
-          if (realRubles > 0 && activeBoostPercent > 0) {
-            const extraLimit = (realRubles * activeBoostPercent) / 100;
-            await dbClient.query(
-              `UPDATE promo_player_balances
-               SET extra_withdraw_limit = COALESCE(extra_withdraw_limit, 0) + $1,
-                   active_boost_percent = 0,
-                   updated_at = NOW()
-               WHERE player_id = $2::uuid AND club_id = $3::int`,
-              [extraLimit, playerId, clubId]
-            );
-          }
 
           const histRes = await dbClient.query(
             `INSERT INTO promo_history (player_id, club_id, game_type, prize_id, result_data)
-             VALUES ($1::uuid, $2::int, 'langame_topup', NULL, $3)
+             VALUES ($1::uuid, $2::int, 'langame_package', NULL, $3)
              RETURNING id`,
             [
               playerId,
               clubId,
               JSON.stringify({
                 langame_purchase_id: purchaseKey,
-                amount: realRubles,
-                bonus_spent: bonusSpent > 0 ? bonusSpent : undefined,
                 tariff_name: tariffName || undefined,
                 tariff_id: rawTariffId || undefined,
                 service_rule_id: matchedServiceRuleId || undefined,
                 device_name: row?.device_name || undefined,
-                tickets_awarded: totalForPurchase,
-                tariff_tickets_awarded: packageTickets > 0 ? packageTickets : undefined,
+                tickets_awarded: packageTickets,
+                tariff_tickets_awarded: packageTickets,
                 created_at: row?.date_purchase || row?.date_start_session || new Date().toISOString(),
               }),
             ]
           );
           const historyId = histRes.rows[0].id;
 
-          if (topupTickets > 0) {
-            await dbClient.query(
-              `INSERT INTO promo_tickets (player_id, club_id, status, source, expires_at, history_id)
-               SELECT $1::uuid, $2::int, 'available', 'langame_topup', NULL, $3::uuid
-               FROM generate_series(1, $4)`,
-              [playerId, clubId, historyId, Math.floor(topupTickets)]
-            );
-          }
+          await dbClient.query(
+            `INSERT INTO promo_tickets (player_id, club_id, status, source, expires_at, history_id)
+             SELECT $1::uuid, $2::int, 'available', 'langame_tariff', NULL, $3::uuid
+             FROM generate_series(1, $4)`,
+            [playerId, clubId, historyId, packageTickets]
+          );
 
-          if (packageTickets > 0) {
-            await dbClient.query(
-              `INSERT INTO promo_tickets (player_id, club_id, status, source, expires_at, history_id)
-               SELECT $1::uuid, $2::int, 'available', 'langame_tariff', NULL, $3::uuid
-               FROM generate_series(1, $4)`,
-              [playerId, clubId, historyId, Math.floor(packageTickets)]
-            );
-          }
-
-          // Advance package loyalty & service quests
           const loyaltyServiceIds = Array.from(
             new Set(
               [
@@ -345,24 +473,14 @@ export async function syncLangamePaymentsForPromo(
             }
           }
 
-          if (realRubles > 0) {
-            try {
-              await processPlayerVisit(dbClient, clubId, playerId, lgZoneKey || undefined);
-            } catch (e) {
-              console.warn("[LANGAME Promo Sync] visit quest error:", e);
-            }
-          }
-
           await dbClient.query("COMMIT");
 
           processedCount++;
-          totalTicketsAwarded += totalForPurchase;
-          if (totalForPurchase > 0) {
-            ticketsByPhone[phone] = (ticketsByPhone[phone] || 0) + totalForPurchase;
-          }
+          totalTicketsAwarded += packageTickets;
+          ticketsByPhone[phone] = (ticketsByPhone[phone] || 0) + packageTickets;
         } catch (rowErr) {
           await dbClient.query("ROLLBACK").catch(() => {});
-          console.warn("[LANGAME Promo Sync] row failed:", rowErr);
+          console.warn("[LANGAME Promo Sync] package row failed:", rowErr);
           skippedCount++;
         }
       }

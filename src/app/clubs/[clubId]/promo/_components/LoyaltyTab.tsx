@@ -142,7 +142,12 @@ export function LoyaltyTab({
     }
   };
 
-  const smartshellTariffs = tariffs.filter((t) => t.source === "smartshell");
+  const billingTariffs = tariffs.filter((t) => t.source === "smartshell" || t.source === "langame");
+  const allSelectablePackages = tariffs.filter(
+    (t) => t.source === "smartshell" || t.source === "langame" || t.source === "custom"
+  );
+  const hasLangameTariffs = billingTariffs.some((t) => t.source === "langame");
+  const syncBadgeLabel = hasLangameTariffs && !isSmartShellEnabled ? "LANGAME Sync" : "SmartShell Sync";
 
   return (
     <div className="space-y-6">
@@ -153,9 +158,9 @@ export function LoyaltyTab({
             <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
               Программа лояльности
             </h2>
-            {isSmartShellEnabled && (
+            {(isSmartShellEnabled || hasLangameTariffs) && (
               <span className="bg-slate-100 text-slate-700 text-[11px] font-semibold px-2 py-0.5 rounded-md">
-                SmartShell Sync
+                {syncBadgeLabel}
               </span>
             )}
           </div>
@@ -324,19 +329,25 @@ export function LoyaltyTab({
                       </div>
                     </div>
 
-                    {/* Filter by Specific Tariffs */}
-                    {prog.type === "package_accumulation" && isSmartShellEnabled && smartshellTariffs.length > 0 && (
+                    {/* Filter by Specific Tariffs / Packages */}
+                    {prog.type === "package_accumulation" && allSelectablePackages.length > 0 && (
                       <div className="space-y-3 pt-2">
                         <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1 block">
                           Учитываемые пакеты времени (оставьте пустым — учитываются любые)
                         </label>
                         <div className="bg-slate-50/60 border border-slate-200/80 rounded-2xl p-4 space-y-2 max-w-xl">
                           <span className="text-[9px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-amber-500" /> Пакеты SmartShell
+                            <Clock className="w-3.5 h-3.5 text-amber-500" /> Пакеты и услуги
                           </span>
-                          <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
-                            {smartshellTariffs.map((t: any) => {
+                          <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                            {allSelectablePackages.map((t: any) => {
                               const isChecked = (prog.trigger_service_ids || []).includes(String(t.id));
+                              const srcBadge =
+                                t.source === "langame"
+                                  ? "LANGAME"
+                                  : t.source === "smartshell"
+                                    ? "SmartShell"
+                                    : "Правило";
                               return (
                                 <label
                                   key={t.id}
@@ -355,9 +366,9 @@ export function LoyaltyTab({
                                     }}
                                     className="accent-amber-500 w-4 h-4 rounded"
                                   />
-                                  <div className="min-w-0 flex-1 flex items-center justify-between">
+                                  <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
                                     <div className="text-xs font-bold text-slate-800 truncate">{t.name}</div>
-                                    <span className="text-[9px] text-slate-400 font-mono">ID: {t.id}</span>
+                                    <span className="text-[9px] text-slate-400 font-mono shrink-0">{srcBadge}</span>
                                   </div>
                                 </label>
                               );
@@ -430,17 +441,17 @@ export function LoyaltyTab({
                         {prog.rewards?.free_package && (
                           <div className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                              {/* SmartShell Tariff Selector or Free text input */}
+                              {/* Billing Tariff Selector or Free text input */}
                               <div className="space-y-1.5">
                                 <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                  {isSmartShellEnabled ? "Привязать тариф SmartShell" : "Название подарочного пакета"}
+                                  {billingTariffs.length > 0 ? "Привязать подарочный пакет" : "Название подарочного пакета"}
                                 </label>
-                                {isSmartShellEnabled && smartshellTariffs.length > 0 ? (
+                                {billingTariffs.length > 0 ? (
                                   <select
                                     value={prog.rewards?.free_package_tariff_id || ""}
                                     onChange={(e) => {
                                       const selectedTariffId = e.target.value;
-                                      const matched = smartshellTariffs.find((t: any) => String(t.id) === String(selectedTariffId));
+                                      const matched = billingTariffs.find((t: any) => String(t.id) === String(selectedTariffId));
                                       const zoneObj = zones.find((z: any) => String(z.id) === String(prog.rewards?.free_package_zone_id));
                                       const zoneSuffix = zoneObj ? ` (${zoneObj.title})` : "";
                                       updateProgramRewards(idx, {
@@ -451,9 +462,9 @@ export function LoyaltyTab({
                                     className="w-full bg-white border border-amber-200 rounded-xl py-2 px-3 text-xs font-bold outline-none focus:ring-2 focus:ring-amber-200"
                                   >
                                     <option value="">-- Произвольный пакет (ручное название) --</option>
-                                    {smartshellTariffs.map((t: any) => (
+                                    {billingTariffs.map((t: any) => (
                                       <option key={t.id} value={t.id}>
-                                        ⚡ {t.name} (ID: {t.id})
+                                        {t.name} ({t.source === "langame" ? "LANGAME" : "SmartShell"})
                                       </option>
                                     ))}
                                   </select>
