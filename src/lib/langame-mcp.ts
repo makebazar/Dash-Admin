@@ -657,14 +657,42 @@ export async function syncClubFromLangame(
           // optional
         }
 
-        // 5b. Tariffs & Packages price list
+        // 5a-2. PC -> Zone mapping so AI knows which zone each PC number belongs to for price calculations
+        if (workstations.length > 0) {
+          const byZone = new Map<string, string[]>();
+          for (const w of workstations) {
+            const z = (w.zone || "").trim();
+            const n = (w.name || "").trim();
+            if (!z || !n) continue;
+            const list = byZone.get(z) || [];
+            if (!list.includes(n)) list.push(n);
+            byZone.set(z, list);
+          }
+          const zoneLines: string[] = [];
+          for (const [zoneName, pcs] of byZone.entries()) {
+            pcs.sort((a, b) => a.localeCompare(b, "ru", { numeric: true }));
+            zoneLines.push(`- ${zoneName}: ${pcs.join(", ")}`);
+          }
+          if (zoneLines.length > 0) {
+            kbSections.push(`## Распределение ПК по зонам\n${zoneLines.join("\n")}`);
+          }
+        }
+
+        // 5b. Tariffs & Packages price list (skip internal/admin/test tariffs)
         try {
           const tRes = await client.callRoute("GET /tariffs/type-groups/list", {
             query: { page: 1, onpage: 50 },
           });
-          const tariffs: any[] = (Array.isArray(tRes?.items) ? tRes.items : []).filter(
-            (t: any) => !t?.is_deleted
-          );
+          const tariffs: any[] = (Array.isArray(tRes?.items) ? tRes.items : []).filter((t: any) => {
+            if (t?.is_deleted) return false;
+            const name = String(t?.name || "").trim();
+            if (!name) return false;
+            if (/(?:администратор|админ|служебн|тест|staff|admin)/i.test(name)) return false;
+            if (t?.min_price !== undefined && t?.min_price !== null && Number(t.min_price) <= 5) {
+              return false;
+            }
+            return true;
+          });
           if (tariffs.length > 0) {
             const lines: string[] = [];
             for (const t of tariffs.slice(0, 25)) {
