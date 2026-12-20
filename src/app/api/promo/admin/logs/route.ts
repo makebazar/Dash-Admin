@@ -104,7 +104,7 @@ export async function GET(request: Request) {
           COUNT(*)::int as batch_count,
           h.game_type as history_game_type,
           h.result_data::text as history_result_data,
-          COALESCE(u.full_name, h.result_data->>'admin_name') as admin_name
+          COALESCE(u.full_name, MAX(h.result_data->>'admin_name')) as admin_name
         FROM promo_tickets t
         JOIN promo_players p ON t.player_id = p.id
         LEFT JOIN promo_history h ON t.history_id = h.id
@@ -144,11 +144,11 @@ export async function GET(request: Request) {
         } else if (gameType === "cases") {
           countWhere += ` AND h.game_type IN ('CASE_OPEN', 'CASE_REFUND')`;
         } else if (gameType === "transactions") {
-          countWhere += ` AND h.game_type IN ('TOPUP', 'SERVICE_AWARD', 'BAR_BONUS_PURCHASE', 'WITHDRAW', 'QUEST_REWARD', 'frag')`;
+          countWhere += ` AND h.game_type IN ('TOPUP', 'SERVICE_AWARD', 'BAR_BONUS_PURCHASE', 'WITHDRAW', 'QUEST_REWARD', 'frag', 'langame_topup', 'langame_package')`;
         } else if (gameType === "other_games") {
-          countWhere += ` AND h.game_type NOT IN ('TOPUP', 'WITHDRAW', 'SERVICE_AWARD', 'BAR_BONUS_PURCHASE')`;
+          countWhere += ` AND h.game_type NOT IN ('TOPUP', 'WITHDRAW', 'SERVICE_AWARD', 'BAR_BONUS_PURCHASE', 'langame_topup', 'langame_package')`;
         } else if (gameType === "rewards") {
-          countWhere += ` AND h.game_type IN ('TOPUP', 'SERVICE_AWARD', 'QUEST_REWARD', 'frag')`;
+          countWhere += ` AND h.game_type IN ('TOPUP', 'SERVICE_AWARD', 'QUEST_REWARD', 'frag', 'langame_topup', 'langame_package')`;
         } else {
           countWhere += ` AND h.game_type = $${countParams.length + 1}`;
           countParams.push(gameType);
@@ -204,6 +204,9 @@ export async function GET(request: Request) {
               WHEN h.game_type = 'defuse' THEN 'Сапёр C4: Взрыв (' || COALESCE(h.result_data->>'selectedWire', '?') || ')'
               WHEN h.game_type = 'flappy' THEN 'Flappy: Счет ' || COALESCE(h.result_data->>'score', '0')
               WHEN h.game_type LIKE 'TOPUP%' THEN 'Пополнение: ' || COALESCE(h.result_data->>'amount', '0') || ' ₽'
+              WHEN h.game_type = 'langame_topup' THEN 'Пополнение (LANGAME): ' || COALESCE(h.result_data->>'amount', '0') || ' ₽'
+              WHEN h.game_type = 'langame_package' THEN 'Пакет (LANGAME): ' || COALESCE(h.result_data->>'tariff_name', 'Пакет')
+              WHEN h.game_type = 'langame_refund' THEN 'Возврат (LANGAME)'
               WHEN h.game_type LIKE 'SERVICE_AWARD%' THEN COALESCE(h.result_data->>'rule_name', 'Начисление услуг')
               WHEN h.game_type = 'BAR_BONUS_PURCHASE' THEN 'Покупка в баре: ' || COALESCE(h.result_data->>'bonus_cost', '0') || ' 🪙'
               WHEN h.game_type = 'WITHDRAW' THEN 'Вывод: ' || COALESCE(h.result_data->>'amount', '0') || ' ₽'
@@ -219,13 +222,13 @@ export async function GET(request: Request) {
             CASE
               WHEN h.game_type = 'mines' OR h.game_type = 'rocket' THEN
                 CASE WHEN (h.result_data->>'amount')::float > 0 THEN 'virtual' ELSE 'bet' END
-              WHEN h.game_type LIKE 'TOPUP%' THEN 'topup'
-              WHEN h.game_type LIKE 'SERVICE_AWARD%' THEN 'service'
+              WHEN h.game_type LIKE 'TOPUP%' OR h.game_type = 'langame_topup' THEN 'topup'
+              WHEN h.game_type LIKE 'SERVICE_AWARD%' OR h.game_type = 'langame_package' THEN 'service'
               WHEN h.game_type = 'BAR_BONUS_PURCHASE' THEN 'bar'
               WHEN h.game_type = 'WITHDRAW' THEN 'withdraw'
               WHEN h.game_type = 'QUEST_REWARD' THEN 'quest'
               WHEN h.game_type = 'CASE_OPEN' THEN 'case'
-              WHEN h.game_type = 'CASE_REFUND' THEN 'refund'
+              WHEN h.game_type = 'CASE_REFUND' OR h.game_type = 'langame_refund' THEN 'refund'
               WHEN h.game_type = 'frag' THEN 'virtual'
               ELSE 'other'
             END
@@ -273,7 +276,7 @@ export async function GET(request: Request) {
         COUNT(*)::int as batch_count,
         h.game_type as history_game_type,
         h.result_data::text as history_result_data,
-        COALESCE(u.full_name, h.result_data->>'admin_name') as admin_name
+        COALESCE(u.full_name, MAX(h.result_data->>'admin_name')) as admin_name
        FROM promo_tickets t
        JOIN promo_players p ON t.player_id = p.id
        LEFT JOIN promo_history h ON t.history_id = h.id
@@ -309,6 +312,9 @@ export async function GET(request: Request) {
             WHEN h.game_type = 'defuse' THEN 'Сапёр C4: Взрыв (' || COALESCE(h.result_data->>'selectedWire', '?') || ')'
             WHEN h.game_type = 'flappy' THEN 'Flappy: Счет ' || COALESCE(h.result_data->>'score', '0')
             WHEN h.game_type LIKE 'TOPUP%' THEN 'Пополнение: ' || COALESCE(h.result_data->>'amount', '0') || ' ₽'
+            WHEN h.game_type = 'langame_topup' THEN 'Пополнение (LANGAME): ' || COALESCE(h.result_data->>'amount', '0') || ' ₽'
+            WHEN h.game_type = 'langame_package' THEN 'Пакет (LANGAME): ' || COALESCE(h.result_data->>'tariff_name', 'Пакет')
+            WHEN h.game_type = 'langame_refund' THEN 'Возврат (LANGAME)'
             WHEN h.game_type LIKE 'SERVICE_AWARD%' THEN COALESCE(h.result_data->>'rule_name', 'Начисление услуг')
             WHEN h.game_type = 'BAR_BONUS_PURCHASE' THEN 'Покупка в баре: ' || COALESCE(h.result_data->>'bonus_cost', '0') || ' 🪙'
             WHEN h.game_type = 'WITHDRAW' THEN 'Вывод: ' || COALESCE(h.result_data->>'amount', '0') || ' ₽'
@@ -325,13 +331,13 @@ export async function GET(request: Request) {
           CASE
             WHEN h.game_type = 'mines' OR h.game_type = 'rocket' THEN
               CASE WHEN (h.result_data->>'amount')::float > 0 THEN 'virtual' ELSE 'bet' END
-            WHEN h.game_type LIKE 'TOPUP%' THEN 'topup'
-            WHEN h.game_type LIKE 'SERVICE_AWARD%' THEN 'service'
+            WHEN h.game_type LIKE 'TOPUP%' OR h.game_type = 'langame_topup' THEN 'topup'
+            WHEN h.game_type LIKE 'SERVICE_AWARD%' OR h.game_type = 'langame_package' THEN 'service'
             WHEN h.game_type = 'BAR_BONUS_PURCHASE' THEN 'bar'
             WHEN h.game_type = 'WITHDRAW' THEN 'withdraw'
             WHEN h.game_type = 'QUEST_REWARD' THEN 'quest'
             WHEN h.game_type = 'CASE_OPEN' THEN 'case'
-            WHEN h.game_type = 'CASE_REFUND' THEN 'refund'
+            WHEN h.game_type = 'CASE_REFUND' OR h.game_type = 'langame_refund' THEN 'refund'
             WHEN h.game_type = 'frag' THEN 'virtual'
             ELSE 'other'
           END

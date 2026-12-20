@@ -174,46 +174,30 @@ export async function syncLangamePaymentsForPromo(
     console.warn("[LANGAME Promo Sync] balance log fetch error:", e);
   }
 
-  // 2. Fetch newest tariff/package purchases (jumps to tail if >100 rows so newest purchases are never cut off)
+  // 2. Fetch newest tariff/package purchases (LANGAME returns newest-first)
   const purchaseRows: any[] = [];
   const PAGE_LEN = 100;
+  const MAX_ROWS = 300;
 
   try {
-    const firstRes = await client.callRoute("GET /management/reports/tariff_purchases", {
-      query: {
-        club_id: lgClubId,
-        date_from: dateFromStr,
-        date_to: dateToStr,
-        length: PAGE_LEN,
-        start: 0,
-        export: false,
-      },
-    });
-    const firstRows: any[] = Array.isArray(firstRes?.data) ? firstRes.data : [];
-    const totalRecords = Number(firstRes?.recordsFiltered ?? firstRes?.recordsTotal ?? firstRows.length);
-
-    if (totalRecords > PAGE_LEN) {
-      // Fetch the newest 300 rows from the tail of the report (oldest-first pagination in LANGAME)
-      const tailStart = Math.max(PAGE_LEN, totalRecords - 300);
-      for (let offset = tailStart; offset < totalRecords; offset += PAGE_LEN) {
-        const tailRes = await client.callRoute("GET /management/reports/tariff_purchases", {
-          query: {
-            club_id: lgClubId,
-            date_from: dateFromStr,
-            date_to: dateToStr,
-            length: PAGE_LEN,
-            start: offset,
-            export: false,
-          },
-        });
-        const rows: any[] = Array.isArray(tailRes?.data) ? tailRes.data : [];
-        if (rows.length === 0) break;
-        purchaseRows.push(...rows);
+    for (let offset = 0; offset < MAX_ROWS; offset += PAGE_LEN) {
+      const pageRes = await client.callRoute("GET /management/reports/tariff_purchases", {
+        query: {
+          club_id: lgClubId,
+          date_from: dateFromStr,
+          date_to: dateToStr,
+          length: PAGE_LEN,
+          start: offset,
+          export: false,
+        },
+      });
+      const rows: any[] = Array.isArray(pageRes?.data) ? pageRes.data : [];
+      if (rows.length === 0) break;
+      purchaseRows.push(...rows);
+      const totalRecords = Number(pageRes?.recordsFiltered ?? pageRes?.recordsTotal ?? 0);
+      if (rows.length < PAGE_LEN || (totalRecords > 0 && purchaseRows.length >= totalRecords)) {
+        break;
       }
-      // Also include first page if tail didn't cover everything
-      purchaseRows.push(...firstRows);
-    } else {
-      purchaseRows.push(...firstRows);
     }
   } catch (e) {
     console.warn("[LANGAME Promo Sync] tariff_purchases fetch error:", e);
