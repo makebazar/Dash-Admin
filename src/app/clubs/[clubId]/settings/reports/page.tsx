@@ -26,6 +26,7 @@ import { CSS } from "@dnd-kit/utilities"
 import { EmptyState, PageHeader, PageShell, PageSkeleton, PillTabs } from "@/components/layout/PageShell"
 
 import {
+    LANGAME_REPORT_SOURCES,
     SMARTSHELL_REPORT_SOURCES,
     inferDefaultFieldType,
     normalizeFieldType,
@@ -51,6 +52,7 @@ interface TemplateField {
     show_for_employee?: boolean
     account_id?: number // For INCOME fields - which account to credit
     smartshell_source?: string // SmartShell API mapping field
+    langame_source?: string // LANGAME MCP mapping field
     id: string // for frontend dnd (required for sortable)
 }
 
@@ -87,6 +89,9 @@ const normalizeTemplateFields = (fields: TemplateField[]) =>
         smartshell_source: field.smartshell_source && field.smartshell_source !== 'none'
             ? field.smartshell_source
             : null,
+        langame_source: field.langame_source && field.langame_source !== 'none'
+            ? field.langame_source
+            : null,
     }))
 
 function SortableField({
@@ -95,6 +100,7 @@ function SortableField({
     metric,
     accounts,
     smartshellEnabled,
+    langameEnabled,
     isExpanded,
     onToggleExpand,
     onUpdate,
@@ -105,6 +111,7 @@ function SortableField({
     metric: SystemMetric | undefined
     accounts: Account[]
     smartshellEnabled: boolean
+    langameEnabled: boolean
     isExpanded: boolean
     onToggleExpand: () => void
     onUpdate: (index: number, key: keyof TemplateField, value: any) => void
@@ -131,6 +138,7 @@ function SortableField({
     const linkedAccount = accounts.find((acc) => acc.id === field.account_id)
     const isMoneyFlow = field.field_type === 'INCOME' || field.field_type === 'EXPENSE' || field.field_type === 'EXPENSE_LIST'
     const hasSmartShell = Boolean(field.smartshell_source && field.smartshell_source !== 'none')
+    const hasLangame = Boolean(field.langame_source && field.langame_source !== 'none')
     const displayTitle = field.custom_label?.trim() || metric.label
 
     return (
@@ -200,6 +208,12 @@ function SortableField({
                             {smartshellEnabled && hasSmartShell && (
                                 <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700 font-medium">
                                     SmartShell
+                                </span>
+                            )}
+
+                            {langameEnabled && hasLangame && (
+                                <span className="inline-flex items-center rounded-md bg-slate-900 px-1.5 py-0.5 text-white font-medium">
+                                    LANGAME
                                 </span>
                             )}
 
@@ -350,6 +364,32 @@ function SortableField({
                                 </p>
                             </div>
                         )}
+
+                        {langameEnabled && (
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-medium text-slate-600">Источник в LANGAME MCP</Label>
+                                <Select
+                                    value={field.langame_source || 'none'}
+                                    onValueChange={(val) => onUpdate(index, 'langame_source', val === 'none' ? undefined : val)}
+                                >
+                                    <SelectTrigger className="h-10 rounded-xl bg-white border-slate-200 text-sm">
+                                        <SelectValue placeholder="Ввод вручную" />
+                                    </SelectTrigger>
+                                    <SelectContent className="rounded-xl border-slate-200">
+                                        {LANGAME_REPORT_SOURCES.map((src) => (
+                                            <SelectItem key={src.value} value={src.value} className="rounded-lg">
+                                                {src.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <p className="text-[11px] text-slate-500">
+                                    {hasLangame
+                                        ? "Обновляется в активную смену каждые 30 мин и предзагружается при закрытии."
+                                        : "Сотрудники заполняют поле вручную при закрытии смены."}
+                                </p>
+                            </div>
+                        )}
                     </div>
 
                     {/* Right: Visibility & Rules */}
@@ -412,6 +452,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
     const [savedFieldsSnapshot, setSavedFieldsSnapshot] = useState("[]")
     const [accounts, setAccounts] = useState<Account[]>([])
     const [smartshellEnabled, setSmartshellEnabled] = useState(false)
+    const [langameEnabled, setLangameEnabled] = useState(false)
     const [isLoading, setIsLoading] = useState(true)
     const [isSaving, setIsSaving] = useState(false)
     const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -454,6 +495,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
                 setSystemMetrics(data.systemMetrics)
                 setAccounts(data.accounts || [])
                 setSmartshellEnabled(Boolean(data.smartshellEnabled))
+                setLangameEnabled(Boolean(data.langameEnabled))
 
                 if (data.currentTemplate && Array.isArray(data.currentTemplate.schema)) {
                     // Ensure all fields have an id for dnd-kit
@@ -696,7 +738,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
             <PageHeader
                 title="Настройка отчёта"
                 description={
-                    smartshellEnabled
+                    smartshellEnabled || langameEnabled
                         ? "Конструктор полей для открытия и закрытия смены: порядок, счета и синхронизация"
                         : "Конструктор полей для открытия и закрытия смены: порядок и счета"
                 }
@@ -783,6 +825,7 @@ export default function ReportBuilderPage({ params }: { params: Promise<{ clubId
                                             metric={getMetricInfo(field.metric_key)}
                                             accounts={accounts}
                                             smartshellEnabled={smartshellEnabled}
+                                            langameEnabled={langameEnabled}
                                             isExpanded={!!expandedIds[field.id]}
                                             onToggleExpand={() =>
                                                 setExpandedIds((prev) => ({

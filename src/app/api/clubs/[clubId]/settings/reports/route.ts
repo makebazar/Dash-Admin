@@ -65,7 +65,7 @@ export async function GET(
       [clubId],
     );
 
-    // 4. Check whether SmartShell integration is enabled for this club
+    // 4. Check whether SmartShell and LANGAME integrations are enabled for this club
     const clubResult = await query(
       `SELECT inventory_settings FROM clubs WHERE id = $1`,
       [clubId],
@@ -74,11 +74,21 @@ export async function GET(
       clubResult.rows[0]?.inventory_settings?.smartshell_integration_enabled,
     );
 
+    let langameEnabled = false;
+    try {
+      const { getClubLangameSettings } = await import("@/lib/marketing-db");
+      const lg = await getClubLangameSettings(Number(clubId));
+      langameEnabled = Boolean(lg.enabled && lg.mcpUrl && lg.bearerToken);
+    } catch {
+      langameEnabled = false;
+    }
+
     return NextResponse.json({
       systemMetrics: systemMetrics,
       currentTemplate: templateResult.rows[0] || null,
       accounts: accountsResult.rows,
       smartshellEnabled,
+      langameEnabled,
     });
   } catch (error: any) {
     const status = error?.status;

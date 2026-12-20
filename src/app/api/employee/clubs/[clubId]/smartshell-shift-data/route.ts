@@ -33,10 +33,56 @@ export async function GET(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Проверяем включена ли интеграция
+    // Проверяем включена ли интеграция SmartShell
     const clubRes = await query(`SELECT inventory_settings FROM clubs WHERE id = $1`, [clubIdInt]);
     const invSettings = normalizeInventorySettings(clubRes.rows[0]?.inventory_settings);
     if (!invSettings.smartshell_integration_enabled) {
+      // Fallback: check LANGAME MCP integration
+      try {
+        const { getClubLangameSettings } = await import("@/lib/marketing-db");
+        const lg = await getClubLangameSettings(clubIdInt);
+        if (lg.enabled && lg.mcpUrl && lg.bearerToken) {
+          const { syncLangameActiveShift, getLangameFieldMapping } = await import("@/lib/langame-shift-sync");
+          const { parseReportData } = await import("@/lib/shift-metrics");
+          try {
+            const synced = await syncLangameActiveShift(clubIdInt);
+            if (synced.synced && synced.reportData) {
+              return NextResponse.json({
+                enabled: true,
+                provider: "langame",
+                reportData: synced.reportData,
+                fieldMapping: synced.fieldMapping,
+              });
+            }
+          } catch (lgErr: any) {
+            console.warn("[LANGAME] live shift sync warning, using cached active shift:", lgErr?.message);
+          }
+
+          // Fallback to last 30-min synced data stored on the active shift
+          const [activeRes, fieldMapping] = await Promise.all([
+            query(
+              `SELECT report_data FROM shifts
+               WHERE club_id = $1 AND status = 'ACTIVE' AND check_out IS NULL
+               ORDER BY check_in DESC LIMIT 1`,
+              [clubIdInt],
+            ),
+            getLangameFieldMapping(clubIdInt),
+          ]);
+          const cached = parseReportData(activeRes.rows[0]?.report_data);
+          if (cached.synced_from_langame) {
+            return NextResponse.json({
+              enabled: true,
+              provider: "langame",
+              reportData: cached,
+              fieldMapping,
+            });
+          }
+          return NextResponse.json({ enabled: true, provider: "langame", reportData: null, fieldMapping });
+        }
+      } catch (e: any) {
+        console.warn("[LANGAME] shift data check error:", e?.message);
+      }
+
       return NextResponse.json({ enabled: false });
     }
 

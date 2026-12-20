@@ -24,6 +24,37 @@ export const VALID_SMARTSHELL_SOURCES = new Set<string>([
   "worker.name",
 ]);
 
+export const LANGAME_REPORT_SOURCES = [
+  { value: "none", label: "Вручную (Без LANGAME)" },
+  { value: "nal", label: "LANGAME: Наличные кассы (чистые)" },
+  { value: "income_nal", label: "LANGAME: Приход Наличные (до возвратов)" },
+  { value: "beznal", label: "LANGAME: Безнал кассы (карта)" },
+  { value: "income_beznal", label: "LANGAME: Приход Безнал (до возвратов)" },
+  { value: "online_payments.total", label: "LANGAME: Онлайн-платежи / СБП" },
+  { value: "food.total", label: "LANGAME: Выручка Бара / Еды" },
+  { value: "balance_refills.total", label: "LANGAME: Пополнения аккаунтов" },
+  { value: "services.total", label: "LANGAME: Услуги" },
+  { value: "other_incomes.total", label: "LANGAME: Прочие доходы" },
+  { value: "total_revenue", label: "LANGAME: Выручка кассы (Нал + Безнал)" },
+  { value: "total_with_online", label: "LANGAME: Итого выручка (Касса + Онлайн/СБП)" },
+  { value: "expenses.items", label: "LANGAME: Расходы за смену (список с комментариями)" },
+  { value: "expenses.total", label: "LANGAME: Расходы за смену (сумма)" },
+  { value: "incass.total", label: "LANGAME: Инкассация" },
+  { value: "refunds_total", label: "LANGAME: Возвраты (Нал + Безнал)" },
+  { value: "refunds_nal", label: "LANGAME: Возвраты Наличные" },
+  { value: "refunds_beznal", label: "LANGAME: Возвраты Безнал" },
+  { value: "withdraw_sum", label: "LANGAME: Списания с балансов гостей" },
+  { value: "accrued_bonus", label: "LANGAME: Начисленные бонусы" },
+  { value: "withdraw_bonus", label: "LANGAME: Списанные бонусы" },
+  { value: "start_sum", label: "LANGAME: Касса на начало смены" },
+  { value: "end_sum", label: "LANGAME: Касса на конец смены" },
+  { value: "receipts_count", label: "LANGAME: Кол-во операций (пополнения + бар + услуги)" },
+] as const;
+
+export const VALID_LANGAME_SOURCES = new Set<string>(
+  LANGAME_REPORT_SOURCES.map((s) => s.value).filter((v) => v !== "none"),
+);
+
 /**
  * Keys that may appear in shift.report_data as internal metadata, legacy CRM fields,
  * or comments and must never be rendered as numeric rows in Detailed Metrics tables.
@@ -45,6 +76,9 @@ export const NON_METRIC_REPORT_KEYS = new Set<string>([
   "auto_payout_amount",
   "smartshell_shift_id",
   "synced_from_smartshell",
+  "langame_shift_id",
+  "synced_from_langame",
+  "langame_synced_at",
 ]);
 
 export function parseReportData(raw: unknown): Record<string, any> {
@@ -195,6 +229,14 @@ export function sanitizeReportTemplateSchema(
         ? rawSource
         : null;
 
+    const rawLangameSource = String((rawField as any).langame_source || "").trim();
+    const langameSource =
+      rawLangameSource &&
+      rawLangameSource !== "none" &&
+      VALID_LANGAME_SOURCES.has(rawLangameSource)
+        ? rawLangameSource
+        : null;
+
     const fieldType = normalizeFieldType((rawField as any).field_type, metricKey);
 
     sanitized.push({
@@ -206,6 +248,7 @@ export function sanitizeReportTemplateSchema(
       show_for_employee: (rawField as any).show_for_employee !== false,
       account_id: fieldType === "OTHER" ? null : accountId,
       smartshell_source: smartshellSource,
+      langame_source: langameSource,
     });
   }
 

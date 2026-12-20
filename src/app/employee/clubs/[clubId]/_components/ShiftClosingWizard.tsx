@@ -131,9 +131,19 @@ export function ShiftClosingWizard({
   const [fetchedSsData, setFetchedSsData] = useState<{
     reportData: Record<string, any>;
     fieldMapping: Record<string, string>;
+    provider?: "smartshell" | "langame";
   } | null>(null);
 
-  const currentSsData = ssShiftData || fetchedSsData;
+  const currentSsData = (ssShiftData || fetchedSsData) as {
+    reportData: Record<string, any>;
+    fieldMapping: Record<string, string>;
+    provider?: "smartshell" | "langame";
+  } | null;
+  const providerLabel =
+    currentSsData?.provider === "langame" || currentSsData?.reportData?.synced_from_langame
+      ? "LANGAME"
+      : "SmartShell";
+  const isLangameProvider = providerLabel === "LANGAME";
 
   useEffect(() => {
     if (isOpen && clubId) {
@@ -146,6 +156,7 @@ export function ShiftClosingWizard({
             setFetchedSsData({
               reportData: data.reportData,
               fieldMapping: data.fieldMapping || {},
+              provider: data.provider || "smartshell",
             });
           }
         })
@@ -166,20 +177,30 @@ export function ShiftClosingWizard({
 
     if (currentSsData?.reportData) {
       const base: Record<string, any> = { ...currentSsData.reportData };
-      // cash_income оставляем пустым или восстанавливаем то, что ввел пользователь
-      const cashKey = Object.keys(currentSsData.fieldMapping).find(
-        (k) => currentSsData.fieldMapping[k] === "money.sum.cash",
-      );
-      if (cashKey) delete base[cashKey];
-      delete base["cash_income"];
+      const isLg =
+        currentSsData.provider === "langame" || Boolean(currentSsData.reportData.synced_from_langame);
 
-      // Базовые данные SmartShell имеют приоритет над старыми нулями из черновика
-      const merged = { ...(parsedSaved?.reportData || {}), ...base };
-      if (parsedSaved?.reportData?.cash_income !== undefined) {
-        merged.cash_income = parsedSaved.reportData.cash_income;
+      if (!isLg) {
+        // SmartShell: cash_income оставляем пустым или восстанавливаем то, что ввел пользователь
+        const cashKey = Object.keys(currentSsData.fieldMapping).find(
+          (k) => currentSsData.fieldMapping[k] === "money.sum.cash",
+        );
+        if (cashKey) delete base[cashKey];
+        delete base["cash_income"];
       }
-      if (cashKey && parsedSaved?.reportData?.[cashKey] !== undefined) {
-        merged[cashKey] = parsedSaved.reportData[cashKey];
+
+      // Данные POS имеют приоритет над старыми нулями из черновика
+      const merged = { ...(parsedSaved?.reportData || {}), ...base };
+      if (!isLg) {
+        const cashKey = Object.keys(currentSsData.fieldMapping).find(
+          (k) => currentSsData.fieldMapping[k] === "money.sum.cash",
+        );
+        if (parsedSaved?.reportData?.cash_income !== undefined) {
+          merged.cash_income = parsedSaved.reportData.cash_income;
+        }
+        if (cashKey && parsedSaved?.reportData?.[cashKey] !== undefined) {
+          merged[cashKey] = parsedSaved.reportData[cashKey];
+        }
       }
 
       setReportData(merged);
@@ -396,10 +417,13 @@ export function ShiftClosingWizard({
                       )
                       .map((field: any, idx: number) => {
                         const ssSource = currentSsData?.fieldMapping?.[field.metric_key];
-                        // Поле заблокировано если SS маппит его И это не cash (cash вводит сотрудник)
-                        const isCashField = ssSource === "money.sum.cash";
+                        // Поле заблокировано если POS маппит его И это не cash (cash можно править)
+                        const isCashField =
+                          ssSource === "money.sum.cash" ||
+                          ssSource === "nal" ||
+                          ssSource === "income_nal";
                         const isLocked = Boolean(ssSource) && !isCashField;
-                        // Значение из SS для показа hint рядом с cash полем
+                        // Значение из POS для показа hint рядом с cash полем
                         const ssHintValue = isCashField
                           ? currentSsData?.reportData?.[field.metric_key] ?? currentSsData?.reportData?.["cash_income"]
                           : null;
@@ -411,15 +435,17 @@ export function ShiftClosingWizard({
                                 <span className="text-emerald-500">*</span>
                               )}
                               {isLocked && (
-                                <span className="text-[9px] text-emerald-600 font-bold bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full">SmartShell</span>
+                                <span className="text-[9px] text-emerald-600 font-bold bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full">{providerLabel}</span>
                               )}
                               {isCashField && (
-                                <span className="text-[9px] text-amber-500 font-bold bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-full">Пересчитайте вручную</span>
+                                <span className="text-[9px] text-amber-500 font-bold bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-full">
+                                  {isLangameProvider ? "Предзагружено · проверьте" : "Пересчитайте вручную"}
+                                </span>
                               )}
                             </Label>
                             {isCashField && ssHintValue != null && (
                               <div className="text-[11px] text-zinc-500 ml-1">
-                                По SmartShell: <span className="text-emerald-400 font-bold">{Number(ssHintValue).toLocaleString()} ₽</span>
+                                По {providerLabel}: <span className="text-emerald-400 font-bold">{Number(ssHintValue).toLocaleString()} ₽</span>
                               </div>
                             )}
                             <div className="relative">
@@ -876,7 +902,10 @@ export function ShiftClosingWizard({
                       )
                       .map((field: any, idx: number) => {
                         const ssSource = currentSsData?.fieldMapping?.[field.metric_key];
-                        const isCashField = ssSource === "money.sum.cash";
+                        const isCashField =
+                          ssSource === "money.sum.cash" ||
+                          ssSource === "nal" ||
+                          ssSource === "income_nal";
                         const isLocked = Boolean(ssSource) && !isCashField;
                         return (
                           <div key={idx} className="space-y-2 group">
@@ -884,7 +913,7 @@ export function ShiftClosingWizard({
                               {field.custom_label || field.metric_key}
                               {isLocked && (
                                 <span className="text-[9px] text-emerald-600 font-bold bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full">
-                                  SmartShell
+                                  {providerLabel}
                                 </span>
                               )}
                             </Label>
