@@ -355,24 +355,6 @@ export async function POST(request: Request) {
       }
     }
 
-    // 6.5. Process Quests
-    try {
-      const { processGameEvent } = await import("@/lib/promo-quests");
-      const questResults = await processGameEvent(
-        client,
-        activeClubId,
-        playerId,
-        gameType,
-        !!wonPrize,
-        ticketsNeeded,
-      );
-      if (questResults && Array.isArray(questResults)) {
-        questRewards = questResults;
-      }
-    } catch (e) {
-      console.error("Quest Game Processing Error:", e);
-    }
-
     await client.query("COMMIT");
 
     // 7. Notify admin/staff

@@ -118,9 +118,11 @@ export async function POST(
       [playerId, clubId, historyId, rule.tickets],
     );
 
-    // 5. Process Quests
-    const { processServiceAwardEvent } = await import("@/lib/promo-quests");
-    await processServiceAwardEvent(client, clubId, playerId, rule.id);
+    // 5. Process Loyalty Package Progress
+    const { processPackagePurchase } = await import("@/lib/promo-packages");
+    await processPackagePurchase(client, clubId, playerId, [
+      { service_id: String(rule.id), quantity: 1 },
+    ]);
 
     await client.query("COMMIT");
 

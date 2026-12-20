@@ -938,14 +938,12 @@ export async function createShiftReceipt(
         }
       }
 
-      // Process Quests and XP
-      const { processReceiptEvent } = await import("@/lib/promo-quests");
-      await processReceiptEvent(
+      // Process Loyalty Package Progress
+      const { processPackagePurchase } = await import("@/lib/promo-packages");
+      await processPackagePurchase(
         client,
         clubId,
         data.promo_player_id,
-        receiptId,
-        itemsTotal,
         normalizedItems.map((item) => ({
           product_id: item.product_id,
           quantity: item.quantity || 0,
@@ -1146,9 +1144,7 @@ export async function verifyQuestSafe(
         [employeeId || null, requestId],
       );
 
-      // 3. Issue rewards
-      const { rewardPlayerForQuest } = await import("@/lib/promo-quests");
-      await rewardPlayerForQuest(client, clubId, quest.player_id, quest);
+      // 3. Quest system removed — no rewards issued
     } else {
       // Get internal integer employee ID
       const empRes = await client.query(
@@ -1230,9 +1226,9 @@ export async function confirmPlayerVisitSafe(
       [playerId, clubId, seatNumber || null, employeeId || null],
     );
 
-    // 4. Run quest visit updates (processVisitEvent)
-    const { processVisitEvent } = await import("@/lib/promo-quests");
-    await processVisitEvent(client, clubId, playerId, seatNumber);
+    // 4. Update loyalty visit programs
+    const { processPlayerVisit } = await import("@/lib/promo-packages");
+    await processPlayerVisit(client, clubId, playerId);
 
     await client.query("COMMIT");
 
@@ -1423,15 +1419,6 @@ export async function bulkAccruePromoSafe(
         }
       }
 
-      // Process Quests for Topup
-      const { processBalanceTopupEvent } = await import("@/lib/promo-quests");
-      await processBalanceTopupEvent(
-        client,
-        clubId,
-        data.player_id,
-        data.topup_amount,
-      );
-
       // Referral Accruals
       const refCheck = await client.query(
         `SELECT id, referrer_id, status, total_referred_deposits 
@@ -1585,9 +1572,11 @@ export async function bulkAccruePromoSafe(
         [data.player_id, clubId, serviceHistoryRes.rows[0].id, Math.floor(Number(rule.tickets))],
       );
 
-      // Process Quests
-      const { processServiceAwardEvent } = await import("@/lib/promo-quests");
-      await processServiceAwardEvent(client, clubId, data.player_id, rule.id);
+      // Process Loyalty Package Progress
+      const { processPackagePurchase } = await import("@/lib/promo-packages");
+      await processPackagePurchase(client, clubId, data.player_id, [
+        { service_id: String(rule.id), quantity: 1 },
+      ]);
     }
 
     await client.query("COMMIT");
