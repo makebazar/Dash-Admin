@@ -188,15 +188,47 @@ function calcBalanceCategory(totalBal: number): string {
   return `${Math.round(totalBal)} ₽`;
 }
 
-function renderGuestTemplate(template: string, g: ClientProfile, promoCode: string): string {
+interface BonusTier {
+  minSpent: number;
+  bonus: string;
+}
+
+const DEFAULT_BONUS_TIERS: BonusTier[] = [
+  { minSpent: 0, bonus: "150 ₽" },
+  { minSpent: 3000, bonus: "300 ₽" },
+  { minSpent: 10000, bonus: "500 ₽" },
+];
+
+function resolveBonusForSpent(totalSpent: number, tiers: BonusTier[]): string {
+  if (!Array.isArray(tiers) || tiers.length === 0) {
+    return `${calcGiftBonus(totalSpent)} бонусов`;
+  }
+  const sorted = [...tiers].sort((a, b) => Number(a.minSpent) - Number(b.minSpent));
+  let matched = sorted[0];
+  for (const t of sorted) {
+    if (totalSpent >= Number(t.minSpent || 0)) {
+      matched = t;
+    }
+  }
+  return matched?.bonus?.trim() || `${calcGiftBonus(totalSpent)} бонусов`;
+}
+
+function renderGuestTemplate(
+  template: string,
+  g: ClientProfile,
+  promoCode: string,
+  bonusTiers: BonusTier[] = DEFAULT_BONUS_TIERS
+): string {
   const totalBal = Math.round((g.balance || 0) + (g.bonusBalance || 0));
+  const resolvedBonus = resolveBonusForSpent(g.totalSpent || 0, bonusTiers);
   return applyGuestNameToTemplate(template, g.name)
     .replace(/\{Любимая_Зона\}/g, g.favoriteZone || "основном зале")
     .replace(/\{Любимый_ПК\}/g, g.favoriteSeat || "любимом ПК")
     .replace(/\{Любимый_Тариф\}/g, g.favoriteTariff || "игровом тарифе")
     .replace(/\{Категория_Баланса\}/g, calcBalanceCategory(totalBal))
     .replace(/\{Общий_Баланс\}/g, `${totalBal} ₽`)
-    .replace(/\{Бонус_В_Подарок\}/g, `${calcGiftBonus(g.totalSpent || 0)} бонусов`)
+    .replace(/\{Бонус_В_Подарок\}/g, resolvedBonus)
+    .replace(/\{Бонус\}/g, resolvedBonus)
     .replace(/\{Промокод\}/g, promoCode.trim() || "CLUB");
 }
 
@@ -289,6 +321,9 @@ export function BroadcastsTab({
   const [useSchedule, setUseSchedule] = useState(false);
   const [scheduledAt, setScheduledAt] = useState("");
   const [useAiRewrite, setUseAiRewrite] = useState(true);
+  const [bonusTiers, setBonusTiers] = useState<BonusTier[]>(DEFAULT_BONUS_TIERS);
+  const [reviewSearch, setReviewSearch] = useState("");
+  const [reviewLimit, setReviewLimit] = useState(50);
 
   // Test send
   const [testPhone, setTestPhone] = useState("");
@@ -408,6 +443,9 @@ export function BroadcastsTab({
     setUseSchedule(false);
     setScheduledAt("");
     setUseAiRewrite(true);
+    setBonusTiers(DEFAULT_BONUS_TIERS);
+    setReviewSearch("");
+    setReviewLimit(50);
     setAiVariants([]);
     setRewritePreviews([]);
     setLaunchError(null);
@@ -459,6 +497,16 @@ export function BroadcastsTab({
     setUseSchedule(Boolean(!asDuplicate && cfg.scheduledAt));
     setScheduledAt(!asDuplicate && cfg.scheduledAt ? String(cfg.scheduledAt).slice(0, 16) : "");
     setUseAiRewrite(cfg.useAiRewrite !== false);
+    if (Array.isArray(cfg.bonusTiers) && cfg.bonusTiers.length > 0) {
+      setBonusTiers(
+        cfg.bonusTiers.map((t: any) => ({
+          minSpent: Number(t?.minSpent ?? 0),
+          bonus: String(t?.bonus ?? ""),
+        }))
+      );
+    } else {
+      setBonusTiers(DEFAULT_BONUS_TIERS);
+    }
 
     setAiVariants([]);
     setRewritePreviews([]);
@@ -496,6 +544,7 @@ export function BroadcastsTab({
     sendWindowEnd,
     scheduledAt: useSchedule && scheduledAt ? new Date(scheduledAt).toISOString() : null,
     useAiRewrite,
+    bonusTiers,
   });
 
   const availableZones = useMemo(() => {
@@ -771,7 +820,7 @@ export function BroadcastsTab({
       const samples = filteredGuests.slice(0, 3).map((g) => ({
         name: g.name || "Гость",
         phone: g.phone,
-        renderedText: renderGuestTemplate(template, g, promoCode),
+        renderedText: renderGuestTemplate(template, g, promoCode, bonusTiers),
       }));
       const res = await fetch(`/api/clubs/${clubId}/messenger/ai/preview-rewrite`, {
         method: "POST",
@@ -823,7 +872,7 @@ export function BroadcastsTab({
     setTestSendMsg(null);
     try {
       const sampleGuest = filteredGuests[0] || baseProfiles[0];
-      const text = sampleGuest ? renderGuestTemplate(template, sampleGuest, promoCode) : template;
+      const text = sampleGuest ? renderGuestTemplate(template, sampleGuest, promoCode, bonusTiers) : template;
       const res = await fetch(`/api/clubs/${clubId}/messenger/campaigns/test-send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -887,7 +936,7 @@ export function BroadcastsTab({
       const recipients = filteredGuests.map((g) => ({
         phone: `7${norm10(g.phone)}`,
         name: g.name || undefined,
-        text: renderGuestTemplate(template, g, promoCode),
+        text: renderGuestTemplate(template, g, promoCode, bonusTiers),
       }));
 
       const baselineMap: Record<string, BaselineProfileEntry> = {};
@@ -1832,6 +1881,87 @@ export function BroadcastsTab({
               <input value={promoCode} onChange={(e) => setPromoCode(e.target.value)} className="w-full sm:w-64 rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono" />
             </div>
 
+            {/* Differentiated bonus by guest spend */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-slate-900">
+                    Разный бонус от трат гостя (тег <code className="rounded bg-white px-1 py-0.5 text-[11px] border border-slate-200">{"{Бонус_В_Подарок}"}</code>)
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Подставляет свой размер бонуса каждому гостю в зависимости от того, сколько он потратил в клубе
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBonusTiers((prev) => [
+                      ...prev,
+                      {
+                        minSpent: prev.length > 0 ? Number(prev[prev.length - 1].minSpent) + 5000 : 0,
+                        bonus: "500 ₽",
+                      },
+                    ])
+                  }
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  + Ступень
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {bonusTiers.map((tier, idx) => {
+                  const sorted = [...bonusTiers].sort((a, b) => a.minSpent - b.minSpent);
+                  const countInTier = filteredGuests.filter(
+                    (g) => resolveBonusForSpent(g.totalSpent || 0, sorted) === tier.bonus
+                  ).length;
+                  return (
+                    <div key={idx} className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] text-slate-500">Потратил от</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        value={tier.minSpent}
+                        onChange={(e) => {
+                          const val = Math.max(0, Number(e.target.value) || 0);
+                          setBonusTiers((prev) =>
+                            prev.map((t, i) => (i === idx ? { ...t, minSpent: val } : t))
+                          );
+                        }}
+                        className="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold tabular-nums"
+                      />
+                      <span className="text-[11px] text-slate-500">₽ → бонус</span>
+                      <input
+                        type="text"
+                        value={tier.bonus}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setBonusTiers((prev) =>
+                            prev.map((t, i) => (i === idx ? { ...t, bonus: val } : t))
+                          );
+                        }}
+                        placeholder="300 ₽"
+                        className="w-32 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold"
+                      />
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        ({countInTier} чел.)
+                      </span>
+                      {bonusTiers.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setBonusTiers((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-slate-400 hover:text-rose-600 p-1"
+                          title="Удалить ступень"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             <div>
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
                 <div className="flex flex-wrap gap-1.5">
@@ -1913,7 +2043,7 @@ export function BroadcastsTab({
                       <span className="font-semibold text-slate-800">{g.name || "Без имени"}</span>
                       <span>{g.favoriteZone || "—"} {g.favoriteSeat ? `· ${g.favoriteSeat}` : ""}</span>
                     </div>
-                    <p className="text-slate-700 whitespace-pre-wrap">{renderGuestTemplate(template, g, promoCode)}</p>
+                    <p className="text-slate-700 whitespace-pre-wrap">{renderGuestTemplate(template, g, promoCode, bonusTiers)}</p>
                   </div>
                 ))}
               </div>
@@ -2078,6 +2208,136 @@ export function BroadcastsTab({
             <div className="text-[11px] font-semibold text-slate-500 mb-1">Итоговый шаблон сообщения:</div>
             {template}
           </div>
+
+          {/* Recipient base preview table */}
+          {(() => {
+            const q = reviewSearch.trim().toLowerCase();
+            const matchedGuests = q
+              ? filteredGuests.filter((g) => {
+                  const hay = `${g.name || ""} ${g.phone || ""} ${g.favoriteZone || ""}`.toLowerCase();
+                  return hay.includes(q);
+                })
+              : filteredGuests;
+            const visibleGuests = matchedGuests.slice(0, reviewLimit);
+
+            return (
+              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3.5 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-900">
+                      База получателей ({filteredGuests.length.toLocaleString("ru")})
+                    </span>
+                    {manuallyExcluded.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setManuallyExcluded(new Set())}
+                        className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                      >
+                        Вернуть {manuallyExcluded.size} исключ.
+                      </button>
+                    )}
+                    {useAiRewrite && (
+                      <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700">
+                        <Sparkles className="h-3 w-3" /> ИИ перефразирует каждый текст при отправке
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    value={reviewSearch}
+                    onChange={(e) => {
+                      setReviewSearch(e.target.value);
+                      setReviewLimit(50);
+                    }}
+                    placeholder="Поиск по имени, телефону, зоне..."
+                    className="w-full sm:w-64 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs"
+                  />
+                </div>
+
+                {matchedGuests.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    {filteredGuests.length === 0
+                      ? "Нет получателей по выбранным фильтрам."
+                      : "По запросу ничего не найдено."}
+                  </div>
+                ) : (
+                  <div className="max-h-[420px] overflow-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] text-slate-500 border-b border-slate-100">
+                        <tr>
+                          <th className="w-9 px-3 py-2 text-center">Шлём</th>
+                          <th className="px-3 py-2 font-medium">Гость</th>
+                          <th className="px-3 py-2 font-medium">Траты / визиты</th>
+                          <th className="px-3 py-2 font-medium">Бонус</th>
+                          <th className="px-3 py-2 font-medium">Итоговое сообщение</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {visibleGuests.map((g) => {
+                          const p10 = norm10(g.phone);
+                          const bonusLabel = resolveBonusForSpent(g.totalSpent || 0, bonusTiers);
+                          const rendered = renderGuestTemplate(template, g, promoCode, bonusTiers);
+                          return (
+                            <tr key={g.phone} className="hover:bg-slate-50/70 align-top">
+                              <td className="px-3 py-2 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={true}
+                                  title="Снять галочку, чтобы исключить гостя из рассылки"
+                                  onChange={() => {
+                                    setManuallyExcluded((prev) => {
+                                      const next = new Set(prev);
+                                      next.add(p10);
+                                      return next;
+                                    });
+                                  }}
+                                  className="h-3.5 w-3.5 accent-slate-900 cursor-pointer"
+                                />
+                              </td>
+                              <td className="px-3 py-2 whitespace-nowrap">
+                                <div className="font-medium text-slate-900">{g.name || "Без имени"}</div>
+                                <div className="text-[11px] text-slate-400 font-mono">{g.phone}</div>
+                              </td>
+                              <td className="px-3 py-2 whitespace-nowrap">
+                                <div className="font-semibold text-slate-800">
+                                  {Math.round(g.totalSpent || 0).toLocaleString("ru")} ₽
+                                </div>
+                                <div className="text-[11px] text-slate-400">
+                                  {g.visits || 0} виз.
+                                  {g.favoriteZone && g.favoriteZone !== "Не определена"
+                                    ? ` · ${g.favoriteZone}`
+                                    : ""}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 whitespace-nowrap">
+                                <span className="inline-flex rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                                  {bonusLabel}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2 text-[11px] text-slate-700 whitespace-pre-wrap max-w-md">
+                                {rendered}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {matchedGuests.length > reviewLimit && (
+                  <div className="border-t border-slate-100 bg-slate-50/50 px-3.5 py-2 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setReviewLimit((n) => n + 50)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      Показать ещё 50 (показано {visibleGuests.length} из {matchedGuests.length})
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {connectedInSelected.length === 0 && (
             <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
