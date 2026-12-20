@@ -79,9 +79,11 @@ export default function ShiftsPage({
         const params = new URLSearchParams();
         if (startDate) params.append("startDate", startDate);
         if (endDate) params.append("endDate", endDate);
-        if (params.toString()) url += "?" + params.toString();
+        params.append("_t", String(Date.now()));
+        url += "?" + params.toString();
 
         const res = await fetch(url, {
+          cache: "no-store",
           signal: fetchAbortController.current.signal,
         });
         const data = await res.json();
@@ -568,16 +570,17 @@ export default function ShiftsPage({
     try {
       const res = await fetch(`/api/clubs/${clubId}/shifts/langame-sync`, {
         method: "POST",
+        cache: "no-store",
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setLangameSyncNotice({ ok: false, text: data?.error || "Ошибка синхронизации с LANGAME" });
       } else {
+        await fetchShifts(clubId, filterStartDate, filterEndDate);
         setLangameSyncNotice({
           ok: Boolean(data?.synced),
           text: data?.message || "Данные активной смены обновлены из LANGAME",
         });
-        fetchShifts(clubId, filterStartDate, filterEndDate);
       }
     } catch {
       setLangameSyncNotice({ ok: false, text: "Не удалось подключиться к серверу" });

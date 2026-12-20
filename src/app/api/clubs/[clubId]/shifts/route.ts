@@ -3,6 +3,8 @@ import { query } from "@/db";
 import { calculateSalary } from "@/lib/salary-calculator";
 import { requireModuleAccess } from "@/lib/club-api-access";
 
+export const dynamic = "force-dynamic";
+
 // GET: Get all shifts for a club
 export async function GET(
   request: Request,
@@ -70,7 +72,10 @@ export async function GET(
 
     const shiftsResult = await query(sqlQuery, queryParams);
 
-    return NextResponse.json({ shifts: shiftsResult.rows });
+    return NextResponse.json(
+      { shifts: shiftsResult.rows },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error: any) {
     const status = error?.status;
     if (status) {
