@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { applyGuestNameToTemplate } from "@/lib/guest-name";
+import { CampaignErrorsCard } from "./CampaignErrorsCard";
 import type { ClientProfile, ClubAnalytics } from "./segmentation";
 import type { BaselineProfileEntry, MarketingCampaignRecord } from "./types";
 
@@ -1406,6 +1407,16 @@ export function BroadcastsTab({
             </div>
           </div>
         </div>
+
+        {/* Detailed Error Breakdown */}
+        {c.dashchatCampaignId && (
+          <CampaignErrorsCard
+            clubId={clubId}
+            dashchatCampaignId={c.dashchatCampaignId}
+            failedCount={Number(c.failedCount || 0)}
+            onGoToSettings={onGoToSettings}
+          />
+        )}
 
         {/* Template & Settings Summary */}
         <div className="grid gap-4 md:grid-cols-2">

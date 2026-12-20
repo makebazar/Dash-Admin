@@ -46,6 +46,8 @@ interface ChannelAccount {
   status: AccountStatus;
   proxyUrl: string | null;
   dailyLimit: number;
+  effectiveDailyLimit?: number;
+  warmupEnabled?: boolean;
   sentToday: number;
   lastQr: string | null;
   lastError: string | null;
@@ -179,6 +181,7 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
   const [phone, setPhone] = useState("");
   const [proxyUrl, setProxyUrl] = useState("");
   const [dailyLimit, setDailyLimit] = useState(200);
+  const [warmupEnabled, setWarmupEnabled] = useState(true);
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [codeInputs, setCodeInputs] = useState<Record<string, string>>({});
@@ -190,6 +193,8 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
   const [editPhone, setEditPhone] = useState("");
   const [editProxy, setEditProxy] = useState("");
   const [editLimit, setEditLimit] = useState(200);
+  const [editWarmup, setEditWarmup] = useState(true);
+  const [editResetToday, setEditResetToday] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
   // --- AI Settings state ---
@@ -304,6 +309,7 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
           phone: phone.trim() || undefined,
           proxyUrl: proxyUrl.trim() || undefined,
           dailyLimit: Number(dailyLimit) || 200,
+          warmupEnabled,
         }),
       });
       const created = await res.json().catch(() => ({}));
@@ -320,6 +326,7 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
       setPhone("");
       setProxyUrl("");
       setDailyLimit(200);
+      setWarmupEnabled(true);
       setProxyTestMsg(null);
       await loadAccounts(true);
     } catch (err: any) {
@@ -379,6 +386,8 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
           phone: editPhone.trim() || null,
           proxyUrl: editProxy.trim() || null,
           dailyLimit: Number(editLimit) || 200,
+          warmupEnabled: editWarmup,
+          ...(editResetToday ? { resetSentToday: true } : {}),
         }),
       });
       if (!res.ok) {
@@ -608,9 +617,33 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
                             </span>
                           </div>
                           <div className="text-sm font-semibold text-slate-900">{acc.label}</div>
-                          <div className="text-xs text-slate-500">
-                            {acc.phone ? `Тел: ${acc.phone}` : "Номер определится после входа"} · Лимит: {acc.sentToday}/{acc.dailyLimit}
-                          </div>
+                          {(() => {
+                            const effLimit = acc.effectiveDailyLimit ?? acc.dailyLimit;
+                            const isWarmupCapped = acc.warmupEnabled !== false && effLimit < acc.dailyLimit;
+                            const isExhausted = acc.sentToday >= effLimit;
+                            return (
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                                <span>{acc.phone ? `Тел: ${acc.phone}` : "Номер определится после входа"}</span>
+                                <span>·</span>
+                                <span className={isExhausted ? "font-semibold text-rose-600" : ""}>
+                                  Сегодня: {acc.sentToday}/{effLimit}
+                                </span>
+                                {isWarmupCapped && (
+                                  <span
+                                    title={`Включён прогрев нового аккаунта (15 → 35 → ${acc.dailyLimit}/день). Можно отключить в настройках аккаунта.`}
+                                    className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+                                  >
+                                    Прогрев (макс. {acc.dailyLimit})
+                                  </span>
+                                )}
+                                {isExhausted && (
+                                  <span className="rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                                    Лимит исчерпан
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                         <div className="flex items-center gap-1">
                           <button
@@ -620,6 +653,8 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
                               setEditPhone(acc.phone || "");
                               setEditProxy(acc.proxyUrl || "");
                               setEditLimit(acc.dailyLimit || 200);
+                              setEditWarmup(acc.warmupEnabled !== false);
+                              setEditResetToday(false);
                               setProxyTestMsg(null);
                             }}
                             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
@@ -902,6 +937,20 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                 />
               </div>
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={warmupEnabled}
+                  onChange={(e) => setWarmupEnabled(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-slate-900"
+                />
+                <div>
+                  <div className="font-semibold text-slate-900">Прогрев нового аккаунта</div>
+                  <div className="text-[11px] text-slate-500">
+                    Первые 3 дня — до 15 сообщ./день, 4–7 дни — до 35, затем полный лимит. Отключите, если номер уже давно в работе.
+                  </div>
+                </div>
+              </label>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -989,6 +1038,33 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                 />
               </div>
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editWarmup}
+                  onChange={(e) => setEditWarmup(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-slate-900"
+                />
+                <div>
+                  <div className="font-semibold text-slate-900">Прогрев нового аккаунта (15 → 35 → лимит)</div>
+                  <div className="text-[11px] text-slate-500">
+                    Если номер живой и давно в работе — снимите галочку, чтобы сразу работал полный дневной лимит ({editLimit}/день).
+                  </div>
+                </div>
+              </label>
+              {editingAcc.sentToday > 0 && (
+                <label className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editResetToday}
+                    onChange={(e) => setEditResetToday(e.target.checked)}
+                    className="h-4 w-4 accent-slate-900"
+                  />
+                  <span>
+                    Сбросить счётчик отправок за сегодня (сейчас: <b>{editingAcc.sentToday}</b>)
+                  </span>
+                </label>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
