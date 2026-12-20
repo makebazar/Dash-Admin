@@ -50,6 +50,9 @@ export default function ShiftsPage({
   const [selectedMonth, setSelectedMonth] = useState<string>("0");
 
   const [reportFields, setReportFields] = useState<any[]>([]);
+  const [langameEnabled, setLangameEnabled] = useState(false);
+  const [isSyncingLangame, setIsSyncingLangame] = useState(false);
+  const [langameSyncNotice, setLangameSyncNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Previous month shifts for fallback
   const [prevMonthShifts, setPrevMonthShifts] = useState<Shift[]>([]);
@@ -185,20 +188,23 @@ export default function ShiftsPage({
     try {
       const res = await fetch(`/api/clubs/${id}/settings/reports`);
       const data = await res.json();
-      if (res.ok && data.currentTemplate) {
-        const standardKeys = [
-          "cash_income",
-          "card_income",
-          "expenses_cash",
-          "shift_comment",
-          "expenses",
-        ];
-        const customFields = data.currentTemplate.schema.filter(
-          (f: any) =>
-            !standardKeys.includes(f.metric_key) &&
-            !standardKeys.some((k) => f.metric_key.includes(k)),
-        );
-        setReportFields(customFields);
+      if (res.ok) {
+        setLangameEnabled(Boolean(data.langameEnabled));
+        if (data.currentTemplate) {
+          const standardKeys = [
+            "cash_income",
+            "card_income",
+            "expenses_cash",
+            "shift_comment",
+            "expenses",
+          ];
+          const customFields = data.currentTemplate.schema.filter(
+            (f: any) =>
+              !standardKeys.includes(f.metric_key) &&
+              !standardKeys.some((k) => f.metric_key.includes(k)),
+          );
+          setReportFields(customFields);
+        }
       }
     } catch (error) {
       console.error("Error fetching report template:", error);
@@ -555,6 +561,31 @@ export default function ShiftsPage({
     fetchShifts(clubId, filterStartDate, filterEndDate);
   };
 
+  const handleLangameSync = async () => {
+    if (!clubId || isSyncingLangame) return;
+    setIsSyncingLangame(true);
+    setLangameSyncNotice(null);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/shifts/langame-sync`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLangameSyncNotice({ ok: false, text: data?.error || "Ошибка синхронизации с LANGAME" });
+      } else {
+        setLangameSyncNotice({
+          ok: Boolean(data?.synced),
+          text: data?.message || "Данные активной смены обновлены из LANGAME",
+        });
+        fetchShifts(clubId, filterStartDate, filterEndDate);
+      }
+    } catch {
+      setLangameSyncNotice({ ok: false, text: "Не удалось подключиться к серверу" });
+    } finally {
+      setIsSyncingLangame(false);
+    }
+  };
+
   return (
     <PageShell maxWidth="6xl">
       <PageHeader
@@ -563,6 +594,18 @@ export default function ShiftsPage({
         hideMobileBar
       >
         <div className="flex items-center gap-2">
+          {langameEnabled && (
+            <Button
+              variant="outline"
+              onClick={handleLangameSync}
+              disabled={isSyncingLangame}
+              title="Подтянуть актуальные цифры текущей смены из LANGAME"
+              className="h-10 rounded-xl px-3.5 border-slate-200 text-slate-700 hover:bg-slate-50 font-medium"
+            >
+              <RefreshCw className={cn("h-4 w-4 mr-1.5", isSyncingLangame && "animate-spin")} />
+              <span>{isSyncingLangame ? "Синхронизация..." : "Обновить из LANGAME"}</span>
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={handleRefresh}
@@ -581,6 +624,25 @@ export default function ShiftsPage({
           </Button>
         </div>
       </PageHeader>
+      {langameSyncNotice && (
+        <div
+          className={cn(
+            "mb-4 flex items-center justify-between rounded-xl border px-3.5 py-2 text-xs font-medium",
+            langameSyncNotice.ok
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-rose-200 bg-rose-50 text-rose-800",
+          )}
+        >
+          <span>{langameSyncNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setLangameSyncNotice(null)}
+            className="ml-3 text-current opacity-60 hover:opacity-100"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <SummaryGrid
           totalRevenue={totalRevenue}
           totals={totals}
