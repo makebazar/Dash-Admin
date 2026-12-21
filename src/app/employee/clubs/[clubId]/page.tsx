@@ -848,7 +848,10 @@ export default function EmployeeClubPage({
     // Если SmartShell включён — предзагружаем данные смены перед открытием wizard
     if (normalizedInventorySettings.smartshell_integration_enabled && activeShift?.id) {
       try {
-        const ssRes = await fetch(`/api/employee/clubs/${clubId}/smartshell-shift-data`, { cache: "no-store" });
+        const ssRes = await fetch(
+          `/api/employee/clubs/${clubId}/smartshell-shift-data?shiftId=${encodeURIComponent(activeShift.id)}&_t=${Date.now()}`,
+          { cache: "no-store" },
+        );
         const ssData = await ssRes.json();
         if (ssData.enabled && ssData.reportData) {
           const data = { reportData: ssData.reportData, fieldMapping: ssData.fieldMapping || {} };

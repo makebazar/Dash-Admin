@@ -332,7 +332,6 @@ export async function getHandoverSourceCandidatesTerminal(
     const shift = await getShiftForTerminal(clubId, shiftId);
     const client = await getClient();
     try {
-      const referenceTime = new Date().toISOString();
       const currentShiftUserId = shift.user_id ? String(shift.user_id) : null;
       const res = await client.query(
         `
@@ -344,7 +343,7 @@ export async function getHandoverSourceCandidatesTerminal(
               s.check_out,
               s.shift_type,
               CASE
-                  WHEN $4::text IS NOT NULL AND s.user_id::text = $4::text THEN true
+                  WHEN $3::text IS NOT NULL AND s.user_id::text = $3::text THEN true
                   ELSE false
               END as is_self_handover,
               EXISTS (
@@ -356,14 +355,13 @@ export async function getHandoverSourceCandidatesTerminal(
           WHERE s.club_id = $1
             AND s.id <> $2
             AND s.check_out IS NOT NULL
-            AND s.check_out <= $3
           ORDER BY
               s.check_out DESC,
               s.check_in DESC,
               s.id DESC
-          LIMIT 4
+          LIMIT 6
           `,
-        [clubId, shiftId, referenceTime, currentShiftUserId],
+        [clubId, shiftId, currentShiftUserId],
       );
 
       const data = res.rows.map((row: any) => ({

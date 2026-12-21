@@ -210,7 +210,6 @@ export async function getHandoverSourceCandidates(
       shiftId,
       new Date(shift.check_in).toISOString(),
     );
-    const referenceTime = new Date().toISOString();
     const currentShiftUserId = shift.user_id ? String(shift.user_id) : null;
     const res = await client.query(
       `
@@ -221,7 +220,7 @@ export async function getHandoverSourceCandidates(
                 s.check_in,
                 s.check_out,
                 CASE
-                    WHEN $4::text IS NOT NULL AND s.user_id::text = $4::text THEN true
+                    WHEN $3::text IS NOT NULL AND s.user_id::text = $3::text THEN true
                     ELSE false
                 END as is_self_handover
             FROM shifts s
@@ -229,10 +228,9 @@ export async function getHandoverSourceCandidates(
             WHERE s.club_id = $1
               AND s.id <> $2
               AND s.check_out IS NOT NULL
-              AND s.check_out <= $3
             ORDER BY
                 CASE
-                    WHEN $4::text IS NOT NULL AND s.user_id::text = $4::text THEN 1
+                    WHEN $3::text IS NOT NULL AND s.user_id::text = $3::text THEN 1
                     ELSE 0
                 END ASC,
                 s.check_out DESC,
@@ -240,7 +238,7 @@ export async function getHandoverSourceCandidates(
                 s.id DESC
             LIMIT 20
             `,
-      [clubId, shiftId, referenceTime, currentShiftUserId],
+      [clubId, shiftId, currentShiftUserId],
     );
 
     return res.rows.map((row: any) => ({

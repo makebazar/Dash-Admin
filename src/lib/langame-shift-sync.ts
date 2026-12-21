@@ -122,11 +122,16 @@ export async function getLangameFieldMapping(clubId: number): Promise<Record<str
 }
 
 /**
- * Fetches the current open LANGAME shift (or most recently closed within 2h if admin
- * closed LANGAME right before closing DashAdmin) and its full archive summary.
+ * Fetches a specific LANGAME shift archive if `pinnedLangameShiftId` is already known,
+ * OR resolves the matching LANGAME shift for a DashAdmin shift (avoiding already-bound IDs
+ * so overlapping shift handovers never overwrite the outgoing shift with the new empty shift).
  */
 export async function fetchActiveLangameShiftArchive(
   clubId: number,
+  options?: {
+    pinnedLangameShiftId?: number | null;
+    excludeLangameShiftIds?: Set<number>;
+  },
 ): Promise<{ shift: LangameShiftMeta; item: Record<string, any> } | null> {
   const settings = await getClubLangameSettings(clubId);
   if (!settings.enabled || !settings.mcpUrl || !settings.bearerToken) return null;
@@ -134,6 +139,27 @@ export async function fetchActiveLangameShiftArchive(
   const client = new LangameMcpClient(settings.mcpUrl, settings.bearerToken);
   const lgClubId = settings.langameClubId || 1;
 
+  // 1. If this DashAdmin shift is already pinned to a specific LANGAME shift ID,
+  //    ALWAYS fetch that exact shift ID (even if a newer shift was already opened in LANGAME!)
+  if (options?.pinnedLangameShiftId && Number.isFinite(options.pinnedLangameShiftId)) {
+    const pinnedId = Number(options.pinnedLangameShiftId);
+    const archRes = await client.callRoute("GET /reports/working_shift/{workingShift}/archive", {
+      path: { workingShift: pinnedId },
+    });
+    const item = archRes?.item;
+    if (item && typeof item === "object") {
+      return {
+        shift: {
+          id: pinnedId,
+          club_id: lgClubId,
+          status: item.is_closed ? "closed" : "open",
+        },
+        item,
+      };
+    }
+  }
+
+  // 2. Otherwise discover from working_shift/list
   const listRes = await client.callRoute("GET /reports/working_shift/list", {});
   const rows: any[] = Array.isArray(listRes?.data)
     ? listRes.data
@@ -145,10 +171,16 @@ export async function fetchActiveLangameShiftArchive(
   const pool = clubRows.length > 0 ? clubRows : rows;
   if (pool.length === 0) return null;
 
-  // Prefer open shift; fallback to most recently closed within 3h (handles timezone + closing gap)
-  let target = pool.find((r) => String(r?.status || "").toLowerCase() === "open");
+  const excluded = options?.excludeLangameShiftIds;
+  const available = excluded && excluded.size > 0
+    ? pool.filter((r) => !excluded.has(Number(r?.id)))
+    : pool;
+  const candidates = available.length > 0 ? available : pool;
+
+  // Prefer open shift; fallback to most recently closed within 6h (handles timezone + closing gap)
+  let target = candidates.find((r) => String(r?.status || "").toLowerCase() === "open");
   if (!target) {
-    const latest = pool[0];
+    const latest = candidates[0];
     const stopMs = parseLangameDate(latest?.date_stop);
     if (stopMs && Math.abs(Date.now() - stopMs) <= 6 * 3600_000) {
       target = latest;
@@ -191,6 +223,8 @@ export async function buildReportDataFromLangame(
     langame_shift_id: shift.id,
     synced_from_langame: true,
     langame_synced_at: new Date().toISOString(),
+    cash_on_start: values.start_sum,
+    receipts_count: values.receipts_count,
   };
 
   for (const [metricKey, sourceKey] of Object.entries(fieldMapping)) {
@@ -203,17 +237,65 @@ export async function buildReportDataFromLangame(
 }
 
 /**
- * Syncs live LANGAME shift metrics directly into the club's currently ACTIVE shift in DashAdmin.
- * Safe to run every 30 minutes via cron and on-demand when an employee opens the closing wizard.
+ * Syncs live LANGAME shift metrics into a specific DashAdmin shift (if `targetShiftId` is passed)
+ * or into the club's currently ACTIVE shift(s).
+ * Pins each DashAdmin shift to its own `langame_shift_id` so overlapping shift handovers
+ * NEVER overwrite the closing shift with a newly opened empty shift.
  */
-export async function syncLangameActiveShift(clubId: number): Promise<LangameShiftSyncResult> {
+export async function syncLangameActiveShift(
+  clubId: number,
+  targetShiftId?: string | null,
+): Promise<LangameShiftSyncResult> {
   const syncedAt = new Date().toISOString();
-  const fetched = await fetchActiveLangameShiftArchive(clubId);
+
+  // Load target shift (or latest ACTIVE shift) + any other recent shifts' pinned langame_shift_id
+  const activeRes = targetShiftId
+    ? await query(
+        `SELECT id, report_data, cash_income, card_income, expenses, status
+         FROM shifts
+         WHERE club_id = $1 AND id = $2
+         LIMIT 1`,
+        [clubId, targetShiftId],
+      )
+    : await query(
+        `SELECT id, report_data, cash_income, card_income, expenses, status
+         FROM shifts
+         WHERE club_id = $1 AND status = 'ACTIVE' AND check_out IS NULL
+         ORDER BY check_in DESC
+         LIMIT 1`,
+        [clubId],
+      );
+
+  const activeShift = activeRes.rows[0] || null;
+  const existingData = activeShift ? parseReportData(activeShift.report_data) : {};
+  const pinnedId = Number(existingData.langame_shift_id);
+  const pinnedLangameShiftId = Number.isFinite(pinnedId) && pinnedId > 0 ? pinnedId : null;
+
+  // Collect langame_shift_ids already bound to OTHER recent shifts in this club
+  const boundRes = await query(
+    `SELECT id, (report_data->>'langame_shift_id') as lg_id
+     FROM shifts
+     WHERE club_id = $1
+       AND report_data->>'langame_shift_id' IS NOT NULL
+       AND check_in >= NOW() - interval '48 hours'`,
+    [clubId],
+  );
+  const excludeLangameShiftIds = new Set<number>();
+  for (const r of boundRes.rows) {
+    if (activeShift && String(r.id) === String(activeShift.id)) continue;
+    const n = Number(r.lg_id);
+    if (Number.isFinite(n) && n > 0) excludeLangameShiftIds.add(n);
+  }
+
+  const fetched = await fetchActiveLangameShiftArchive(clubId, {
+    pinnedLangameShiftId,
+    excludeLangameShiftIds,
+  });
   if (!fetched) {
     return {
       synced: false,
-      langameShiftId: null,
-      dbShiftId: null,
+      langameShiftId: pinnedLangameShiftId,
+      dbShiftId: activeShift ? String(activeShift.id) : null,
       reportData: null,
       fieldMapping: {},
       syncedAt,
@@ -227,17 +309,7 @@ export async function syncLangameActiveShift(clubId: number): Promise<LangameShi
     fetched.item,
   );
 
-  // Find currently ACTIVE shift in DashAdmin for this club
-  const activeRes = await query(
-    `SELECT id, report_data, cash_income, card_income, expenses
-     FROM shifts
-     WHERE club_id = $1 AND status = 'ACTIVE' AND check_out IS NULL
-     ORDER BY check_in DESC
-     LIMIT 1`,
-    [clubId],
-  );
-
-  if (activeRes.rows.length === 0) {
+  if (!activeShift) {
     return {
       synced: true,
       langameShiftId: fetched.shift.id,
@@ -249,8 +321,19 @@ export async function syncLangameActiveShift(clubId: number): Promise<LangameShi
     };
   }
 
-  const activeShift = activeRes.rows[0];
-  const existingData = parseReportData(activeShift.report_data);
+  // Never overwrite an already CLOSED shift
+  if (activeShift.status === "CLOSED") {
+    return {
+      synced: true,
+      langameShiftId: fetched.shift.id,
+      dbShiftId: String(activeShift.id),
+      reportData: mappedData,
+      fieldMapping,
+      syncedAt,
+      message: `Данные из LANGAME #${fetched.shift.id} получены (смена уже закрыта)`,
+    };
+  }
+
   const mergedData: Record<string, any> = {
     ...existingData,
     ...mappedData,

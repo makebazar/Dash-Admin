@@ -347,6 +347,15 @@ export default function HandoverTerminalPage() {
     return () => clearInterval(interval);
   }, [isDesktop, step, isLoading, fetchData, blockDesktop]);
 
+  // Auto-refresh handover source shifts on SETUP step so freshly closed shifts appear immediately
+  useEffect(() => {
+    if (snapshotType !== "OPEN" || step !== "SETUP" || isLoading) return;
+    const interval = setInterval(() => {
+      fetchData(true);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [snapshotType, step, isLoading, fetchData]);
+
   // Save to localStorage
   useEffect(() => {
     if (isLoading) return;

@@ -147,7 +147,9 @@ export function ShiftClosingWizard({
 
   useEffect(() => {
     if (isOpen && clubId) {
-      fetch(`/api/employee/clubs/${clubId}/smartshell-shift-data?_t=${Date.now()}`, {
+      const qs = new URLSearchParams({ _t: String(Date.now()) });
+      if (activeShiftId) qs.set("shiftId", String(activeShiftId));
+      fetch(`/api/employee/clubs/${clubId}/smartshell-shift-data?${qs.toString()}`, {
         cache: "no-store",
       })
         .then((r) => r.json())
@@ -162,7 +164,7 @@ export function ShiftClosingWizard({
         })
         .catch(console.error);
     }
-  }, [isOpen, clubId]);
+  }, [isOpen, clubId, activeShiftId]);
 
   useEffect(() => {
     if (!isOpen || !activeShiftId) return;
@@ -422,7 +424,7 @@ export function ShiftClosingWizard({
                           ssSource === "money.sum.cash" ||
                           ssSource === "nal" ||
                           ssSource === "income_nal";
-                        const isLocked = Boolean(ssSource) && !isCashField;
+                        const isLocked = Boolean(ssSource) && !isCashField && !isLangameProvider;
                         // Значение из POS для показа hint рядом с cash полем
                         const ssHintValue = isCashField
                           ? currentSsData?.reportData?.[field.metric_key] ?? currentSsData?.reportData?.["cash_income"]
@@ -434,12 +436,12 @@ export function ShiftClosingWizard({
                               {field.is_required && (
                                 <span className="text-emerald-500">*</span>
                               )}
-                              {isLocked && (
+                              {Boolean(ssSource) && !isCashField && (
                                 <span className="text-[9px] text-emerald-600 font-bold bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full">{providerLabel}</span>
                               )}
                               {isCashField && (
                                 <span className="text-[9px] text-amber-500 font-bold bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-full">
-                                  {isLangameProvider ? "Предзагружено · проверьте" : "Пересчитайте вручную"}
+                                  {isLangameProvider ? "Предзагружено · можно править" : "Пересчитайте вручную"}
                                 </span>
                               )}
                             </Label>
@@ -492,20 +494,25 @@ export function ShiftClosingWizard({
                     <div className="flex items-center gap-3 px-1">
                       <span className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.3em]">
                         {currentSsData?.reportData
-                          ? "Сверка наличных (SmartShell)"
+                          ? `Сверка наличных (${providerLabel})`
                           : "Сверка кассы"}
                       </span>
                       <div className="h-px flex-1 bg-zinc-800" />
                     </div>
                     <div className="bg-zinc-900 rounded-[2.5rem] border border-zinc-800 overflow-hidden shadow-xl">
                       {(() => {
-                        const isSmartShell = Boolean(currentSsData?.reportData);
-                        if (isSmartShell) {
+                        const isPosSynced = Boolean(currentSsData?.reportData);
+                        if (isPosSynced) {
                           const cashKey =
                             Object.keys(currentSsData?.fieldMapping || {}).find(
-                              (k) =>
-                                currentSsData?.fieldMapping[k] ===
-                                "money.sum.cash",
+                              (k) => {
+                                const src = currentSsData?.fieldMapping[k];
+                                return (
+                                  src === "money.sum.cash" ||
+                                  src === "nal" ||
+                                  src === "income_nal"
+                                );
+                              },
                             ) || "cash_income";
 
                           const enteredCash = Number(
@@ -538,7 +545,7 @@ export function ShiftClosingWizard({
                                 </div>
                                 <div className="space-y-2">
                                   <span className="text-[10px] font-black uppercase text-zinc-500 tracking-widest leading-none">
-                                    По SmartShell
+                                    По {providerLabel}
                                   </span>
                                   <div className="text-2xl font-black text-emerald-400 italic">
                                     {expectedCash.toLocaleString()} ₽
@@ -607,7 +614,7 @@ export function ShiftClosingWizard({
                                           : "Недостача наличных"}
                                     </div>
                                     <div className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest mt-0.5">
-                                      Разница между фактом и учётом SmartShell
+                                      Разница между фактом и учётом {providerLabel}
                                     </div>
                                   </div>
                                 </div>
@@ -906,12 +913,12 @@ export function ShiftClosingWizard({
                           ssSource === "money.sum.cash" ||
                           ssSource === "nal" ||
                           ssSource === "income_nal";
-                        const isLocked = Boolean(ssSource) && !isCashField;
+                        const isLocked = Boolean(ssSource) && !isCashField && !isLangameProvider;
                         return (
                           <div key={idx} className="space-y-2 group">
                             <Label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest ml-1 group-focus-within:text-emerald-500 transition-colors flex items-center gap-2">
                               {field.custom_label || field.metric_key}
-                              {isLocked && (
+                              {Boolean(ssSource) && !isCashField && (
                                 <span className="text-[9px] text-emerald-600 font-bold bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full">
                                   {providerLabel}
                                 </span>

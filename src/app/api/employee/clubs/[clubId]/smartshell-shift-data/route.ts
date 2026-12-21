@@ -13,7 +13,7 @@ import { normalizeInventorySettings } from "@/lib/inventory-settings";
  * Если SmartShell не настроен или недоступен — возвращает { enabled: false }.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ clubId: string }> }
 ) {
   try {
@@ -22,6 +22,7 @@ export async function GET(
 
     const { clubId } = await params;
     const clubIdInt = parseInt(clubId, 10);
+    const shiftIdParam = new URL(request.url).searchParams.get("shiftId");
 
     // Проверяем доступ сотрудника
     const access = await query(
@@ -45,7 +46,7 @@ export async function GET(
           const { syncLangameActiveShift, getLangameFieldMapping } = await import("@/lib/langame-shift-sync");
           const { parseReportData } = await import("@/lib/shift-metrics");
           try {
-            const synced = await syncLangameActiveShift(clubIdInt);
+            const synced = await syncLangameActiveShift(clubIdInt, shiftIdParam);
             if (synced.synced && synced.reportData) {
               return NextResponse.json({
                 enabled: true,
@@ -58,14 +59,19 @@ export async function GET(
             console.warn("[LANGAME] live shift sync warning, using cached active shift:", lgErr?.message);
           }
 
-          // Fallback to last 30-min synced data stored on the active shift
+          // Fallback to last 30-min synced data stored on the target/active shift
           const [activeRes, fieldMapping] = await Promise.all([
-            query(
-              `SELECT report_data FROM shifts
-               WHERE club_id = $1 AND status = 'ACTIVE' AND check_out IS NULL
-               ORDER BY check_in DESC LIMIT 1`,
-              [clubIdInt],
-            ),
+            shiftIdParam
+              ? query(
+                  `SELECT report_data FROM shifts WHERE club_id = $1 AND id = $2 LIMIT 1`,
+                  [clubIdInt, shiftIdParam],
+                )
+              : query(
+                  `SELECT report_data FROM shifts
+                   WHERE club_id = $1 AND status = 'ACTIVE' AND check_out IS NULL
+                   ORDER BY check_in DESC LIMIT 1`,
+                  [clubIdInt],
+                ),
             getLangameFieldMapping(clubIdInt),
           ]);
           const cached = parseReportData(activeRes.rows[0]?.report_data);
