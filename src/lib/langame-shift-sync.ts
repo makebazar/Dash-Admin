@@ -121,6 +121,58 @@ export async function getLangameFieldMapping(clubId: number): Promise<Record<str
   }
 }
 
+function parseLangameOpDateTime(dateStr: unknown, timeStr: unknown): number | null {
+  const d = String(dateStr || "").trim();
+  const t = String(timeStr || "00:00:00").trim();
+  const dm = d.match(/^(\d{2})\.(\d{2})\.(\d{2,4})$/);
+  if (!dm) return null;
+  const yr = Number(dm[3]) < 100 ? 2000 + Number(dm[3]) : Number(dm[3]);
+  const [H, M, S] = t.split(":").map(Number);
+  const dt = new Date(yr, Number(dm[2]) - 1, Number(dm[1]), H || 0, M || 0, S || 0);
+  return Number.isNaN(dt.getTime()) ? null : dt.getTime();
+}
+
+/**
+ * Counts exact unique fiscal receipts (`fiscal_number`) from `GET /all_operations_log/table`
+ * within the shift's `[date_start, date_stop]` window.
+ * Unlike `working_shift/archive` (which groups bar items by SKU and online payments by provider),
+ * `all_operations_log/table` contains every fiscalized cashbox + online/SBP receipt.
+ */
+async function countFiscalReceiptsForShift(
+  client: LangameMcpClient,
+  shift: LangameShiftMeta,
+): Promise<number | null> {
+  const startMs = parseLangameDate(shift.date_start);
+  if (!startMs) return null;
+  // Allow +59s on stop time since date_stop has minute precision ("19:57")
+  const stopMs = shift.date_stop
+    ? (parseLangameDate(shift.date_stop) ?? Date.now()) + 59_000
+    : Date.now() + 12 * 3600_000;
+
+  try {
+    const uniqueFiscal = new Set<string>();
+    for (let page = 1; page <= 10; page++) {
+      const res = await client.callRoute("GET /all_operations_log/table", {
+        query: { page, onpage: 100 },
+      });
+      const items: any[] = Array.isArray(res?.items) ? res.items : [];
+      for (const it of items) {
+        if (!it?.fiscal_number) continue;
+        const ms = parseLangameOpDateTime(it.date, it.time);
+        if (ms !== null && ms >= startMs && ms <= stopMs) {
+          uniqueFiscal.add(String(it.fiscal_number));
+        }
+      }
+      const lastPage = Number(res?.pagination?.last_page || 1);
+      if (page >= lastPage || items.length === 0) break;
+    }
+    return uniqueFiscal.size;
+  } catch (e) {
+    console.warn("[LANGAME Shift Sync] fiscal receipts count fallback:", e);
+    return null;
+  }
+}
+
 /**
  * Fetches a specific LANGAME shift archive if `pinnedLangameShiftId` is already known,
  * OR resolves the matching LANGAME shift for a DashAdmin shift (avoiding already-bound IDs
@@ -132,41 +184,50 @@ export async function fetchActiveLangameShiftArchive(
     pinnedLangameShiftId?: number | null;
     excludeLangameShiftIds?: Set<number>;
   },
-): Promise<{ shift: LangameShiftMeta; item: Record<string, any> } | null> {
+): Promise<{ shift: LangameShiftMeta; item: Record<string, any>; fiscalReceiptsCount: number | null } | null> {
   const settings = await getClubLangameSettings(clubId);
   if (!settings.enabled || !settings.mcpUrl || !settings.bearerToken) return null;
 
   const client = new LangameMcpClient(settings.mcpUrl, settings.bearerToken);
   const lgClubId = settings.langameClubId || 1;
 
+  // Fetch recent shifts list (gives us date_start / date_stop / status for both pinned & discovery)
+  let rows: any[] = [];
+  try {
+    const listRes = await client.callRoute("GET /reports/working_shift/list", {});
+    rows = Array.isArray(listRes?.data)
+      ? listRes.data
+      : Array.isArray(listRes?.items)
+        ? listRes.items
+        : [];
+  } catch {
+    rows = [];
+  }
+
   // 1. If this DashAdmin shift is already pinned to a specific LANGAME shift ID,
   //    ALWAYS fetch that exact shift ID (even if a newer shift was already opened in LANGAME!)
   if (options?.pinnedLangameShiftId && Number.isFinite(options.pinnedLangameShiftId)) {
     const pinnedId = Number(options.pinnedLangameShiftId);
+    const metaRow = rows.find((r) => Number(r?.id) === pinnedId);
     const archRes = await client.callRoute("GET /reports/working_shift/{workingShift}/archive", {
       path: { workingShift: pinnedId },
     });
     const item = archRes?.item;
     if (item && typeof item === "object") {
-      return {
-        shift: {
-          id: pinnedId,
-          club_id: lgClubId,
-          status: item.is_closed ? "closed" : "open",
-        },
-        item,
+      const shift: LangameShiftMeta = {
+        id: pinnedId,
+        club_id: Number(metaRow?.club_id || lgClubId),
+        admin_name: metaRow?.admin_name ? String(metaRow.admin_name) : undefined,
+        date_start: metaRow?.date_start ? String(metaRow.date_start) : undefined,
+        date_stop: metaRow?.date_stop ? String(metaRow.date_stop) : null,
+        status: metaRow?.status ? String(metaRow.status) : item.is_closed ? "closed" : "open",
       };
+      const fiscalReceiptsCount = await countFiscalReceiptsForShift(client, shift);
+      return { shift, item, fiscalReceiptsCount };
     }
   }
 
   // 2. Otherwise discover from working_shift/list
-  const listRes = await client.callRoute("GET /reports/working_shift/list", {});
-  const rows: any[] = Array.isArray(listRes?.data)
-    ? listRes.data
-    : Array.isArray(listRes?.items)
-      ? listRes.items
-      : [];
-
   const clubRows = rows.filter((r) => Number(r?.club_id) === Number(lgClubId));
   const pool = clubRows.length > 0 ? clubRows : rows;
   if (pool.length === 0) return null;
@@ -194,17 +255,17 @@ export async function fetchActiveLangameShiftArchive(
   const item = archRes?.item;
   if (!item || typeof item !== "object") return null;
 
-  return {
-    shift: {
-      id: Number(target.id),
-      club_id: Number(target.club_id || lgClubId),
-      admin_name: target.admin_name ? String(target.admin_name) : undefined,
-      date_start: target.date_start ? String(target.date_start) : undefined,
-      date_stop: target.date_stop ? String(target.date_stop) : null,
-      status: target.status ? String(target.status) : undefined,
-    },
-    item,
+  const shift: LangameShiftMeta = {
+    id: Number(target.id),
+    club_id: Number(target.club_id || lgClubId),
+    admin_name: target.admin_name ? String(target.admin_name) : undefined,
+    date_start: target.date_start ? String(target.date_start) : undefined,
+    date_stop: target.date_stop ? String(target.date_stop) : null,
+    status: target.status ? String(target.status) : undefined,
   };
+  const fiscalReceiptsCount = await countFiscalReceiptsForShift(client, shift);
+
+  return { shift, item, fiscalReceiptsCount };
 }
 
 /**
@@ -215,8 +276,12 @@ export async function buildReportDataFromLangame(
   clubId: number,
   shift: LangameShiftMeta,
   archiveItem: Record<string, any>,
+  fiscalReceiptsCount?: number | null,
 ): Promise<{ reportData: Record<string, any>; fieldMapping: Record<string, string> }> {
   const values = extractLangameShiftValues(archiveItem);
+  if (typeof fiscalReceiptsCount === "number" && Number.isFinite(fiscalReceiptsCount)) {
+    values.receipts_count = fiscalReceiptsCount;
+  }
   const fieldMapping = await getLangameFieldMapping(clubId);
 
   const reportData: Record<string, any> = {
@@ -307,6 +372,7 @@ export async function syncLangameActiveShift(
     clubId,
     fetched.shift,
     fetched.item,
+    fetched.fiscalReceiptsCount,
   );
 
   if (!activeShift) {
