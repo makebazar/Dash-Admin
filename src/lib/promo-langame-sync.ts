@@ -290,11 +290,14 @@ export async function syncLangamePaymentsForPromo(
           const playerId: string = playerRes.rows[0].id;
           const limitGroupId: string | null = playerRes.rows[0].limit_group_id || null;
 
-          // Strictly respect accrual_rules & group_amounts for tickets,
-          // but still record real-money topups for monthlyTopups limit and active_boost_percent!
+          // Strictly respect accrual_rules & group_amounts — skip topups below threshold
           const topupTickets = Math.floor(
             calculateTicketsForAmount(realRubles, promoSettings, limitGroupId)
           );
+          if (topupTickets <= 0) {
+            skippedCount++;
+            continue;
+          }
 
           try {
             await dbClient.query("BEGIN");
@@ -339,9 +342,7 @@ export async function syncLangamePaymentsForPromo(
             }
 
             const { netTickets: finalTopupTickets, deducted: debtDeducted } =
-              topupTickets > 0
-                ? await applyRefundTicketDebt(dbClient, clubId, playerId, topupTickets)
-                : { netTickets: 0, deducted: 0 };
+              await applyRefundTicketDebt(dbClient, clubId, playerId, topupTickets);
 
             const histRes = await dbClient.query(
               `INSERT INTO promo_history (player_id, club_id, game_type, prize_id, result_data)
