@@ -18,15 +18,24 @@ export async function GET(request: Request) {
     );
     const cases = casesRes.rows;
 
-    for (const c of cases) {
+    if (cases.length > 0) {
+      const caseIds = cases.map((c: any) => c.id);
       const itemsRes = await query(
-        `SELECT id, name, description, reward_type, reward_value, bar_product_id, bar_category_id, club_service_id, image_url, weight, is_rare 
+        `SELECT id, case_id, name, description, reward_type, reward_value, bar_product_id, bar_category_id, club_service_id, image_url, weight, is_rare 
          FROM promo_case_items 
-         WHERE case_id = $1 
+         WHERE case_id = ANY($1::int[]) 
          ORDER BY id ASC`,
-        [c.id]
+        [caseIds]
       );
-      c.items = itemsRes.rows;
+      const itemsByCase = new Map<number, any[]>();
+      for (const item of itemsRes.rows) {
+        const list = itemsByCase.get(item.case_id) || [];
+        list.push(item);
+        itemsByCase.set(item.case_id, list);
+      }
+      for (const c of cases) {
+        c.items = itemsByCase.get(c.id) || [];
+      }
     }
 
     return NextResponse.json({ cases });
@@ -81,6 +90,10 @@ export async function POST(request: Request) {
     }
 
     const price = parseFloat(caseData.price_bonus);
+    if (!Number.isFinite(price) || price < 0) {
+      await client.query("ROLLBACK");
+      return NextResponse.json({ error: "Invalid case price configuration" }, { status: 400 });
+    }
     if (balance < price) {
       await client.query("ROLLBACK");
       return NextResponse.json({ error: "Insufficient bonus balance" }, { status: 400 });

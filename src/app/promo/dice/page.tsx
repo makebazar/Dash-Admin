@@ -631,17 +631,13 @@ export default function BowlPhysicsDice() {
       startTime: performance.now(),
       settledFrames: 0,
       nudges: 0,
-      onSettled: async (d1: number, d2: number) => {
-        const sum = d1 + d2;
-        setResult({ d1, d2, sum });
-
+      onSettled: async (_d1: number, _d2: number) => {
         try {
           const response = await fetch("/api/promo/play", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               gameType: "dice",
-              diceRoll: { d1, d2 },
             }),
           });
 
@@ -649,6 +645,9 @@ export default function BowlPhysicsDice() {
           if (!response.ok || !data.success) {
             throw new Error(data.error || "Ошибка сервера");
           }
+
+          const serverRoll = data.diceResult || { d1: _d1, d2: _d2, sum: _d1 + _d2 };
+          setResult(serverRoll);
 
           const spent = data.ticketsSpent || ticketCost;
           setTickets((prev) => Math.max(0, prev - spent));
@@ -664,7 +663,7 @@ export default function BowlPhysicsDice() {
             setWonPrizeData({
               prize: data.prize,
               info: prizeInfo,
-              roll: { d1, d2, sum },
+              roll: serverRoll,
             });
             playWinSound();
 

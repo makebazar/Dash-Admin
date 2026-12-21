@@ -290,17 +290,32 @@ export async function syncLangamePaymentsForPromo(
           const playerId: string = playerRes.rows[0].id;
           const limitGroupId: string | null = playerRes.rows[0].limit_group_id || null;
 
-          // Strictly respect accrual_rules & group_amounts
+          // Strictly respect accrual_rules & group_amounts for tickets,
+          // but still record real-money topups for monthlyTopups limit and active_boost_percent!
           const topupTickets = Math.floor(
             calculateTicketsForAmount(realRubles, promoSettings, limitGroupId)
           );
-          if (topupTickets <= 0) {
-            skippedCount++;
-            continue;
-          }
 
           try {
             await dbClient.query("BEGIN");
+
+            // Serialize concurrent syncs for the same club + langame_balance_id
+            await dbClient.query(
+              `SELECT pg_advisory_xact_lock(hashtext($1))`,
+              [`langame_topup:${clubId}:${balanceId}`]
+            );
+
+            const dupCheckInTx = await dbClient.query(
+              `SELECT id FROM promo_history
+               WHERE club_id = $1 AND result_data->>'langame_balance_id' = $2
+               LIMIT 1`,
+              [clubId, balanceId]
+            );
+            if (dupCheckInTx.rows.length > 0) {
+              await dbClient.query("ROLLBACK");
+              skippedCount++;
+              continue;
+            }
 
             const balRes = await dbClient.query(
               `INSERT INTO promo_player_balances (player_id, club_id)
@@ -312,7 +327,7 @@ export async function syncLangamePaymentsForPromo(
             const activeBoostPercent = parseInt(balRes.rows[0]?.active_boost_percent || 0, 10);
 
             if (activeBoostPercent > 0) {
-              const extraLimit = (realRubles * activeBoostPercent) / 100;
+              const extraLimit = Math.round(((realRubles * activeBoostPercent) / 100) * 100) / 100;
               await dbClient.query(
                 `UPDATE promo_player_balances
                  SET extra_withdraw_limit = COALESCE(extra_withdraw_limit, 0) + $1,
@@ -324,7 +339,9 @@ export async function syncLangamePaymentsForPromo(
             }
 
             const { netTickets: finalTopupTickets, deducted: debtDeducted } =
-              await applyRefundTicketDebt(dbClient, clubId, playerId, topupTickets);
+              topupTickets > 0
+                ? await applyRefundTicketDebt(dbClient, clubId, playerId, topupTickets)
+                : { netTickets: 0, deducted: 0 };
 
             const histRes = await dbClient.query(
               `INSERT INTO promo_history (player_id, club_id, game_type, prize_id, result_data)

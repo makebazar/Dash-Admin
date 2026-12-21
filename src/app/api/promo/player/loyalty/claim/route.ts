@@ -110,7 +110,8 @@ export async function POST(request: Request) {
       const progressRes = await client.query(
         `SELECT program_id, current_count
          FROM promo_package_progress
-         WHERE player_id = $1::uuid AND club_id = $2::int`,
+         WHERE player_id = $1::uuid AND club_id = $2::int
+         FOR UPDATE`,
         [playerId, activeClubId]
       );
 

@@ -16,6 +16,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Missing parameters" }, { status: 400 });
     }
 
+    try {
+      const { requireClubApiAccess } = await import("@/lib/club-api-access");
+      await requireClubApiAccess(String(clubId));
+    } catch (e: any) {
+      return NextResponse.json(
+        { error: e.message || "Forbidden" },
+        { status: e.status || 403 }
+      );
+    }
+
     client = await getClient();
     await client.query("BEGIN");
 
@@ -89,6 +99,7 @@ export async function POST(request: Request) {
     );
 
     // 4. Cancel queue item if it was activated
+    let shouldNotifyQueue = false;
     if (invItem.status === "activated") {
       await client.query(
         `UPDATE promo_prize_queue 
@@ -96,14 +107,14 @@ export async function POST(request: Request) {
          WHERE inventory_item_id = $2`,
         [userId, inventoryId]
       );
-      await query(`SELECT pg_notify('promo_queue_updates', $1)`, [parseInt(clubId)]);
+      shouldNotifyQueue = true;
     }
 
     // 5. Refund the cost back to the player's balance
     if (refundCost > 0) {
       await client.query(
         `UPDATE promo_player_balances 
-         SET bonus_balance = bonus_balance + $1, updated_at = NOW() 
+         SET bonus_balance = COALESCE(bonus_balance, 0) + $1, updated_at = NOW() 
          WHERE player_id = $2 AND club_id = $3`,
         [refundCost, invItem.player_id, parseInt(clubId)]
       );
@@ -126,6 +137,10 @@ export async function POST(request: Request) {
     }
 
     await client.query("COMMIT");
+
+    if (shouldNotifyQueue) {
+      await query(`SELECT pg_notify('promo_queue_updates', $1)`, [parseInt(clubId)]);
+    }
 
     // SSE notification
     try {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { query, getClient } from "@/db";
 import { cookies } from "next/headers";
 
@@ -13,7 +14,6 @@ export async function POST(request: Request) {
       availableCodes,
       selectedWire,
       availableWires,
-      diceRoll,
     } = await request.json();
     const cookieStore = await cookies();
     const playerId = cookieStore.get("promo_player_id")?.value;
@@ -21,6 +21,13 @@ export async function POST(request: Request) {
 
     if (!playerId || !activeClubId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (gameType === "safe" && !String(selectedCode || "").trim()) {
+      return NextResponse.json(
+        { error: "Необходимо выбрать код сейфа" },
+        { status: 400 },
+      );
     }
 
     await client.query("BEGIN");
@@ -58,14 +65,14 @@ export async function POST(request: Request) {
       );
     }
 
-    // Level requirements check removed
+    const ticketsNeeded = Math.max(1, parseInt(String(gameConfig.tickets_per_play || 1), 10) || 1);
 
-    const ticketsNeeded = gameConfig.tickets_per_play || 1;
-
+    // Spend expiring tickets first, skip locked to avoid concurrent contention
     const ticketsResult = await client.query(
       `SELECT id FROM promo_tickets
              WHERE player_id = $1 AND club_id = $2 AND status = 'available' AND (expires_at IS NULL OR expires_at > NOW())
-             LIMIT $3 FOR UPDATE`,
+             ORDER BY expires_at ASC NULLS LAST, created_at ASC
+             LIMIT $3 FOR UPDATE SKIP LOCKED`,
       [playerId, activeClubId, ticketsNeeded],
     );
 
@@ -104,24 +111,25 @@ export async function POST(request: Request) {
     let safeCodes: string[] = [];
 
     // Special logic for "Safe": Player must guess 1 of 6 unique codes
-    if (gameType === "safe" && selectedCode) {
+    if (gameType === "safe") {
+      const normalizedSelected = String(selectedCode).trim();
       const uniqueFromClient = Array.isArray(availableCodes)
-        ? Array.from(new Set(availableCodes.map((c: any) => String(c))))
+        ? Array.from(new Set(availableCodes.map((c: any) => String(c).trim()).filter(Boolean)))
         : [];
-      safeCodes = uniqueFromClient.includes(String(selectedCode))
+      safeCodes = uniqueFromClient.includes(normalizedSelected)
         ? [...uniqueFromClient]
-        : [String(selectedCode)];
+        : [normalizedSelected];
       while (safeCodes.length < 6) {
-        const candidate = String(Math.floor(1000 + Math.random() * 9000));
+        const candidate = String(crypto.randomInt(1000, 10000));
         if (!safeCodes.includes(candidate)) safeCodes.push(candidate);
       }
-      winningCode = safeCodes[Math.floor(Math.random() * safeCodes.length)];
-      isCodeCorrect = String(selectedCode) === String(winningCode);
+      winningCode = safeCodes[crypto.randomInt(0, safeCodes.length)];
+      isCodeCorrect = normalizedSelected === String(winningCode);
     }
 
     let wonPrize: any = null;
     let matchedSectorId: number | null = null;
-    const roll = Math.random() * 100;
+    const roll = (crypto.randomInt(0, 1_000_000) / 1_000_000) * 100;
     let cumulative = 0;
     let diceResult: {
       d1: number;
@@ -178,16 +186,9 @@ export async function POST(request: Request) {
       const prizes = prizesResult.rows;
 
       if (gameType === "dice") {
-        const rawD1 = Number(diceRoll?.d1);
-        const rawD2 = Number(diceRoll?.d2);
-        const d1 =
-          Number.isInteger(rawD1) && rawD1 >= 1 && rawD1 <= 6
-            ? rawD1
-            : Math.floor(Math.random() * 6) + 1;
-        const d2 =
-          Number.isInteger(rawD2) && rawD2 >= 1 && rawD2 <= 6
-            ? rawD2
-            : Math.floor(Math.random() * 6) + 1;
+        // Always generate dice server-side — never trust client-supplied diceRoll
+        const d1 = crypto.randomInt(1, 7);
+        const d2 = crypto.randomInt(1, 7);
         const sum = d1 + d2;
 
         diceResult = { d1, d2, sum };
