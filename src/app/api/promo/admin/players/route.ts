@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { query, queryClient } from "@/db";
 import { cookies } from "next/headers";
 import { switchKeyboardLayout } from "@/lib/search-layout";
+import {
+  calculateWithdrawLimit,
+  normalizeLimitGroupId,
+} from "@/lib/promo-withdraw-limit";
 
 export async function GET(request: Request) {
   try {
@@ -117,6 +121,11 @@ export async function GET(request: Request) {
           FROM promo_history
           WHERE player_id = p.id AND club_id = $1 AND game_type = 'BAR_BONUS_PURCHASE' AND ${withdrawDateFilter}
         ), 0) as monthly_withdrawn,
+        COALESCE((
+          SELECT SUM(COALESCE(extra_limit_used, 0))
+          FROM promo_prize_queue
+          WHERE player_id = p.id AND club_id = $1 AND status != 'canceled' AND ${withdrawDateFilter}
+        ), 0) as monthly_extra_withdrawn,
         (SELECT COUNT(*)::int FROM promo_tickets t WHERE t.player_id = p.id AND t.club_id = $1 AND t.status = 'available' AND (t.expires_at IS NULL OR t.expires_at > NOW())) as tickets_count,
         COALESCE((
           SELECT COUNT(*)::int
@@ -163,7 +172,7 @@ export async function GET(request: Request) {
         COALESCE((
           SELECT SUM((result_data->>'amount')::numeric)
           FROM promo_history
-          WHERE player_id = p.id AND club_id = $1 AND game_type IN ('TOPUP', 'SERVICE_AWARD')
+          WHERE player_id = p.id AND club_id = $1 AND (game_type ILIKE '%topup%' OR game_type IN ('pos_sale', 'SERVICE_AWARD'))
         ), 0) as total_deposited,
         COALESCE((
           SELECT SUM(withdraw_amount)
@@ -196,51 +205,24 @@ export async function GET(request: Request) {
       params,
     );
 
-    // Calculate remaining limits in JS
-    const playersWithLimits = result.rows.map(row => {
-      let t1 = 1000;
-      let t2 = 3000;
-      let t3 = 5000;
-
-      const limit_group_id = row.limit_group_id;
-      if (limit_group_id && promoSettings.limit_groups && Array.isArray(promoSettings.limit_groups)) {
-        const group = promoSettings.limit_groups.find((g: any) => g.id === limit_group_id);
-        if (group) {
-          t1 = parseFloat(group.t1) || 0;
-          t2 = parseFloat(group.t2) || 0;
-          t3 = parseFloat(group.t3) || 0;
-        }
-      }
-
-      const monthlyTopups = parseFloat(row.monthly_topups || 0);
-
-      let basePercent = 30;
-      if (monthlyTopups > t3) {
-        basePercent = 90;
-      } else if (monthlyTopups > t2) {
-        basePercent = 70;
-      } else if (monthlyTopups > t1) {
-        basePercent = 50;
-      }
-
-      let bpBoost = 15;
-      if (promoSettings.withdraw_limit_percent_bp !== undefined && promoSettings.withdraw_limit_percent !== undefined) {
-        bpBoost = Math.max(0, parseFloat(promoSettings.withdraw_limit_percent_bp) - parseFloat(promoSettings.withdraw_limit_percent));
-      }
-      
-      const finalPercent = row.bp_is_premium ? Math.min(100, basePercent + bpBoost) : basePercent;
-
-      const extraLimit = parseFloat(row.extra_withdraw_limit || 0);
-      const monthlyWithdrawn = parseFloat(row.monthly_withdrawn || 0);
-
-      const allowedLimit = (monthlyTopups * (finalPercent / 100)) + extraLimit;
-      const remainingLimit = Math.max(0, allowedLimit - monthlyWithdrawn);
+    // Calculate remaining limits in JS using shared withdraw limit logic
+    const playersWithLimits = result.rows.map((row) => {
+      const limitInfo = calculateWithdrawLimit({
+        monthlyTopups: parseFloat(row.monthly_topups || 0),
+        monthlyWithdrawn: parseFloat(row.monthly_withdrawn || 0),
+        monthlyExtraWithdrawn: parseFloat(row.monthly_extra_withdrawn || 0),
+        extraLimit: parseFloat(row.extra_withdraw_limit || 0),
+        settings: promoSettings,
+        limitGroupId: row.limit_group_id,
+        hasPremiumBp: Boolean(row.bp_is_premium),
+      });
 
       return {
         ...row,
-        allowed_withdraw_limit: allowedLimit,
-        remaining_withdraw_limit: remainingLimit,
-        withdraw_limit_enabled: promoSettings.withdraw_limit_enabled === true
+        limit_group_id: normalizeLimitGroupId(row.limit_group_id),
+        allowed_withdraw_limit: limitInfo.allowedLimit,
+        remaining_withdraw_limit: limitInfo.remainingLimit,
+        withdraw_limit_enabled: promoSettings.withdraw_limit_enabled === true,
       };
     });
 
@@ -298,6 +280,16 @@ export async function PATCH(request: Request) {
       }
 
       // 2. Update Balances (XP, Bonus, Extra Limit, Limit Group, Boost)
+      const parsedExtraLimit =
+        extraWithdrawLimit !== undefined && extraWithdrawLimit !== null && extraWithdrawLimit !== ""
+          ? parseFloat(String(extraWithdrawLimit))
+          : 0;
+      const parsedActiveBoost =
+        activeBoostPercent !== undefined && activeBoostPercent !== null && activeBoostPercent !== ""
+          ? parseFloat(String(activeBoostPercent))
+          : 0;
+      const normalizedGroupId = normalizeLimitGroupId(limitGroupId);
+
       await client.query(
         `UPDATE promo_player_balances
          SET total_xp = $1, 
@@ -310,9 +302,9 @@ export async function PATCH(request: Request) {
         [
           totalXp,
           bonusBalance,
-          extraWithdrawLimit !== undefined ? parseFloat(String(extraWithdrawLimit)) : 0,
-          limitGroupId !== undefined && limitGroupId !== "" ? parseInt(String(limitGroupId)) : null,
-          activeBoostPercent !== undefined ? parseFloat(String(activeBoostPercent)) : 0,
+          Number.isFinite(parsedExtraLimit) ? Math.max(0, parsedExtraLimit) : 0,
+          normalizedGroupId,
+          Number.isFinite(parsedActiveBoost) ? Math.max(0, Math.floor(parsedActiveBoost)) : 0,
           playerId,
           clubId
         ],

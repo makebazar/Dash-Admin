@@ -21,107 +21,7 @@ import {
 import Link from "next/link";
 import { PromoHeader } from "../components/PromoHeader";
 import { BottomNav } from "../components/BottomNav";
-
-/**
- * Resolves the effective amount threshold for a step, applying group override if available.
- */
-const getStepThreshold = (step: any, limitGroupId?: string | null): number => {
-  if (limitGroupId && step.group_amounts && step.group_amounts[limitGroupId] !== undefined) {
-    return parseFloat(step.group_amounts[limitGroupId]) || 0;
-  }
-  return parseFloat(step.amount) || 0;
-};
-
-/**
- * Sorts steps by threshold ascending and finds the active step based on monthly topups.
- * Falls back to legacy t1/t2/t3 groups if no steps configured.
- */
-const getActiveStepInfo = (
-  monthlyTopups: number,
-  settings: any,
-  limitGroupId?: string | null,
-  limitGroups?: any[]
-): {
-  percent: number;
-  steps: Array<{ threshold: number; percent: number; isActive: boolean; isAchieved: boolean }>;
-  nextTierAt: number | null;
-  nextPercent: number | null;
-} => {
-  const rawSteps: any[] = settings?.withdraw_limit_steps || [];
-
-  if (rawSteps.length > 0) {
-    // Sort steps by threshold ascending
-    const sorted = [...rawSteps]
-      .map((s) => ({
-        threshold: getStepThreshold(s, limitGroupId),
-        percent: parseFloat(s.percent) || 0,
-      }))
-      .sort((a, b) => a.threshold - b.threshold);
-
-    // Find active step — the highest threshold that the player has crossed
-    let activeIdx = -1;
-    for (let i = sorted.length - 1; i >= 0; i--) {
-      if (monthlyTopups >= sorted[i].threshold) {
-        activeIdx = i;
-        break;
-      }
-    }
-
-    const activeStep = activeIdx >= 0 ? sorted[activeIdx] : null;
-    const nextStep = activeIdx < sorted.length - 1 ? sorted[activeIdx + 1] : null;
-
-    const stepsWithStatus = sorted.map((s, i) => ({
-      ...s,
-      isActive: i === activeIdx,
-      isAchieved: i <= activeIdx,
-    }));
-
-    return {
-      percent: activeStep ? activeStep.percent : (sorted[0]?.percent || 0),
-      steps: stepsWithStatus,
-      nextTierAt: nextStep ? nextStep.threshold : null,
-      nextPercent: nextStep ? nextStep.percent : null,
-    };
-  }
-
-  // Legacy fallback: t1/t2/t3 from group or defaults
-  let t1 = 1000, t2 = 3000, t3 = 5000;
-
-  if (limitGroupId && Array.isArray(limitGroups)) {
-    const group = limitGroups.find((g: any) => g.id === limitGroupId);
-    if (group) {
-      t1 = parseFloat(group.t1) || t1;
-      t2 = parseFloat(group.t2) || t2;
-      t3 = parseFloat(group.t3) || t3;
-    }
-  }
-
-  const legacySteps = [
-    { threshold: 0, percent: 30 },
-    { threshold: t1, percent: 50 },
-    { threshold: t2, percent: 70 },
-    { threshold: t3, percent: 90 },
-  ];
-
-  let activeIdx = -1;
-  for (let i = legacySteps.length - 1; i >= 0; i--) {
-    if (monthlyTopups >= legacySteps[i].threshold) { activeIdx = i; break; }
-  }
-
-  const nextStep = activeIdx < legacySteps.length - 1 ? legacySteps[activeIdx + 1] : null;
-  const stepsWithStatus = legacySteps.map((s, i) => ({
-    ...s,
-    isActive: i === activeIdx,
-    isAchieved: i <= activeIdx,
-  }));
-
-  return {
-    percent: activeIdx >= 0 ? legacySteps[activeIdx].percent : 30,
-    steps: stepsWithStatus,
-    nextTierAt: nextStep ? nextStep.threshold : null,
-    nextPercent: nextStep ? nextStep.percent : null,
-  };
-};
+import { calculateWithdrawLimit } from "@/lib/promo-withdraw-limit";
 
 
 export default function PromoWithdraw() {
@@ -198,15 +98,15 @@ export default function PromoWithdraw() {
 
     const isLimitEnabled = player?.settings?.withdraw_limit_enabled === true;
     if (isLimitEnabled) {
-      const monthlyTopups = player?.monthlyTopups || 0;
-      const monthlyWithdrawn = player?.monthlyWithdrawn || 0;
-      const extraLimit = parseFloat(player?.extraWithdrawLimit || 0);
-
-      const { percent: finalPercent } = getActiveStepInfo(
-        monthlyTopups, player?.settings, player?.limitGroupId, player?.settings?.limit_groups
-      );
-      const allowedLimit = (monthlyTopups * (finalPercent / 100)) + extraLimit;
-      const remainingLimit = Math.max(0, allowedLimit - monthlyWithdrawn);
+      const { remainingLimit } = calculateWithdrawLimit({
+        monthlyTopups: player?.monthlyTopups || 0,
+        monthlyWithdrawn: player?.monthlyWithdrawn || 0,
+        monthlyExtraWithdrawn: player?.monthlyExtraWithdrawn || 0,
+        extraLimit: parseFloat(player?.extraWithdrawLimit || 0),
+        settings: player?.settings,
+        limitGroupId: player?.limitGroupId,
+        hasPremiumBp: Boolean(player?.hasPremiumBp),
+      });
 
       if (amount > remainingLimit) {
         setError(`Превышен лимит вывода. Доступно для вывода: ${Math.floor(remainingLimit)} ₽. Пополните баланс для увеличения лимита.`);
@@ -265,11 +165,22 @@ export default function PromoWithdraw() {
             ? limitGroups.find((g: any) => g.id === player.limitGroupId)
             : null;
 
-          const { percent: limitPercent, steps, nextTierAt, nextPercent } = getActiveStepInfo(
-            monthlyTopups, player?.settings, player?.limitGroupId, limitGroups
-          );
-          const allowedLimit = (monthlyTopups * (limitPercent / 100)) + extraLimit;
-          const remainingLimit = Math.max(0, allowedLimit - monthlyWithdrawn);
+          const {
+            percent: limitPercent,
+            steps,
+            nextTierAt,
+            nextPercent,
+            allowedLimit,
+            remainingLimit,
+          } = calculateWithdrawLimit({
+            monthlyTopups,
+            monthlyWithdrawn,
+            monthlyExtraWithdrawn: player?.monthlyExtraWithdrawn || 0,
+            extraLimit,
+            settings: player?.settings,
+            limitGroupId: player?.limitGroupId,
+            hasPremiumBp: Boolean(player?.hasPremiumBp),
+          });
           const progressPercent = allowedLimit > 0 ? (monthlyTopups / allowedLimit) * 100 : 0;
 
           // Month reset date: first of next month
@@ -532,15 +443,15 @@ export default function PromoWithdraw() {
                   const isLimitEnabled = player?.settings?.withdraw_limit_enabled === true;
                   let maxAllowed = Math.floor(player?.bonusBalance || 0);
                   if (isLimitEnabled) {
-                    const monthlyTopups = player?.monthlyTopups || 0;
-                    const monthlyWithdrawn = player?.monthlyWithdrawn || 0;
-                    const extraLimit = parseFloat(player?.extraWithdrawLimit || 0);
-
-                    const { percent: limitPercent } = getActiveStepInfo(
-                      monthlyTopups, player?.settings, player?.limitGroupId, player?.settings?.limit_groups
-                    );
-                    const allowedLimit = (monthlyTopups * (limitPercent / 100)) + extraLimit;
-                    const remainingLimit = Math.max(0, allowedLimit - monthlyWithdrawn);
+                    const { remainingLimit } = calculateWithdrawLimit({
+                      monthlyTopups: player?.monthlyTopups || 0,
+                      monthlyWithdrawn: player?.monthlyWithdrawn || 0,
+                      monthlyExtraWithdrawn: player?.monthlyExtraWithdrawn || 0,
+                      extraLimit: parseFloat(player?.extraWithdrawLimit || 0),
+                      settings: player?.settings,
+                      limitGroupId: player?.limitGroupId,
+                      hasPremiumBp: Boolean(player?.hasPremiumBp),
+                    });
                     maxAllowed = Math.min(maxAllowed, Math.floor(remainingLimit));
                   }
                   setWithdrawAmount(String(maxAllowed));

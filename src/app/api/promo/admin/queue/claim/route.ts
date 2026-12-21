@@ -22,7 +22,8 @@ export async function POST(request: Request) {
 
     // 1. Fetch details of the queue item first with row lock
     const itemRes = await client.query(
-      `SELECT player_id, club_id, withdraw_amount, status, loyalty_type, reward_type, reward_value,
+      `SELECT player_id, club_id, withdraw_amount, COALESCE(extra_limit_used, 0) as extra_limit_used,
+              status, loyalty_type, reward_type, reward_value,
               prize_type, bar_product_id, deduct_inventory, inventory_item_id
        FROM promo_prize_queue WHERE id = $1 FOR UPDATE`,
       [targetId]
@@ -55,7 +56,10 @@ export async function POST(request: Request) {
     const status = action === "cancel" ? "canceled" : "claimed";
 
     let finalWithdrawAmount = parseFloat(item.withdraw_amount || "0");
+    const originalExtraLimitUsed = parseFloat(item.extra_limit_used || "0");
+    let finalExtraLimitUsed = action === "cancel" ? 0 : originalExtraLimitUsed;
     let refundDiff = 0;
+    let extraRefundDiff = 0;
 
     if (action === "claim" && customAmount !== undefined && customAmount !== null) {
       const amountToClaim = parseFloat(String(customAmount));
@@ -69,23 +73,28 @@ export async function POST(request: Request) {
       }
       refundDiff = finalWithdrawAmount - amountToClaim;
       finalWithdrawAmount = amountToClaim;
+      // Refund extra_withdraw_limit first on partial payout
+      extraRefundDiff = Math.min(refundDiff, originalExtraLimitUsed);
+      finalExtraLimitUsed = Math.max(0, Math.round((originalExtraLimitUsed - extraRefundDiff) * 100) / 100);
     }
 
     // 2. Update queue entry
     await client.query(
       `UPDATE promo_prize_queue
-       SET status = $1, withdraw_amount = $2, claimed_at = NOW(), claimed_by_admin_id = $3
-       WHERE id = $4`,
-       [status, finalWithdrawAmount, userId, targetId]
+       SET status = $1, withdraw_amount = $2, extra_limit_used = $3, claimed_at = NOW(), claimed_by_admin_id = $4
+       WHERE id = $5`,
+      [status, finalWithdrawAmount, finalExtraLimitUsed, userId, targetId]
     );
 
     if (refundDiff > 0) {
-      // Refund the remaining difference to player's balance
+      // Refund the remaining difference to player's balance and extra_withdraw_limit
       await client.query(
         `UPDATE promo_player_balances 
-         SET bonus_balance = bonus_balance + $1, updated_at = NOW()
-         WHERE player_id = $2 AND club_id = $3`,
-        [refundDiff, item.player_id, item.club_id]
+         SET bonus_balance = COALESCE(bonus_balance, 0) + $1,
+             extra_withdraw_limit = COALESCE(extra_withdraw_limit, 0) + $2,
+             updated_at = NOW()
+         WHERE player_id = $3 AND club_id = $4`,
+        [refundDiff, extraRefundDiff, item.player_id, item.club_id]
       );
 
       // Log refund
@@ -97,6 +106,7 @@ export async function POST(request: Request) {
           item.club_id,
           JSON.stringify({
             amount: refundDiff,
+            extra_limit_refunded: extraRefundDiff > 0 ? extraRefundDiff : undefined,
             original_queue_id: targetId,
             note: `Частичный вывод: запрошено ${item.withdraw_amount} ₽, выдано ${finalWithdrawAmount} ₽`
           })
@@ -239,21 +249,31 @@ export async function POST(request: Request) {
       }
     }
 
-    // 4. If canceled and it is a withdrawal, refund player balance
+    // 4. If canceled and it is a withdrawal, refund player balance and consumed extra_withdraw_limit
     if (action === "cancel" && item.withdraw_amount && parseFloat(item.withdraw_amount) > 0) {
       const refundAmount = parseFloat(item.withdraw_amount);
       await client.query(
         `UPDATE promo_player_balances
-         SET bonus_balance = bonus_balance + $1, updated_at = NOW()
-         WHERE player_id = $2 AND club_id = $3`,
-        [refundAmount, item.player_id, item.club_id]
+         SET bonus_balance = COALESCE(bonus_balance, 0) + $1,
+             extra_withdraw_limit = COALESCE(extra_withdraw_limit, 0) + $2,
+             updated_at = NOW()
+         WHERE player_id = $3 AND club_id = $4`,
+        [refundAmount, originalExtraLimitUsed, item.player_id, item.club_id]
       );
 
       // Log a refund event in promo_history
       await client.query(
         `INSERT INTO promo_history (player_id, club_id, game_type, result_data)
          VALUES ($1, $2, 'WITHDRAW_REFUND', $3)`,
-        [item.player_id, item.club_id, JSON.stringify({ amount: refundAmount, original_queue_id: targetId })]
+        [
+          item.player_id,
+          item.club_id,
+          JSON.stringify({
+            amount: refundAmount,
+            extra_limit_refunded: originalExtraLimitUsed > 0 ? originalExtraLimitUsed : undefined,
+            original_queue_id: targetId,
+          }),
+        ]
       );
     }
 

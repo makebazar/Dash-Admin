@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { query, getClient } from "@/db";
 import { cookies } from "next/headers";
+import {
+  calculateWithdrawLimit,
+  splitWithdrawLimitUsage,
+} from "@/lib/promo-withdraw-limit";
 
 export async function POST(request: Request) {
   let client;
@@ -32,11 +36,12 @@ export async function POST(request: Request) {
     client = await getClient();
     await client.query("BEGIN");
 
-    // 1. Get player balance
+    // 1. Get player balance with row lock to prevent concurrent double-withdrawals
     const balanceResult = await client.query(
-      `SELECT bonus_balance, limit_group_id
+      `SELECT bonus_balance, limit_group_id, COALESCE(extra_withdraw_limit, 0) as extra_withdraw_limit
        FROM promo_player_balances
-       WHERE player_id = $1 AND club_id = $2`,
+       WHERE player_id = $1 AND club_id = $2
+       FOR UPDATE`,
       [playerId, activeClubId],
     );
 
@@ -45,8 +50,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Balance not found" }, { status: 404 });
     }
 
-    const { bonus_balance, limit_group_id } = balanceResult.rows[0];
+    const { bonus_balance, limit_group_id, extra_withdraw_limit } = balanceResult.rows[0];
     const currentBalance = parseFloat(bonus_balance);
+    const extraLimit = parseFloat(extra_withdraw_limit || 0);
 
     if (withdrawAmount > currentBalance) {
       await client.query("ROLLBACK");
@@ -62,6 +68,8 @@ export async function POST(request: Request) {
       [activeClubId],
     );
     const promoSettings = clubResult.rows[0]?.promo_settings || {};
+
+    let extraLimitUsed = 0;
 
     if (promoSettings.withdraw_limit_enabled === true) {
       const topupRes = await client.query(
@@ -83,70 +91,52 @@ export async function POST(request: Request) {
       const monthlyBarReal = parseFloat(barRealRes.rows[0].total);
       const monthlyTopups = topups + monthlyBarReal;
 
-      // Determine percentage based on withdraw_limit_steps or limit_groups/tiers
-      let finalPercent = parseFloat(promoSettings.withdraw_limit_percent) || 30;
-
-      const steps = promoSettings.withdraw_limit_steps;
-      if (Array.isArray(steps) && steps.length > 0) {
-        const sortedSteps = [...steps].sort((a, b) => (b.threshold || 0) - (a.threshold || 0));
-        const matched = sortedSteps.find((s: any) => monthlyTopups >= (s.threshold || 0));
-        if (matched) {
-          finalPercent = parseFloat(matched.percent) || finalPercent;
-        }
-      } else {
-        let t1 = 1000;
-        let t2 = 3000;
-        let t3 = 5000;
-
-        if (limit_group_id && promoSettings.limit_groups && Array.isArray(promoSettings.limit_groups)) {
-          const group = promoSettings.limit_groups.find((g: any) => g.id === limit_group_id);
-          if (group) {
-            t1 = parseFloat(group.t1) || 0;
-            t2 = parseFloat(group.t2) || 0;
-            t3 = parseFloat(group.t3) || 0;
-          }
-        }
-
-        if (monthlyTopups > t3) {
-          finalPercent = 90;
-        } else if (monthlyTopups > t2) {
-          finalPercent = 70;
-        } else if (monthlyTopups > t1) {
-          finalPercent = 50;
-        }
-      }
-
-      // Get extra limit from boosts
-      const balanceCheck = await client.query(
-        `SELECT extra_withdraw_limit
-         FROM promo_player_balances
-         WHERE player_id = $1 AND club_id = $2`,
-        [playerId, activeClubId],
-      );
-      const extraLimit = balanceCheck.rows.length > 0 && balanceCheck.rows[0].extra_withdraw_limit 
-        ? parseFloat(balanceCheck.rows[0].extra_withdraw_limit) 
-        : 0;
-
       const withdrawRes = await client.query(
-        `SELECT COALESCE(SUM(withdraw_amount), 0) as total
+        `SELECT COALESCE(SUM(withdraw_amount), 0) as total,
+                COALESCE(SUM(COALESCE(extra_limit_used, 0)), 0) as extra_used
          FROM promo_prize_queue
          WHERE player_id = $1 AND club_id = $2 AND status != 'canceled' AND created_at >= date_trunc('month', CURRENT_DATE)`,
         [playerId, activeClubId],
       );
-      const monthlyWithdrawn = parseFloat(withdrawRes.rows[0].total);
+      const normalWithdrawn = parseFloat(withdrawRes.rows[0].total);
+      const monthlyExtraWithdrawn = parseFloat(withdrawRes.rows[0].extra_used);
 
-      const allowedLimit = (monthlyTopups * (finalPercent / 100)) + extraLimit;
-      const remainingLimit = Math.max(0, allowedLimit - monthlyWithdrawn);
+      const barBonusRes = await client.query(
+        `SELECT COALESCE(SUM((result_data->>'bonus_cost')::float), 0) as total
+         FROM promo_history
+         WHERE player_id = $1 AND club_id = $2
+           AND game_type = 'BAR_BONUS_PURCHASE'
+           AND created_at >= date_trunc('month', CURRENT_DATE)`,
+        [playerId, activeClubId],
+      );
+      const monthlyBarBonus = parseFloat(barBonusRes.rows[0].total);
+      const monthlyWithdrawn = normalWithdrawn + monthlyBarBonus;
 
-      if (withdrawAmount > remainingLimit) {
+      const limitInfo = calculateWithdrawLimit({
+        monthlyTopups,
+        monthlyWithdrawn,
+        monthlyExtraWithdrawn,
+        extraLimit,
+        settings: promoSettings,
+        limitGroupId: limit_group_id,
+      });
+
+      if (withdrawAmount > limitInfo.remainingLimit) {
         await client.query("ROLLBACK");
         return NextResponse.json(
-          { 
-            error: `Превышен лимит вывода. Ваш доступный лимит на этот месяц составляет ${allowedLimit.toFixed(0)} ₽ (осталось ${remainingLimit.toFixed(0)} ₽). Пополните баланс клуба или совершите покупку в баре, чтобы увеличить лимит.` 
+          {
+            error: `Превышен лимит вывода. Ваш доступный лимит на этот месяц составляет ${limitInfo.allowedLimit.toFixed(0)} ₽ (осталось ${limitInfo.remainingLimit.toFixed(0)} ₽). Пополните баланс клуба или совершите покупку в баре, чтобы увеличить лимит.`,
           },
           { status: 400 },
         );
       }
+
+      const split = splitWithdrawLimitUsage(
+        withdrawAmount,
+        limitInfo.baseRemaining,
+        extraLimit,
+      );
+      extraLimitUsed = split.usedFromExtra;
     }
 
     // 2. Try automatic bonus transfer to SmartShell client account
@@ -184,10 +174,14 @@ export async function POST(request: Request) {
       }
     }
 
-    // 3. Deduct balance from Promo
+    // 3. Deduct balance and consumed extra_withdraw_limit from Promo
     await client.query(
-      `UPDATE promo_player_balances SET bonus_balance = bonus_balance - $3 WHERE player_id = $1 AND club_id = $2`,
-      [playerId, activeClubId, withdrawAmount],
+      `UPDATE promo_player_balances
+       SET bonus_balance = bonus_balance - $3,
+           extra_withdraw_limit = GREATEST(0, COALESCE(extra_withdraw_limit, 0) - $4),
+           updated_at = NOW()
+       WHERE player_id = $1 AND club_id = $2`,
+      [playerId, activeClubId, withdrawAmount, extraLimitUsed],
     );
 
     // 4. Log in promo_history
@@ -200,6 +194,7 @@ export async function POST(request: Request) {
         activeClubId,
         JSON.stringify({
           amount: withdrawAmount,
+          extra_limit_used: extraLimitUsed > 0 ? extraLimitUsed : undefined,
           auto_claimed: autoClaimed,
           smartshell_client_uuid: smartshellClientUuid,
           smartshell_error: smartshellError,
@@ -211,14 +206,15 @@ export async function POST(request: Request) {
 
     // 5. Add to promo_prize_queue (marked 'claimed' if auto-processed, or 'pending' if requires staff)
     await client.query(
-      `INSERT INTO promo_prize_queue (history_id, player_id, club_id, prize_id, status, withdraw_amount, claimed_at)
-       VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
+      `INSERT INTO promo_prize_queue (history_id, player_id, club_id, prize_id, status, withdraw_amount, extra_limit_used, claimed_at)
+       VALUES ($1, $2, $3, NULL, $4, $5, $6, $7)`,
       [
         historyId,
         playerId,
         activeClubId,
         autoClaimed ? "claimed" : "pending",
         withdrawAmount,
+        extraLimitUsed,
         autoClaimed ? new Date().toISOString() : null,
       ],
     );

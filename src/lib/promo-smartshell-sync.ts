@@ -153,14 +153,15 @@ export async function processSmartShellPaymentForPromo(
 
   // 7. Обработка пополнения баланса / тарифов
   if (topupAmount > 0 || packageItems.length > 0) {
-    // Apply active withdraw boost if exists
+    let limitGroupId: string | null = null;
     if (topupAmount > 0) {
       const boostCheck = await dbClient.query(
-        `SELECT active_boost_percent FROM promo_player_balances 
+        `SELECT active_boost_percent, limit_group_id FROM promo_player_balances 
          WHERE player_id = $1::uuid AND club_id = $2::int FOR UPDATE`,
         [playerId, clubId]
       );
       if (boostCheck.rows.length > 0) {
+        limitGroupId = boostCheck.rows[0].limit_group_id || null;
         const activeBoostPercent = parseInt(boostCheck.rows[0].active_boost_percent || 0);
         if (activeBoostPercent > 0) {
           const extraLimit = (topupAmount * activeBoostPercent) / 100;
@@ -177,7 +178,7 @@ export async function processSmartShellPaymentForPromo(
     }
 
     const topupTickets = topupAmount > 0 && promoSettings.topup_accrual_enabled !== false
-      ? calculateTicketsForAmount(topupAmount, promoSettings)
+      ? calculateTicketsForAmount(topupAmount, promoSettings, limitGroupId)
       : 0;
 
     const tariffTicketRules: Record<string, number> = promoSettings.tariff_ticket_rules || {};

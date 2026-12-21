@@ -124,80 +124,7 @@ const GAMES = [
   },
 ];
 
-const getStepThreshold = (step: any, limitGroupId?: string | null): number => {
-  if (limitGroupId && step.group_amounts && step.group_amounts[limitGroupId] !== undefined) {
-    return parseFloat(step.group_amounts[limitGroupId]) || 0;
-  }
-  return parseFloat(step.amount) || 0;
-};
-
-const getActiveStepInfo = (
-  monthlyTopups: number,
-  settings: any,
-  limitGroupId?: string | null,
-  limitGroups?: any[]
-) => {
-  const rawSteps: any[] = settings?.withdraw_limit_steps || [];
-
-  if (rawSteps.length > 0) {
-    const sorted = [...rawSteps]
-      .map((s) => ({
-        threshold: getStepThreshold(s, limitGroupId),
-        percent: parseFloat(s.percent) || 0,
-      }))
-      .sort((a, b) => a.threshold - b.threshold);
-
-    let activeIdx = -1;
-    for (let i = sorted.length - 1; i >= 0; i--) {
-      if (monthlyTopups >= sorted[i].threshold) {
-        activeIdx = i;
-        break;
-      }
-    }
-
-    const activeStep = activeIdx >= 0 ? sorted[activeIdx] : null;
-    const nextStep = activeIdx < sorted.length - 1 ? sorted[activeIdx + 1] : null;
-
-    return {
-      percent: activeStep ? activeStep.percent : (sorted[0]?.percent || 0),
-      nextTierAt: nextStep ? nextStep.threshold : null,
-      nextPercent: nextStep ? nextStep.percent : null,
-    };
-  }
-
-  let t1 = 1000, t2 = 3000, t3 = 5000;
-  if (limitGroupId && Array.isArray(limitGroups)) {
-    const group = limitGroups.find((g: any) => g.id === limitGroupId);
-    if (group) {
-      t1 = parseFloat(group.t1) || t1;
-      t2 = parseFloat(group.t2) || t2;
-      t3 = parseFloat(group.t3) || t3;
-    }
-  }
-
-  const legacySteps = [
-    { threshold: 0, percent: 30 },
-    { threshold: t1, percent: 50 },
-    { threshold: t2, percent: 70 },
-    { threshold: t3, percent: 90 },
-  ];
-
-  let activeIdx = -1;
-  for (let i = legacySteps.length - 1; i >= 0; i--) {
-    if (monthlyTopups >= legacySteps[i].threshold) {
-      activeIdx = i;
-      break;
-    }
-  }
-
-  const nextStep = activeIdx < legacySteps.length - 1 ? legacySteps[activeIdx + 1] : null;
-
-  return {
-    percent: activeIdx >= 0 ? legacySteps[activeIdx].percent : 30,
-    nextTierAt: nextStep ? nextStep.threshold : null,
-    nextPercent: nextStep ? nextStep.percent : null,
-  };
-};
+import { calculateWithdrawLimit } from "@/lib/promo-withdraw-limit";
 
 export default function PromoLobby() {
   const router = useRouter();
@@ -1312,16 +1239,18 @@ export default function PromoLobby() {
                 const bonusBalance = Math.floor(player.bonusBalance || 0);
                 const boostPercent = Number(player.activeBoostPercent || 0);
 
-                const stepInfo = getActiveStepInfo(
+                const limitInfo = calculateWithdrawLimit({
                   monthlyTopups,
-                  player.settings,
-                  player.limitGroupId,
-                  player.settings?.limit_groups
-                );
-                const basePercent = stepInfo.percent;
+                  monthlyWithdrawn,
+                  monthlyExtraWithdrawn: Number(player.monthlyExtraWithdrawn || 0),
+                  extraLimit,
+                  settings: player.settings,
+                  limitGroupId: player.limitGroupId,
+                  hasPremiumBp: Boolean(player.hasPremiumBp),
+                });
+                const basePercent = limitInfo.percent;
                 const totalRate = basePercent + boostPercent;
-                const allowedLimit = (monthlyTopups * (basePercent / 100)) + extraLimit;
-                const remainingLimit = Math.max(0, Math.floor(allowedLimit - monthlyWithdrawn));
+                const remainingLimit = Math.max(0, Math.floor(limitInfo.remainingLimit));
 
                 const neededWithBoost =
                   bonusBalance > remainingLimit && totalRate > 0

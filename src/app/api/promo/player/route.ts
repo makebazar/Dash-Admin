@@ -150,6 +150,7 @@ export async function GET(request: Request) {
     // Calculate monthly topups and withdrawals for limits
     let monthlyTopups = 0;
     let monthlyWithdrawn = 0;
+    let monthlyExtraWithdrawn = 0;
     let monthlyBarReal = 0;
     let monthlyBarBonus = 0;
 
@@ -174,12 +175,14 @@ export async function GET(request: Request) {
       monthlyTopups = topups + monthlyBarReal;
 
       const withdrawRes = await client.query(
-        `SELECT COALESCE(SUM(withdraw_amount), 0) as total
+        `SELECT COALESCE(SUM(withdraw_amount), 0) as total,
+                COALESCE(SUM(COALESCE(extra_limit_used, 0)), 0) as extra_used
          FROM promo_prize_queue
          WHERE player_id = $1 AND club_id = $2 AND status != 'canceled' AND created_at >= date_trunc('month', CURRENT_DATE)`,
         [playerId, activeClubId],
       );
       const normalWithdraw = parseFloat(withdrawRes.rows[0].total);
+      monthlyExtraWithdrawn = parseFloat(withdrawRes.rows[0].extra_used);
 
       const barBonusRes = await client.query(
         `SELECT COALESCE(SUM((result_data->>'bonus_cost')::float), 0) as total
@@ -392,6 +395,7 @@ export async function GET(request: Request) {
         bp: bpInfo,
         monthlyTopups,
         monthlyWithdrawn,
+        monthlyExtraWithdrawn,
         monthlyBarReal,
         monthlyBarBonus,
         hasPremiumBp,

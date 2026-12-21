@@ -85,8 +85,8 @@ export async function POST(request: Request) {
     if (rewardType === "bonus_limitless") {
       await client.query(
         `UPDATE promo_player_balances
-         SET bonus_balance = bonus_balance + $1,
-             extra_withdraw_limit = extra_withdraw_limit + $1,
+         SET bonus_balance = COALESCE(bonus_balance, 0) + $1,
+             extra_withdraw_limit = COALESCE(extra_withdraw_limit, 0) + $1,
              updated_at = NOW()
          WHERE player_id = $2 AND club_id = $3`,
         [rewardValue, playerId, parseInt(clubId)]
