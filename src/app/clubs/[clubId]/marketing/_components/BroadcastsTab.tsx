@@ -712,34 +712,6 @@ export function BroadcastsTab({
 
   const filteredGuests = funnel.finalGuests;
 
-  const checkerStats = useMemo(() => {
-    let checked = 0;
-    let tg = 0;
-    let wa = 0;
-    let max = 0;
-    for (const g of filteredGuests) {
-      const dc = dcContacts.get(norm10(g.phone));
-      if (!dc) continue;
-      if (dc.hasTelegram !== null || dc.hasWhatsApp !== null || dc.hasMax !== null) checked++;
-      if (dc.hasTelegram) tg++;
-      if (dc.hasWhatsApp) wa++;
-      if (dc.hasMax) max++;
-    }
-    return { checked, tg, wa, max };
-  }, [filteredGuests, dcContacts]);
-
-  useEffect(() => {
-    if (!pollingCheck) return;
-    const t = setInterval(() => {
-      loadExternalData();
-    }, 3500);
-    const stop = setTimeout(() => setPollingCheck(false), 60000);
-    return () => {
-      clearInterval(t);
-      clearTimeout(stop);
-    };
-  }, [pollingCheck, loadExternalData]);
-
   const toggleChannel = (ch: ChannelType) => {
     setEnabledChannels((prev) => {
       const next = new Set(prev);
@@ -759,34 +731,6 @@ export function BroadcastsTab({
     const next = [...channelOrder];
     [next[idx], next[target]] = [next[target], next[idx]];
     setChannelOrder(next);
-  };
-
-  const handleRunChecker = async (force = false) => {
-    if (filteredGuests.length === 0 || checking) return;
-    setChecking(true);
-    setCheckNotice(null);
-    try {
-      const contacts = filteredGuests.map((g) => ({
-        phone: `7${norm10(g.phone)}`,
-        name: g.name || undefined,
-      }));
-      const res = await fetch(`/api/clubs/${clubId}/messenger/contacts/check`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contacts, force }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Ошибка запуска чекера");
-      setCheckNotice(
-        `Проверка запущена для ${data.queued || 0} номеров. Статусы обновятся автоматически.`
-      );
-      setPollingCheck(true);
-      await loadExternalData();
-    } catch (e: any) {
-      setCheckNotice(e?.message || "Не удалось запустить чекер");
-    } finally {
-      setChecking(false);
-    }
   };
 
   const handleGenerateAiVariants = async () => {
@@ -1767,36 +1711,6 @@ export function BroadcastsTab({
             </div>
           )}
 
-          {/* Checker */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
-            <div className="space-y-1">
-              <div className="text-xs font-bold text-slate-900">Чекер мессенджеров (TG / WA / MAX)</div>
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-                <span>Проверено: <b>{checkerStats.checked}</b> из {filteredGuests.length}</span>
-                <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-700">TG: {checkerStats.tg}</span>
-                <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-700">WA: {checkerStats.wa}</span>
-                <span className="rounded bg-purple-100 px-1.5 py-0.5 font-semibold text-purple-700">MAX: {checkerStats.max}</span>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select value={messengerFilter} onChange={(e) => setMessengerFilter(e.target.value as any)} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
-                <option value="all">Все из сегмента</option>
-                <option value="any">Только найденные в мессенджерах</option>
-                <option value="tg">Только с Telegram</option>
-                <option value="wa">Только с WhatsApp</option>
-                <option value="max">Только с MAX</option>
-              </select>
-              <button type="button" onClick={() => handleRunChecker(false)} disabled={checking || filteredGuests.length === 0} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
-                {checking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                Проверить номера
-              </button>
-              <button type="button" onClick={() => handleRunChecker(true)} disabled={checking || filteredGuests.length === 0} className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">
-                <RefreshCw className={cn("h-3.5 w-3.5", pollingCheck && "animate-spin")} />
-                Перепроверить
-              </button>
-            </div>
-          </div>
-          {checkNotice && <div className="text-xs text-indigo-700">{checkNotice}</div>}
         </div>
       )}
 
@@ -2354,13 +2268,6 @@ export function BroadcastsTab({
             <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               Нет подключённых аккаунтов в выбранных каналах — подключите их в «Настройки → Аккаунты».
-            </div>
-          )}
-
-          {checkerStats.checked === 0 && filteredGuests.length > 0 && (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              Номера ещё не проверялись чекером — для максимальной безопасности аккаунтов рекомендуем прогнать чекер на Шаге 1.
             </div>
           )}
 
