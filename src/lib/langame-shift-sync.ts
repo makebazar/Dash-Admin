@@ -150,10 +150,26 @@ async function countFiscalReceiptsForShift(
     : Date.now() + 12 * 3600_000;
 
   try {
+    const fmtYmd = (ms: number) => {
+      const d = new Date(ms);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const fromYmd = fmtYmd(startMs - 24 * 3600_000);
+    const toYmd = fmtYmd(Date.now() + 24 * 3600_000);
+
     const uniqueFiscal = new Set<string>();
     for (let page = 1; page <= 10; page++) {
       const res = await client.callRoute("GET /all_operations_log/table", {
-        query: { page, onpage: 100 },
+        query: {
+          page,
+          onpage: 100,
+          order_by: "date",
+          order_dir: "desc",
+          filters: [
+            { type: "range", field: "date", from: fromYmd, to: toYmd },
+            { type: "equals", field: "club_id", value: shift.club_id },
+          ],
+        },
       });
       const items: any[] = Array.isArray(res?.items) ? res.items : [];
       for (const it of items) {

@@ -175,11 +175,21 @@ export async function syncLangamePaymentsForPromo(
   }
 
   // 1b. Fetch online/mobile/LK SBP topups from GET /all_operations_log/table
-  // (GET /guests/logs/balance/list only contains cashbox refills, not mobile app / LK QR topups)
+  // (GET /guests/logs/balance/list only contains cashbox refills, not mobile app / LK QR topups;
+  //  all_operations_log/table defaults to yesterday unless explicit date range filters are passed!)
   try {
     for (let page = 1; page <= 10; page++) {
       const opsRes = await client.callRoute("GET /all_operations_log/table", {
-        query: { page, onpage: 100 },
+        query: {
+          page,
+          onpage: 100,
+          order_by: "date",
+          order_dir: "desc",
+          filters: [
+            { type: "range", field: "date", from: dateFromStr, to: dateToStr },
+            { type: "equals", field: "club_id", value: lgClubId },
+          ],
+        },
       });
       const opsItems: any[] = Array.isArray(opsRes?.items) ? opsRes.items : [];
       for (const it of opsItems) {
@@ -202,12 +212,15 @@ export async function syncLangamePaymentsForPromo(
         const d = parseLangameShortDate(dateStr);
         if (d && d.getTime() < cutoffMs - 6 * 3600_000) continue;
 
-        const opId = it?.fiscal_number
+        // Always use immutable timestamp+phone+sum key (fiscal_number may arrive 1-2 min later)
+        const opId = `op_${String(it?.date || "").trim()}_${String(it?.time || "").trim()}_${rawPhone}_${sum}`;
+        const legacyFiscalId = it?.fiscal_number
           ? `op_fiscal_${String(it.fiscal_number).trim()}`
-          : `op_${String(it?.date || "").trim()}_${String(it?.time || "").trim()}_${rawPhone}_${sum}`;
+          : null;
 
         balanceItems.push({
           id: opId,
+          legacyId: legacyFiscalId,
           phone: rawPhone,
           balance: sum,
           source: form ? `${src || "Онлайн"} (${form})` : src || "Онлайн СБП",
@@ -306,12 +319,13 @@ export async function syncLangamePaymentsForPromo(
             continue;
           }
 
-          // Deduplication check
+          // Deduplication check (checks immutable opId and legacy op_fiscal_ id)
+          const dedupIds = item?.legacyId ? [balanceId, String(item.legacyId)] : [balanceId];
           const dupCheck = await dbClient.query(
             `SELECT id FROM promo_history
-             WHERE club_id = $1 AND result_data->>'langame_balance_id' = $2
+             WHERE club_id = $1 AND result_data->>'langame_balance_id' = ANY($2::text[])
              LIMIT 1`,
-            [clubId, balanceId]
+            [clubId, dedupIds]
           );
           if (dupCheck.rows.length > 0) {
             skippedCount++;
