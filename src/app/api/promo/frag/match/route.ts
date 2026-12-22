@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getClient } from "@/db";
 import { cookies } from "next/headers";
-import { isOfficialCompetitiveMap } from "@/lib/promo-frag-utils";
+import { getFragMatchRejectReason } from "@/lib/promo-frag-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -65,21 +65,6 @@ export async function POST(request: Request) {
       dotaStats = {},
     } = body;
 
-    // CS2 whitelist & practice/bot match validation
-    if (game === "CS2") {
-      if (!isOfficialCompetitiveMap(map)) {
-        return NextResponse.json({ success: true, ignored: true, message: "Map is not in official competitive pool" });
-      }
-    }
-
-    // Ignore bot sessions (0:0 score with >30 kills without victory event)
-    const hasWinEvent = Array.isArray(events) && events.some((evt: any) => typeof evt === "string" && (evt.toLowerCase().includes("победа") || evt.includes("🏆")));
-    const isBotSession = (score === "0:0" || !score) && !hasWinEvent && kills > 30;
-
-    if (isBotSession) {
-      return NextResponse.json({ success: true, ignored: true, message: "Bot/practice session ignored" });
-    }
-
     // Extract dotaStats values if present in sub-object
     const finalDenies = dotaStats.denies ?? denies;
     const finalGpm = dotaStats.gpm ?? gpm;
@@ -89,9 +74,19 @@ export async function POST(request: Request) {
     const finalWardsPlaced = dotaStats.wardsPlaced ?? wardsPlaced;
     const finalWardsDestroyed = dotaStats.wardsDestroyed ?? wardsDestroyed;
 
-    // Ignore Dota 2 demo/sandbox/custom sessions with impossible GPM
-    if (String(game).toLowerCase().includes("dota") && Number(finalGpm) > 2000) {
-      return NextResponse.json({ success: true, ignored: true, message: "Custom/demo Dota 2 session ignored" });
+    // Shared CS2/Dota2 bot, practice, custom & demo session validation
+    const rejectReason = getFragMatchRejectReason({
+      game,
+      map,
+      score,
+      kills,
+      deaths,
+      roundsPlayed,
+      events,
+      gpm: finalGpm,
+    });
+    if (rejectReason) {
+      return NextResponse.json({ success: true, ignored: true, message: rejectReason });
     }
 
     // Fetch club's max_bonus_per_match tariff setting BEFORE inserting so stored earned matches credited balance

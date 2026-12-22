@@ -62,6 +62,8 @@ export async function POST(
         m.assists,
         m.headshots,
         m.last_hits,
+        m.rounds_played,
+        m.gpm,
         m.events,
         m.played_at
        FROM promo_frag_matches m

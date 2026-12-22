@@ -323,7 +323,7 @@ export async function GET(
 
         const allClubMatchesRes = await client.query(
           `SELECT m.player_id, m.game, m.map, m.score, m.kills, m.deaths, m.assists,
-                  m.headshots, m.last_hits, m.events, m.played_at, m.earned
+                  m.headshots, m.last_hits, m.rounds_played, m.gpm, m.events, m.played_at, m.earned
            FROM promo_frag_matches m
            WHERE m.club_id = $1
              AND m.played_at BETWEEN $2 AND $3

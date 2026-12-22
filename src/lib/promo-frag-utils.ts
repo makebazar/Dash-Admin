@@ -19,25 +19,72 @@ export function isOfficialCompetitiveMap(mapName: string): boolean {
   return OFFICIAL_CS2_COMPETITIVE_MAPS.includes(cleanMap);
 }
 
-export function isValidTournamentMatch(m: any): boolean {
-  if (!m) return false;
-  
-  // Whitelist check for CS2 maps (Premier, Matchmaking, Faceit)
-  if (m.game === "CS2" || !m.game) {
+export function getFragMatchRejectReason(m: any): string | null {
+  if (!m) return "Empty match";
+
+  const game = String(m.game || "CS2");
+  const isDota = game.toLowerCase().includes("dota");
+  const isCs2 = game === "CS2" || !m.game;
+
+  if (isCs2) {
     if (!isOfficialCompetitiveMap(m.map)) {
-      return false;
+      return "Map is not in official competitive pool";
+    }
+
+    const scoreStr = String(m.score || "").trim();
+    const scoreParts = scoreStr.split(":").map(Number);
+    const scoreRounds =
+      scoreParts.length === 2 && !Number.isNaN(scoreParts[0]) && !Number.isNaN(scoreParts[1])
+        ? scoreParts[0] + scoreParts[1]
+        : 0;
+    const rounds = Math.max(Number(m.rounds_played ?? m.roundsPlayed) || 0, scoreRounds);
+    const kills = Number(m.kills) || 0;
+    const deaths = Number(m.deaths) || 0;
+
+    if (!scoreStr || scoreStr === "0:0" || rounds === 0) {
+      return "Warmup/practice session (0:0) ignored";
+    }
+
+    // ponytail: statistical bot-match heuristic (no server-side VAC/match-id in GSI); upgrade when agent verifies match_id/server IP
+    const kpr = kills / rounds;
+    if (kills >= 40 && deaths <= 10) {
+      return "Bot/practice session ignored (abnormal K/D)";
+    }
+    if (rounds >= 12 && kpr >= 2.0) {
+      return "Bot/practice session ignored (abnormal KPR)";
+    }
+    if (rounds >= 4 && kpr >= 2.5) {
+      return "Bot/practice session ignored (short session high KPR)";
+    }
+
+    const events: string[] = typeof m.events === "string" ? JSON.parse(m.events) : (m.events || []);
+    let zeusKills = 0;
+    for (const evt of events) {
+      if (typeof evt !== "string") continue;
+      const lower = evt.toLowerCase();
+      if (lower.includes("zeus") || lower.includes("зевс") || lower.includes("taser")) {
+        zeusKills++;
+      }
+    }
+    if (zeusKills >= 4) {
+      return "Bot/practice session ignored (abnormal Zeus kills)";
+    }
+  } else if (isDota) {
+    const cleanMap = String(m.map || "").trim().toLowerCase();
+    if (cleanMap !== "start") {
+      return "Custom/demo Dota 2 map ignored";
+    }
+    const gpm = Number(m.gpm ?? m.dotaStats?.gpm ?? m.dota_stats?.gpm) || 0;
+    if (gpm > 2000) {
+      return "Custom/demo Dota 2 session ignored";
     }
   }
 
-  // Exclude 0:0 score matches that have abnormal kills (>30) or no victory event (bot / local practice sessions)
-  const events: string[] = typeof m.events === 'string' ? JSON.parse(m.events) : (m.events || []);
-  const hasWinEvent = events.some(evt => typeof evt === 'string' && (evt.toLowerCase().includes("победа") || evt.includes("🏆")));
-  
-  if ((m.score === "0:0" || !m.score) && !hasWinEvent && (m.kills || 0) > 30) {
-    return false;
-  }
+  return null;
+}
 
-  return true;
+export function isValidTournamentMatch(m: any): boolean {
+  return getFragMatchRejectReason(m) === null;
 }
 
 export function calculateMatchPoints(m: any) {
@@ -64,7 +111,7 @@ export function calculateMatchPoints(m: any) {
       const lower = evt.toLowerCase();
       if (lower.includes("победа") || lower.includes("🏆")) isWin = true;
       if (lower.includes("нож") || lower.includes("🔪")) specialsPoints += 5.0;
-      if (lower.includes("zeus") || lower.includes("зевс") || lower.includes("⚡")) specialsPoints += 3.0;
+      if (lower.includes("zeus") || lower.includes("зевс") || lower.includes("taser")) specialsPoints += 3.0;
       if (lower.includes("mvp") || lower.includes("звезда") || lower.includes("⭐️")) specialsPoints += 2.0;
       if (lower.includes("double kill")) specialsPoints += 1.0;
       if (lower.includes("triple kill")) specialsPoints += 2.0;
