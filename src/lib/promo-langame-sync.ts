@@ -174,6 +174,53 @@ export async function syncLangamePaymentsForPromo(
     console.warn("[LANGAME Promo Sync] balance log fetch error:", e);
   }
 
+  // 1b. Fetch online/mobile/LK SBP topups from GET /all_operations_log/table
+  // (GET /guests/logs/balance/list only contains cashbox refills, not mobile app / LK QR topups)
+  try {
+    for (let page = 1; page <= 10; page++) {
+      const opsRes = await client.callRoute("GET /all_operations_log/table", {
+        query: { page, onpage: 100 },
+      });
+      const opsItems: any[] = Array.isArray(opsRes?.items) ? opsRes.items : [];
+      for (const it of opsItems) {
+        if (String(it?.type || "").trim() !== "Пополнение") continue;
+        const src = String(it?.source || "").trim();
+        const form = String(it?.form || "").trim();
+        if (src.toLowerCase() === "касса") continue; // already handled via balance/list
+        if (form.toLowerCase() === "сессия") continue; // session return, not a topup
+        const nameStr = String(it?.name || "");
+        if (!/пополнение баланса/i.test(nameStr)) continue;
+
+        const sum = Number(it?.sum || 0);
+        if (!Number.isFinite(sum) || sum <= 0) continue;
+
+        const phoneMatch = nameStr.match(/\((\+?\d{10,12})\)/);
+        const rawPhone = phoneMatch?.[1];
+        if (!rawPhone) continue;
+
+        const dateStr = `${String(it?.date || "").trim()} ${String(it?.time || "").trim().slice(0, 5)}`.trim();
+        const d = parseLangameShortDate(dateStr);
+        if (d && d.getTime() < cutoffMs - 6 * 3600_000) continue;
+
+        const opId = it?.fiscal_number
+          ? `op_fiscal_${String(it.fiscal_number).trim()}`
+          : `op_${String(it?.date || "").trim()}_${String(it?.time || "").trim()}_${rawPhone}_${sum}`;
+
+        balanceItems.push({
+          id: opId,
+          phone: rawPhone,
+          balance: sum,
+          source: form ? `${src || "Онлайн"} (${form})` : src || "Онлайн СБП",
+          date: dateStr,
+        });
+      }
+      const lastPage = Number(opsRes?.pagination?.last_page || 1);
+      if (page >= lastPage || opsItems.length === 0) break;
+    }
+  } catch (e) {
+    console.warn("[LANGAME Promo Sync] online operations log fetch error:", e);
+  }
+
   // 2. Fetch newest tariff/package purchases (LANGAME returns newest-first)
   const purchaseRows: any[] = [];
   const PAGE_LEN = 100;
