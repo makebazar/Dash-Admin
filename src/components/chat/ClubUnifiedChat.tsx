@@ -590,7 +590,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           snapshotName: d?.snapshotName,
           profile: d?.profile || null,
         });
-        if ((d?.linkedName || d?.linkedPhone) && conversationId) {
+        if (d?.linkedName && conversationId) {
           setConversations((prev) =>
             prev.map((c) =>
               c.id === conversationId && c.contact
@@ -598,8 +598,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     ...c,
                     contact: {
                       ...c.contact,
-                      ...(d.linkedName ? { name: d.linkedName } : {}),
-                      ...(d.linkedPhone ? { phone: d.linkedPhone } : {}),
+                      name: d.linkedName,
                     },
                   }
                 : c
@@ -613,7 +612,8 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     return () => {
       active = false;
     };
-  }, [clubId, selectedConv?.id, selectedConv?.contact?.phone, mode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clubId, selectedConv?.id, mode]);
 
   const [editingMsg, setEditingMsg] = useState<MessageItem | null>(null);
   const [msgActionBusy, setMsgActionBusy] = useState<string | null>(null);
