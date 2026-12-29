@@ -4,8 +4,10 @@ import { ChatAccessError, getChatMemberContext } from "@/lib/chat-server";
 import { ensureMarketingSnapshotsTable } from "@/lib/marketing-db";
 import {
   dashChatFetch,
+  extractNameFromMemory,
   extractRussianPhones10,
   isPlaceholderContactName,
+  syncDashChatContact,
 } from "@/lib/dashchat";
 import { extractFirstName } from "@/lib/guest-name";
 import { formatClubProfileNote } from "@/lib/guest-crm-note";
@@ -15,42 +17,6 @@ export const dynamic = "force-dynamic";
 
 function normalize10(raw: string): string {
   return String(raw || "").replace(/\D/g, "").slice(-10);
-}
-
-function extractNameFromMemory(aiMemory: string[]): string | null {
-  for (const item of aiMemory) {
-    const m = String(item || "").match(/^\s*имя\s*[:\-]\s*(.+)$/i);
-    if (m?.[1]) {
-      const clean = extractFirstName(m[1].trim());
-      if (clean && !isPlaceholderContactName(clean)) return clean;
-    }
-  }
-  return null;
-}
-
-async function syncDashChatContact(
-  clubId: string,
-  contactId: string,
-  patch: { name?: string; notes?: string; phone?: string }
-) {
-  if (!contactId || Object.keys(patch).length === 0) return;
-  try {
-    await dashChatFetch(clubId, `/api/contacts/${encodeURIComponent(contactId)}`, {
-      method: "PATCH",
-      body: patch,
-    });
-  } catch {
-    // If phone update collided with an existing contact (e.g. WA contact with same phone), retry without phone
-    if (patch.phone) {
-      const { phone: _drop, ...rest } = patch;
-      if (Object.keys(rest).length > 0) {
-        await dashChatFetch(clubId, `/api/contacts/${encodeURIComponent(contactId)}`, {
-          method: "PATCH",
-          body: rest,
-        }).catch(() => {});
-      }
-    }
-  }
 }
 
 /**
