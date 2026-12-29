@@ -836,10 +836,6 @@ export async function syncClubFromLangame(
       [clubIdNum, JSON.stringify(summary)]
     );
 
-    // Best-effort auto-linking of Telegram contacts who shared their phone number in chat
-    const { autoLinkTelegramContacts } = await import("@/lib/dashchat");
-    await autoLinkTelegramContacts(clubIdNum, { force: true }).catch(() => {});
-
     return summary;
   } catch (err: any) {
     const errMsg = String(err?.message || "Ошибка синхронизации LANGAME");
