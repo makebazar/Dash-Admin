@@ -386,6 +386,7 @@ export function LangameSettingsSection({ clubId, variant = "marketing", onSynced
               <option value={60}>60 дней</option>
               <option value={90}>90 дней (рекомендуется)</option>
               <option value={180}>180 дней</option>
+              <option value={365}>365 дней (1 год)</option>
             </select>
           </div>
 

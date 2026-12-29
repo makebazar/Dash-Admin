@@ -34,10 +34,18 @@ import {
   Save,
   Megaphone,
   BarChart3,
+  Pencil,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { applyGuestNameToTemplate } from "@/lib/guest-name";
 import { CampaignErrorsCard } from "./CampaignErrorsCard";
+import { PresetEditorModal } from "./PresetEditorModal";
+import {
+  matchesCustomPreset,
+  summarizePresetRules,
+  type CustomPresetRules,
+  type CustomSegmentPreset,
+} from "./segmentPresets";
 import type { ClientProfile, ClubAnalytics } from "./segmentation";
 import type { BaselineProfileEntry, MarketingCampaignRecord } from "./types";
 
@@ -333,8 +341,15 @@ export function BroadcastsTab({
 
   // External data
   const [dcContacts, setDcContacts] = useState<Map<string, DashChatContact>>(new Map());
+  const [dcLastOutgoingByPhone, setDcLastOutgoingByPhone] = useState<Map<string, number>>(new Map());
   const [dcAccounts, setDcAccounts] = useState<DashChatAccount[]>([]);
   const [campaigns, setCampaigns] = useState<MarketingCampaignRecord[]>([]);
+  const [customPresets, setCustomPresets] = useState<CustomSegmentPreset[]>([]);
+  const [activeCustomPresetId, setActiveCustomPresetId] = useState<string | null>(null);
+  const [presetModalOpen, setPresetModalOpen] = useState(false);
+  const [editingPreset, setEditingPreset] = useState<CustomSegmentPreset | null>(null);
+  const [presetInitialRules, setPresetInitialRules] = useState<CustomPresetRules | undefined>(undefined);
+  const [savingPreset, setSavingPreset] = useState(false);
   const [loadingList, setLoadingList] = useState(true);
   const [checking, setChecking] = useState(false);
   const [pollingCheck, setPollingCheck] = useState(false);
@@ -360,11 +375,13 @@ export function BroadcastsTab({
 
   const loadExternalData = useCallback(async () => {
     try {
-      const [cRes, dbCampRes, accRes, tplRes] = await Promise.all([
+      const [cRes, dbCampRes, accRes, tplRes, convRes, presetsRes] = await Promise.all([
         fetch(`/api/clubs/${clubId}/messenger/contacts`, { cache: "no-store" }),
         fetch(`/api/clubs/${clubId}/marketing/campaigns`, { cache: "no-store" }),
         fetch(`/api/clubs/${clubId}/messenger/accounts`, { cache: "no-store" }),
         fetch(`/api/clubs/${clubId}/marketing/templates`, { cache: "no-store" }),
+        fetch(`/api/clubs/${clubId}/messenger/conversations`, { cache: "no-store" }).catch(() => null),
+        fetch(`/api/clubs/${clubId}/marketing/presets`, { cache: "no-store" }).catch(() => null),
       ]);
       if (cRes.ok) {
         const list = await cRes.json();
@@ -388,6 +405,30 @@ export function BroadcastsTab({
       if (tplRes.ok) {
         const list = await tplRes.json();
         if (Array.isArray(list)) setSavedTemplates(list);
+      }
+      if (presetsRes && presetsRes.ok) {
+        const list = await presetsRes.json().catch(() => []);
+        if (Array.isArray(list)) setCustomPresets(list);
+      }
+      if (convRes && convRes.ok) {
+        const data = await convRes.json().catch(() => []);
+        const convList = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.conversations)
+            ? data.conversations
+            : [];
+        const outMap = new Map<string, number>();
+        for (const cv of convList) {
+          if (!cv?.lastOutgoingAt) continue;
+          const ms = new Date(cv.lastOutgoingAt).getTime();
+          if (!Number.isFinite(ms)) continue;
+          const k = norm10(cv?.contact?.phone || cv?.phone || "");
+          if (k.length === 10) {
+            const prev = outMap.get(k) || 0;
+            if (ms > prev) outMap.set(k, ms);
+          }
+        }
+        setDcLastOutgoingByPhone(outMap);
       }
     } catch {
       // non-fatal
@@ -418,6 +459,7 @@ export function BroadcastsTab({
     setEditingDraftId(null);
     setCampaignName("");
     setPreset("churned_balance");
+    setActiveCustomPresetId(null);
     setPromoCode("COMEBACK");
     setTemplate(DEFAULT_TEMPLATE);
     setStatusFilter("all");
@@ -461,6 +503,7 @@ export function BroadcastsTab({
     setEditingDraftId(asDuplicate ? null : c.id);
     setCampaignName(asDuplicate ? `${c.name} (копия)` : c.name);
     setPreset((cfg.preset as PresetId) || "churned_balance");
+    setActiveCustomPresetId(typeof cfg.customPresetId === "string" ? cfg.customPresetId : null);
     setPromoCode(cfg.promoCode ?? "COMEBACK");
     setTemplate(c.template || DEFAULT_TEMPLATE);
     setStatusFilter(cfg.statusFilter || "all");
@@ -519,6 +562,7 @@ export function BroadcastsTab({
 
   const buildCurrentConfig = () => ({
     preset,
+    customPresetId: activeCustomPresetId,
     promoCode,
     statusFilter,
     loyaltyFilter,
@@ -556,6 +600,22 @@ export function BroadcastsTab({
     return Array.from(s).sort();
   }, [analytics]);
 
+  const availableGroups = useMemo(() => {
+    const s = new Set<string>();
+    for (const p of analytics?.profiles || []) {
+      const g = String(p.group || "").trim();
+      if (g) s.add(g);
+    }
+    return Array.from(s).sort();
+  }, [analytics]);
+
+  const activeCustomPreset = useMemo(
+    () => (activeCustomPresetId ? customPresets.find((c) => c.id === activeCustomPresetId) || null : null),
+    [activeCustomPresetId, customPresets]
+  );
+
+  const activeSegmentTitle = activeCustomPreset ? activeCustomPreset.name : PRESET_TITLES[preset];
+
   const recentlyContacted = useMemo(() => {
     const set = new Set<string>();
     if (antiSpamDays <= 0) return set;
@@ -568,8 +628,11 @@ export function BroadcastsTab({
         }
       }
     }
+    for (const [phone, outMs] of dcLastOutgoingByPhone.entries()) {
+      if (outMs >= cutoff) set.add(phone);
+    }
     return set;
-  }, [campaigns, antiSpamDays]);
+  }, [campaigns, dcLastOutgoingByPhone, antiSpamDays]);
 
   const baseProfiles = useMemo(() => {
     const excl = new Set(excludedPhones.map(norm10));
@@ -632,9 +695,23 @@ export function BroadcastsTab({
     return out;
   }, [baseProfiles, applyPresetPredicate]);
 
+  const customPresetCounts = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const cp of customPresets) {
+      out[cp.id] = baseProfiles.filter((p) =>
+        matchesCustomPreset(p, cp.rules, dcContacts.get(norm10(p.phone)))
+      ).length;
+    }
+    return out;
+  }, [customPresets, baseProfiles, dcContacts]);
+
   const funnel = useMemo(() => {
     const totalInDb = analytics?.profiles?.length || 0;
-    const afterPreset = baseProfiles.filter((p) => applyPresetPredicate(p, preset));
+    const afterPreset = activeCustomPreset
+      ? baseProfiles.filter((p) =>
+          matchesCustomPreset(p, activeCustomPreset.rules, dcContacts.get(norm10(p.phone)))
+        )
+      : baseProfiles.filter((p) => applyPresetPredicate(p, preset));
     const afterSafety = afterPreset.filter((p) => {
       if (excludeActiveBookings && p.activeBooking) return false;
       if (recentlyContacted.has(norm10(p.phone))) return false;
@@ -691,6 +768,7 @@ export function BroadcastsTab({
     analytics,
     baseProfiles,
     preset,
+    activeCustomPreset,
     applyPresetPredicate,
     excludeActiveBookings,
     recentlyContacted,
@@ -711,6 +789,71 @@ export function BroadcastsTab({
   ]);
 
   const filteredGuests = funnel.finalGuests;
+
+  const openCreatePresetModal = (initialRules?: CustomPresetRules) => {
+    setEditingPreset(null);
+    setPresetInitialRules(initialRules);
+    setPresetModalOpen(true);
+  };
+
+  const openSaveFiltersAsPreset = () => {
+    const r: CustomPresetRules = {};
+    if (statusFilter !== "all") r.statuses = [statusFilter as any];
+    if (loyaltyFilter === "no_bonus_hunters") r.excludeValueCategories = ["bonus_heavy"];
+    if (loyaltyFilter === "loyal_only") r.valueCategories = ["diamond", "loyal"];
+    if (zoneFilter !== "all") r.zones = [zoneFilter];
+    if (timeFilter !== "all") r.preferredTimes = [timeFilter as any];
+    if (dayFilter !== "all") r.favoriteDay = dayFilter;
+    if (daysMin !== "") r.daysMin = Number(daysMin);
+    if (daysMax !== "") r.daysMax = Number(daysMax);
+    if (spentMin !== "") r.spentMin = Number(spentMin);
+    if (balanceMin !== "") r.balanceMin = Number(balanceMin);
+    if (messengerFilter !== "all") r.messengerFilter = messengerFilter;
+    openCreatePresetModal(r);
+  };
+
+  const handleSaveCustomPreset = async (payload: {
+    id?: string;
+    name: string;
+    description: string;
+    rules: CustomPresetRules;
+    defaultTemplate: string;
+    defaultPromoCode: string;
+  }) => {
+    setSavingPreset(true);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/marketing/presets`, {
+        method: payload.id ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Не удалось сохранить пресет");
+      setCustomPresets((prev) =>
+        payload.id ? prev.map((x) => (x.id === data.id ? data : x)) : [...prev, data]
+      );
+      setActiveCustomPresetId(data.id);
+      setManuallyExcluded(new Set());
+      if (data.defaultTemplate) setTemplate(data.defaultTemplate);
+      if (data.defaultPromoCode) setPromoCode(data.defaultPromoCode);
+      setPresetModalOpen(false);
+      setEditingPreset(null);
+    } finally {
+      setSavingPreset(false);
+    }
+  };
+
+  const handleDeleteCustomPreset = async (cp: CustomSegmentPreset) => {
+    if (!confirm(`Удалить свой пресет «${cp.name}»?`)) return;
+    const res = await fetch(
+      `/api/clubs/${clubId}/marketing/presets?id=${encodeURIComponent(cp.id)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      setCustomPresets((prev) => prev.filter((x) => x.id !== cp.id));
+      if (activeCustomPresetId === cp.id) setActiveCustomPresetId(null);
+    }
+  };
 
   const toggleChannel = (ch: ChannelType) => {
     setEnabledChannels((prev) => {
@@ -744,7 +887,7 @@ export function BroadcastsTab({
           goal: aiGoal,
           idea: aiIdea,
           tone: aiTone,
-          segmentLabel: PRESET_TITLES[preset],
+          segmentLabel: activeSegmentTitle,
           promoCode,
         }),
       });
@@ -842,11 +985,11 @@ export function BroadcastsTab({
     setLaunchError(null);
     try {
       const finalName =
-        campaignName.trim() || `${PRESET_TITLES[preset]} (${new Date().toLocaleDateString("ru-RU")})`;
+        campaignName.trim() || `${activeSegmentTitle} (${new Date().toLocaleDateString("ru-RU")})`;
       const payload = {
         id: editingDraftId || undefined,
         name: finalName,
-        segmentLabel: PRESET_TITLES[preset],
+        segmentLabel: activeSegmentTitle,
         template,
         status: "DRAFT",
         targetPhones: filteredGuests.map((g) => norm10(g.phone)),
@@ -876,7 +1019,7 @@ export function BroadcastsTab({
     setLaunchError(null);
     try {
       const finalName =
-        campaignName.trim() || `${PRESET_TITLES[preset]} (${new Date().toLocaleDateString("ru-RU")})`;
+        campaignName.trim() || `${activeSegmentTitle} (${new Date().toLocaleDateString("ru-RU")})`;
 
       const recipients = filteredGuests.map((g) => ({
         phone: `7${norm10(g.phone)}`,
@@ -912,9 +1055,10 @@ export function BroadcastsTab({
           scheduledAt: useSchedule && scheduledAt ? new Date(scheduledAt).toISOString() : null,
           recipients,
           autoStart: true,
-          segmentLabel: PRESET_TITLES[preset],
+          segmentLabel: activeSegmentTitle,
           baselineMap,
           draftCampaignId: editingDraftId,
+          antiSpamDays,
           config: buildCurrentConfig(),
         }),
       });
@@ -1523,13 +1667,14 @@ export function BroadcastsTab({
           {/* Presets */}
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {PRESETS.map((item) => {
-              const active = preset === item.id;
+              const active = !activeCustomPresetId && preset === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => {
                     setPreset(item.id);
+                    setActiveCustomPresetId(null);
                     setManuallyExcluded(new Set());
                   }}
                   className={cn(
@@ -1556,7 +1701,129 @@ export function BroadcastsTab({
                 </button>
               );
             })}
+
+            {customPresets.map((cp) => {
+              const active = activeCustomPresetId === cp.id;
+              const sub = cp.description || summarizePresetRules(cp.rules);
+              return (
+                <div
+                  key={cp.id}
+                  onClick={() => {
+                    setActiveCustomPresetId(cp.id);
+                    setManuallyExcluded(new Set());
+                    if (cp.defaultTemplate) setTemplate(cp.defaultTemplate);
+                    if (cp.defaultPromoCode) setPromoCode(cp.defaultPromoCode);
+                  }}
+                  className={cn(
+                    "group relative cursor-pointer rounded-xl border p-3 text-left transition-all",
+                    active
+                      ? "border-violet-700 bg-violet-700 text-white shadow-xs"
+                      : "border-violet-200 bg-violet-50/50 text-slate-800 hover:bg-violet-50"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold truncate pr-1">{cp.name}</span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        title="Редактировать пресет"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingPreset(cp);
+                          setPresetInitialRules(undefined);
+                          setPresetModalOpen(true);
+                        }}
+                        className={cn(
+                          "rounded p-1 opacity-0 group-hover:opacity-100 transition-opacity",
+                          active ? "hover:bg-white/15 text-white" : "hover:bg-violet-200/70 text-violet-700"
+                        )}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Удалить пресет"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteCustomPreset(cp);
+                        }}
+                        className={cn(
+                          "rounded p-1 opacity-0 group-hover:opacity-100 transition-opacity",
+                          active ? "hover:bg-white/15 text-white" : "hover:bg-rose-100 text-rose-600"
+                        )}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                      <span
+                        className={cn(
+                          "rounded-md px-1.5 py-0.5 text-[11px] font-bold",
+                          active
+                            ? "bg-white/20 text-white"
+                            : "bg-white text-violet-800 border border-violet-200"
+                        )}
+                      >
+                        {customPresetCounts[cp.id] ?? 0}
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    className={cn(
+                      "mt-1 text-[11px] line-clamp-1",
+                      active ? "text-violet-100" : "text-slate-500"
+                    )}
+                  >
+                    {sub}
+                  </div>
+                </div>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => openCreatePresetModal()}
+              className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-3 text-center text-slate-600 transition-all hover:border-slate-900 hover:bg-slate-50 hover:text-slate-900 min-h-[70px]"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                <Plus className="h-3.5 w-3.5" />
+                Свой пресет
+              </span>
+              <span className="mt-0.5 text-[11px] text-slate-400">
+                Категории, зоны, LTV, возраст…
+              </span>
+            </button>
           </div>
+
+          {showAdvanced && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={openSaveFiltersAsPreset}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-800 hover:bg-violet-100"
+              >
+                <Bookmark className="h-3.5 w-3.5" />
+                Сохранить текущие фильтры как пресет
+              </button>
+            </div>
+          )}
+
+          {presetModalOpen && (
+            <PresetEditorModal
+              initialPreset={editingPreset}
+              initialRules={presetInitialRules}
+              baseProfiles={baseProfiles}
+              recentlyContacted={recentlyContacted}
+              excludeActiveBookings={excludeActiveBookings}
+              dcContacts={dcContacts}
+              availableZones={availableZones}
+              availableGroups={availableGroups}
+              saving={savingPreset}
+              onClose={() => {
+                setPresetModalOpen(false);
+                setEditingPreset(null);
+              }}
+              onSave={handleSaveCustomPreset}
+            />
+          )}
 
           {/* Anti-spam, batch & zone bar */}
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs">
@@ -2114,7 +2381,7 @@ export function BroadcastsTab({
             <div className="rounded-xl bg-slate-50 border border-slate-100 p-3.5">
               <div className="text-[11px] text-slate-500">Получателей</div>
               <div className="text-lg font-bold text-slate-900">{filteredGuests.length.toLocaleString("ru")}</div>
-              <div className="text-[11px] text-slate-400">{PRESET_TITLES[preset]}</div>
+              <div className="text-[11px] text-slate-400">{activeSegmentTitle}</div>
             </div>
             <div className="rounded-xl bg-slate-50 border border-slate-100 p-3.5">
               <div className="text-[11px] text-slate-500">Каналы (каскад)</div>

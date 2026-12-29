@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { query } from "@/db";
 import { requireClubApiAccess } from "@/lib/club-api-access";
-import { dashChatFetch } from "@/lib/dashchat";
+import {
+  dashChatFetch,
+  getRecentlyContactedPhones,
+  normPhone10,
+} from "@/lib/dashchat";
 import { ensureMarketingSnapshotsTable } from "@/lib/marketing-db";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +58,7 @@ export async function POST(
       baselineMap = {},
       draftCampaignId = null,
       config = {},
+      antiSpamDays,
     } = body || {};
 
     const parseFiniteNum = (val: unknown, fallback: number): number => {
@@ -68,10 +73,44 @@ export async function POST(
     const resolvedDelayMin = parseFiniteNum(delayMinSec, 45) || 45;
     const resolvedDelayMax = parseFiniteNum(delayMaxSec, 90) || 90;
     const resolvedMaxPerHour = parseFiniteNum(maxPerHour, 25) || 25;
+    const resolvedAntiSpamDays = Math.max(
+      0,
+      parseFiniteNum(antiSpamDays ?? config?.antiSpamDays, 7)
+    );
     const resolvedChannelPriority =
       Array.isArray(channelPriority) && channelPriority.length > 0
         ? channelPriority
         : ["TELEGRAM", "WHATSAPP", "MAX"];
+
+    // Server-side deduplication + anti-spam check across DB campaigns, shift invites & live DashChat chats
+    const rawRecipients = Array.isArray(recipients) ? recipients : [];
+    const seenPhones = new Set<string>();
+    const uniqueRecipients: any[] = [];
+    for (const r of rawRecipients) {
+      const p10 = normPhone10(r?.phone);
+      if (p10.length !== 10 || seenPhones.has(p10)) continue;
+      seenPhones.add(p10);
+      uniqueRecipients.push(r);
+    }
+
+    const recentlyContacted =
+      resolvedAntiSpamDays > 0
+        ? await getRecentlyContactedPhones(clubId, resolvedAntiSpamDays)
+        : new Set<string>();
+
+    const eligibleRecipients = uniqueRecipients.filter(
+      (r) => !recentlyContacted.has(normPhone10(r?.phone))
+    );
+    const skippedRecentlyContacted = uniqueRecipients.length - eligibleRecipients.length;
+
+    if (uniqueRecipients.length > 0 && eligibleRecipients.length === 0) {
+      return NextResponse.json(
+        {
+          error: `Всем выбранным гостям уже отправлялись сообщения за последние ${resolvedAntiSpamDays} дн. (сработал анти-спам)`,
+        },
+        { status: 409 }
+      );
+    }
 
     const created = await dashChatFetch<any>(clubId, "/api/campaigns", {
       method: "POST",
@@ -89,7 +128,7 @@ export async function POST(
         maxPerHour: resolvedMaxPerHour,
         breakEvery: resolvedBreakEvery,
         scheduledAt: scheduledAt || null,
-        recipients,
+        recipients: eligibleRecipients,
       },
     });
 
@@ -107,15 +146,16 @@ export async function POST(
     }
 
     // Record campaign in DashAdmin DB for honest attribution (Сквозная аналитика)
-    const targetPhones = Array.isArray(recipients)
-      ? Array.from(
-          new Set(
-            recipients
-              .map((r: any) => String(r?.phone || "").replace(/\D/g, "").slice(-10))
-              .filter((p: string) => p.length === 10)
-          )
-        )
-      : [];
+    const targetPhones = eligibleRecipients.map((r: any) => normPhone10(r?.phone));
+    const eligiblePhoneSet = new Set(targetPhones);
+    const filteredBaselineMap: Record<string, any> = {};
+    if (baselineMap && typeof baselineMap === "object") {
+      for (const [k, v] of Object.entries(baselineMap)) {
+        if (eligiblePhoneSet.has(normPhone10(k))) {
+          filteredBaselineMap[normPhone10(k)] = v;
+        }
+      }
+    }
 
     const finalStatus =
       startError
@@ -126,6 +166,7 @@ export async function POST(
 
     const mergedConfig = {
       ...(config && typeof config === "object" ? config : {}),
+      antiSpamDays: resolvedAntiSpamDays,
       channelPriority: resolvedChannelPriority,
       delayMinSec: resolvedDelayMin,
       delayMaxSec: resolvedDelayMax,
@@ -158,7 +199,7 @@ export async function POST(
           String(segmentLabel || ""),
           String(template || ""),
           JSON.stringify(targetPhones),
-          JSON.stringify(baselineMap && typeof baselineMap === "object" ? baselineMap : {}),
+          JSON.stringify(filteredBaselineMap),
           finalStatus,
           JSON.stringify(mergedConfig),
         ]
@@ -175,7 +216,7 @@ export async function POST(
           String(segmentLabel || ""),
           String(template || ""),
           JSON.stringify(targetPhones),
-          JSON.stringify(baselineMap && typeof baselineMap === "object" ? baselineMap : {}),
+          JSON.stringify(filteredBaselineMap),
           finalStatus,
           JSON.stringify(mergedConfig),
         ]
@@ -183,7 +224,11 @@ export async function POST(
     }
 
     return NextResponse.json(
-      startError ? { ...finalCampaign, startError } : finalCampaign,
+      {
+        ...finalCampaign,
+        skippedRecentlyContacted,
+        ...(startError ? { startError } : {}),
+      },
       { status: 201 }
     );
   } catch (error: any) {

@@ -557,26 +557,54 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
   // Load guest CRM card from latest Marketing snapshot when selecting a conversation
   useEffect(() => {
-    const phone = selectedConv?.contact?.phone;
-    if (!phone || mode !== "guests") {
+    const phone = selectedConv?.contact?.phone || "";
+    const contactId = selectedConv?.contact?.id || "";
+    const conversationId = selectedConv?.id || "";
+    const contactName = selectedConv?.contact?.name || "";
+    const aiMemory = Array.isArray((selectedConv?.contact as any)?.aiMemory)
+      ? (selectedConv?.contact as any).aiMemory
+      : [];
+    if ((!phone && !conversationId) || mode !== "guests") {
       setGuestCard({ loading: false, found: false, isExcluded: false, profile: null });
       return;
     }
     let active = true;
     setGuestCard((p) => ({ ...p, loading: true }));
-    fetch(`/api/clubs/${clubId}/messenger/guest-card?phone=${encodeURIComponent(phone)}`, {
+    const qs = new URLSearchParams();
+    if (phone) qs.set("phone", phone);
+    if (contactId) qs.set("contactId", contactId);
+    if (conversationId) qs.set("conversationId", conversationId);
+    if (contactName) qs.set("contactName", contactName);
+    if (aiMemory.length > 0) qs.set("aiMemory", JSON.stringify(aiMemory));
+
+    fetch(`/api/clubs/${clubId}/messenger/guest-card?${qs.toString()}`, {
       cache: "no-store",
     })
       .then((r) => (r.ok ? r.json() : { found: false, isExcluded: false, profile: null }))
       .then((d) => {
-        if (active) {
-          setGuestCard({
-            loading: false,
-            found: Boolean(d?.found),
-            isExcluded: Boolean(d?.isExcluded),
-            snapshotName: d?.snapshotName,
-            profile: d?.profile || null,
-          });
+        if (!active) return;
+        setGuestCard({
+          loading: false,
+          found: Boolean(d?.found),
+          isExcluded: Boolean(d?.isExcluded),
+          snapshotName: d?.snapshotName,
+          profile: d?.profile || null,
+        });
+        if ((d?.linkedName || d?.linkedPhone) && conversationId) {
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === conversationId && c.contact
+                ? {
+                    ...c,
+                    contact: {
+                      ...c.contact,
+                      ...(d.linkedName ? { name: d.linkedName } : {}),
+                      ...(d.linkedPhone ? { phone: d.linkedPhone } : {}),
+                    },
+                  }
+                : c
+            )
+          );
         }
       })
       .catch(() => {
@@ -585,7 +613,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     return () => {
       active = false;
     };
-  }, [clubId, selectedConv?.contact?.phone, mode]);
+  }, [clubId, selectedConv?.id, selectedConv?.contact?.phone, mode]);
 
   const [editingMsg, setEditingMsg] = useState<MessageItem | null>(null);
   const [msgActionBusy, setMsgActionBusy] = useState<string | null>(null);

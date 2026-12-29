@@ -182,6 +182,19 @@ export async function ensureMarketingSnapshotsTable() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_marketing_templates_club_id ON marketing_templates(club_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS marketing_segment_presets (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      club_id INTEGER NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+      name VARCHAR(120) NOT NULL,
+      description VARCHAR(240) DEFAULT '',
+      rules JSONB NOT NULL DEFAULT '{}'::jsonb,
+      default_template TEXT DEFAULT '',
+      default_promo_code VARCHAR(64) DEFAULT '',
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_marketing_segment_presets_club_id ON marketing_segment_presets(club_id, created_at ASC);
   `);
   tablesEnsured = true;
 }

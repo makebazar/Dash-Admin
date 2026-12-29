@@ -5,7 +5,7 @@ import {
   ensureMarketingSnapshotsTable,
   getClubShiftFillSettings,
 } from "@/lib/marketing-db";
-import { dashChatFetch } from "@/lib/dashchat";
+import { dashChatFetch, getRecentlyContactedPhones } from "@/lib/dashchat";
 import { decodeGuestPhoneToken } from "@/lib/shift-fill-token";
 import { applyGuestNameToTemplate, extractFirstName } from "@/lib/guest-name";
 
@@ -134,32 +134,8 @@ export async function POST(
       return NextResponse.json({ error: "Некорректные данные гостей" }, { status: 400 });
     }
 
-    // Server-side re-check of cooldown (prevents race conditions between two admins)
-    const cooldownSet = new Set<string>();
-    if (settings.guestCooldownDays > 0) {
-      const [invRes, campRes] = await Promise.all([
-        query(
-          `SELECT DISTINCT phone
-           FROM marketing_shift_invites
-           WHERE club_id = $1
-             AND created_at >= NOW() - ($2 || ' days')::interval`,
-          [clubId, settings.guestCooldownDays]
-        ),
-        query(
-          `SELECT target_phones
-           FROM marketing_campaigns
-           WHERE club_id = $1
-             AND created_at >= NOW() - ($2 || ' days')::interval`,
-          [clubId, settings.guestCooldownDays]
-        ),
-      ]);
-      for (const r of invRes.rows) cooldownSet.add(norm10(r.phone));
-      for (const r of campRes.rows) {
-        if (Array.isArray(r.target_phones)) {
-          for (const tp of r.target_phones) cooldownSet.add(norm10(tp));
-        }
-      }
-    }
+    // Server-side re-check of cooldown across DB invites, campaigns & live DashChat conversations
+    const cooldownSet = await getRecentlyContactedPhones(clubId, settings.guestCooldownDays);
 
     const eligiblePhones = decodedPhones.filter((p) => !cooldownSet.has(p));
     if (eligiblePhones.length === 0) {

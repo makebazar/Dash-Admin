@@ -5,7 +5,7 @@ import {
   ensureMarketingSnapshotsTable,
   getClubShiftFillSettings,
 } from "@/lib/marketing-db";
-import { dashChatFetch } from "@/lib/dashchat";
+import { dashChatFetch, getRecentlyContactedPhones } from "@/lib/dashchat";
 import { encodeGuestPhoneToken, maskPhone10 } from "@/lib/shift-fill-token";
 import { extractFirstName } from "@/lib/guest-name";
 
@@ -49,8 +49,8 @@ export async function GET(
     const strictDay = searchParams.get("strictDay") === "true";
     const strictTime = searchParams.get("strictTime") === "true";
 
-    // 1. Load latest snapshot + blacklist + employee today count + cooldown phones
-    const [snapRes, exclRes, empTodayRes, recentInvitesRes, recentCampsRes] = await Promise.all([
+    // 1. Load latest snapshot + blacklist + employee today count + cooldown phones (incl. live DashChat chats)
+    const [snapRes, exclRes, empTodayRes, cooldownSet] = await Promise.all([
       query(
         `SELECT id, name, created_at, guests_data
          FROM marketing_snapshots
@@ -68,24 +68,7 @@ export async function GET(
            AND created_at >= date_trunc('day', NOW())`,
         [clubId, ctx.userId]
       ),
-      settings.guestCooldownDays > 0
-        ? query(
-            `SELECT DISTINCT phone
-             FROM marketing_shift_invites
-             WHERE club_id = $1
-               AND created_at >= NOW() - ($2 || ' days')::interval`,
-            [clubId, settings.guestCooldownDays]
-          )
-        : Promise.resolve({ rows: [] as any[] }),
-      settings.guestCooldownDays > 0
-        ? query(
-            `SELECT target_phones
-             FROM marketing_campaigns
-             WHERE club_id = $1
-               AND created_at >= NOW() - ($2 || ' days')::interval`,
-            [clubId, settings.guestCooldownDays]
-          )
-        : Promise.resolve({ rows: [] as any[] }),
+      getRecentlyContactedPhones(clubId, settings.guestCooldownDays),
     ]);
 
     const sentTodayByEmployee = Number(empTodayRes.rows[0]?.cnt || 0);
@@ -112,19 +95,6 @@ export async function GET(
     }
 
     const excludedSet = new Set<string>(exclRes.rows.map((r: any) => norm10(r.phone)));
-    const cooldownSet = new Set<string>();
-    for (const r of recentInvitesRes.rows || []) {
-      const p = norm10(r.phone);
-      if (p.length === 10) cooldownSet.add(p);
-    }
-    for (const r of recentCampsRes.rows || []) {
-      if (Array.isArray(r.target_phones)) {
-        for (const tp of r.target_phones) {
-          const p = norm10(tp);
-          if (p.length === 10) cooldownSet.add(p);
-        }
-      }
-    }
 
     // Best-effort DashChat contacts for messenger availability badges
     const messengerMap = new Map<

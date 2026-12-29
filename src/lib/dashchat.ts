@@ -187,3 +187,105 @@ export async function dashChatFetch<T = any>(
 
   return data as T;
 }
+
+export function normPhone10(raw: unknown): string {
+  return String(raw || "").replace(/\D/g, "").slice(-10);
+}
+
+/** Extracts Russian mobile 10-digit numbers (9XXXXXXXXX) from free text or aiMemory. */
+export function extractRussianPhones10(text: string): string[] {
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const re = /(?:^|[^\d])(?:\+?7|8)?[\s\-()]*?(9\d{2})[\s\-()]*?(\d{3})[\s\-()]*?(\d{2})[\s\-()]*?(\d{2})(?!\d)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(String(text || ""))) !== null) {
+    const p10 = `${m[1]}${m[2]}${m[3]}${m[4]}`;
+    if (!seen.has(p10)) {
+      seen.add(p10);
+      found.push(p10);
+    }
+  }
+  return found;
+}
+
+/** Returns true if the contact name looks missing, generic, or a nickname (not a real Russian name). */
+export function isPlaceholderContactName(name: string | null | undefined): boolean {
+  const s = String(name || "").trim();
+  if (!s || s.length < 2) return true;
+  if (/^(гость|guest|unknown|client|клиент)$/i.test(s)) return true;
+  if (/\d/.test(s)) return true;
+  if (!/[а-яёА-ЯЁ]/.test(s)) return true;
+  return false;
+}
+
+/**
+ * Returns normalized 10-digit phones that already received an outbound message
+ * within `cooldownDays` across ALL sources:
+ * 1) marketing_shift_invites (shift-fill tool)
+ * 2) marketing_campaigns (non-DRAFT campaigns in local DB)
+ * 3) Live DashChat conversations (`lastOutgoingAt`), which catches deleted campaigns,
+ *    direct chat messages, and AI/manual replies.
+ */
+export async function getRecentlyContactedPhones(
+  clubId: string | number,
+  cooldownDays: number
+): Promise<Set<string>> {
+  const result = new Set<string>();
+  const days = Number(cooldownDays);
+  if (!Number.isFinite(days) || days <= 0) return result;
+
+  const cutoffMs = Date.now() - days * 86_400_000;
+
+  // ponytail: fetches up to 1000 conversations in one call; add pagination if a club exceeds 1000 active chats
+  const [invRes, campRes, dcConvs] = await Promise.all([
+    query(
+      `SELECT DISTINCT phone
+       FROM marketing_shift_invites
+       WHERE club_id = $1
+         AND created_at >= NOW() - ($2 || ' days')::interval`,
+      [clubId, days]
+    ).catch(() => ({ rows: [] as any[] })),
+    query(
+      `SELECT target_phones
+       FROM marketing_campaigns
+       WHERE club_id = $1
+         AND COALESCE(status, '') <> 'DRAFT'
+         AND created_at >= NOW() - ($2 || ' days')::interval`,
+      [clubId, days]
+    ).catch(() => ({ rows: [] as any[] })),
+    dashChatFetch<any[]>(clubId, "/api/conversations?limit=1000", {
+      timeoutMs: 15_000,
+    }).catch(() => []),
+  ]);
+
+  for (const r of invRes.rows || []) {
+    const p = normPhone10(r?.phone);
+    if (p.length === 10) result.add(p);
+  }
+
+  for (const r of campRes.rows || []) {
+    if (Array.isArray(r?.target_phones)) {
+      for (const tp of r.target_phones) {
+        const p = normPhone10(tp);
+        if (p.length === 10) result.add(p);
+      }
+    }
+  }
+
+  const convList = Array.isArray(dcConvs)
+    ? dcConvs
+    : Array.isArray((dcConvs as any)?.conversations)
+      ? (dcConvs as any).conversations
+      : [];
+
+  for (const conv of convList) {
+    if (!conv?.lastOutgoingAt) continue;
+    const outMs = new Date(conv.lastOutgoingAt).getTime();
+    if (!Number.isFinite(outMs) || outMs < cutoffMs) continue;
+    const p = normPhone10(conv?.contact?.phone || conv?.phone);
+    if (p.length === 10) result.add(p);
+  }
+
+  return result;
+}
+

@@ -423,7 +423,7 @@ export async function syncClubFromLangame(
       // ponytail: capped at 25 pages (5,000 most recently visited guests) and 30 pages (15,000 tariff purchases)
       // to stay within serverless route limits and LANGAME MCP rate limit; upgrade to incremental cursor sync if club exceeds this.
       const guestCutoff = new Date(now.getTime() - (settings.lookbackDays + 60) * 86_400_000);
-      const MAX_GUEST_PAGES = 25;
+      const MAX_GUEST_PAGES = settings.lookbackDays > 180 ? 50 : 25;
       for (let page = 1; page <= MAX_GUEST_PAGES; page++) {
         const res = await client.callRoute("GET /guests/search/list", {
           query: {
@@ -462,7 +462,7 @@ export async function syncClubFromLangame(
 
       // Tariff & package purchases for lookbackDays
       const PAGE_LEN = 500;
-      const MAX_PURCHASE_PAGES = 30;
+      const MAX_PURCHASE_PAGES = settings.lookbackDays > 180 ? 60 : 30;
       for (let p = 0; p < MAX_PURCHASE_PAGES; p++) {
         const start = p * PAGE_LEN;
         const res = await client.callRoute("GET /management/reports/tariff_purchases", {
