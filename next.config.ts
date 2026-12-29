@@ -13,7 +13,7 @@ dotenv.config({ path: envLocalPath, quiet: true });
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  serverExternalPackages: ["ffmpeg-static"],
+  serverExternalPackages: ["ffmpeg-static", "ssh2"],
   // Disable linting and type checking during build (deploy first, fix later)
   eslint: {
     ignoreDuringBuilds: true,

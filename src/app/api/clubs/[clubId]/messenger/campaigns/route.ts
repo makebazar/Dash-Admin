@@ -56,6 +56,23 @@ export async function POST(
       config = {},
     } = body || {};
 
+    const parseFiniteNum = (val: unknown, fallback: number): number => {
+      if (val === null || val === undefined || val === "") return fallback;
+      const n = Number(val);
+      return Number.isFinite(n) ? n : fallback;
+    };
+
+    const resolvedSendWindowStart = parseFiniteNum(sendWindowStart, 10);
+    const resolvedSendWindowEnd = parseFiniteNum(sendWindowEnd, 22);
+    const resolvedBreakEvery = parseFiniteNum(breakEvery, 15);
+    const resolvedDelayMin = parseFiniteNum(delayMinSec, 45) || 45;
+    const resolvedDelayMax = parseFiniteNum(delayMaxSec, 90) || 90;
+    const resolvedMaxPerHour = parseFiniteNum(maxPerHour, 25) || 25;
+    const resolvedChannelPriority =
+      Array.isArray(channelPriority) && channelPriority.length > 0
+        ? channelPriority
+        : ["TELEGRAM", "WHATSAPP", "MAX"];
+
     const created = await dashChatFetch<any>(clubId, "/api/campaigns", {
       method: "POST",
       body: {
@@ -63,30 +80,29 @@ export async function POST(
         template,
         useAiRewrite: Boolean(useAiRewrite),
         ...(aiRewritePrompt ? { aiRewritePrompt } : {}),
-        channelPriority:
-          Array.isArray(channelPriority) && channelPriority.length > 0
-            ? channelPriority
-            : ["TELEGRAM", "WHATSAPP", "MAX"],
-        delayMinSec: Number(delayMinSec) || 45,
-        delayMaxSec: Number(delayMaxSec) || 90,
+        channelPriority: resolvedChannelPriority,
+        delayMinSec: resolvedDelayMin,
+        delayMaxSec: resolvedDelayMax,
         quietHoursEnabled: quietHoursEnabled !== false,
-        sendWindowStart: Number.isFinite(Number(sendWindowStart)) ? Number(sendWindowStart) : 10,
-        sendWindowEnd: Number.isFinite(Number(sendWindowEnd)) ? Number(sendWindowEnd) : 22,
-        maxPerHour: Number(maxPerHour) || 25,
-        breakEvery: Number.isFinite(Number(breakEvery)) ? Number(breakEvery) : 15,
+        sendWindowStart: resolvedSendWindowStart,
+        sendWindowEnd: resolvedSendWindowEnd,
+        maxPerHour: resolvedMaxPerHour,
+        breakEvery: resolvedBreakEvery,
         scheduledAt: scheduledAt || null,
         recipients,
       },
     });
 
     let finalCampaign = created;
+    let startError: string | null = null;
     if (autoStart && created?.id) {
       try {
         finalCampaign = await dashChatFetch(clubId, `/api/campaigns/${created.id}/start`, {
           method: "POST",
         });
-      } catch {
-        // Leave created in DRAFT if start fails (e.g. no connected account)
+      } catch (err: any) {
+        // Leave created in DRAFT if start fails (e.g. no connected account) and surface reason to UI
+        startError = err?.message || "Кампания создана как черновик, но не удалось запустить отправку";
       }
     }
 
@@ -102,23 +118,22 @@ export async function POST(
       : [];
 
     const finalStatus =
-      scheduledAt && new Date(scheduledAt).getTime() > Date.now()
-        ? "SCHEDULED"
-        : finalCampaign?.status || "RUNNING";
+      startError
+        ? "DRAFT"
+        : scheduledAt && new Date(scheduledAt).getTime() > Date.now()
+          ? "SCHEDULED"
+          : finalCampaign?.status || "RUNNING";
 
     const mergedConfig = {
       ...(config && typeof config === "object" ? config : {}),
-      channelPriority:
-        Array.isArray(channelPriority) && channelPriority.length > 0
-          ? channelPriority
-          : ["TELEGRAM", "WHATSAPP", "MAX"],
-      delayMinSec: Number(delayMinSec) || 45,
-      delayMaxSec: Number(delayMaxSec) || 90,
+      channelPriority: resolvedChannelPriority,
+      delayMinSec: resolvedDelayMin,
+      delayMaxSec: resolvedDelayMax,
       quietHoursEnabled: quietHoursEnabled !== false,
-      sendWindowStart: Number.isFinite(Number(sendWindowStart)) ? Number(sendWindowStart) : 10,
-      sendWindowEnd: Number.isFinite(Number(sendWindowEnd)) ? Number(sendWindowEnd) : 22,
-      maxPerHour: Number(maxPerHour) || 25,
-      breakEvery: Number.isFinite(Number(breakEvery)) ? Number(breakEvery) : 15,
+      sendWindowStart: resolvedSendWindowStart,
+      sendWindowEnd: resolvedSendWindowEnd,
+      maxPerHour: resolvedMaxPerHour,
+      breakEvery: resolvedBreakEvery,
       scheduledAt: scheduledAt || null,
       useAiRewrite: Boolean(useAiRewrite),
     };
@@ -167,7 +182,10 @@ export async function POST(
       );
     }
 
-    return NextResponse.json(finalCampaign, { status: 201 });
+    return NextResponse.json(
+      startError ? { ...finalCampaign, startError } : finalCampaign,
+      { status: 201 }
+    );
   } catch (error: any) {
     const code = typeof error?.status === "number" ? error.status : 500;
     return NextResponse.json(

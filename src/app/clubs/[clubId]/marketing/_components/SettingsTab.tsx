@@ -22,11 +22,19 @@ import {
   Users,
   X,
   Database,
+  UserCircle2,
 } from "lucide-react";
 import { normalizePhone } from "./segmentation";
 import { AiClubSettingsSection } from "./AiClubSettingsSection";
 import { ShiftFillSettingsSection } from "./ShiftFillSettingsSection";
 import { LangameSettingsSection } from "./LangameSettingsSection";
+import { ProxyPoolCard } from "./ProxyPoolCard";
+import {
+  AccountProfileModal,
+  type AccountProfileData,
+  type AccountProfileResult,
+} from "./AccountProfileModal";
+import { useDashChatSocket } from "@/hooks/useDashChatSocket";
 
 type ChannelType = "WHATSAPP" | "TELEGRAM" | "MAX";
 type AccountStatus =
@@ -51,27 +59,6 @@ interface ChannelAccount {
   sentToday: number;
   lastQr: string | null;
   lastError: string | null;
-}
-
-interface AiSettings {
-  provider: string;
-  baseUrl: string;
-  apiKey: string;
-  hasApiKey?: boolean;
-  model: string;
-  assistantName: string;
-  assistantRole: string;
-  companyName: string;
-  tone: string;
-  systemPrompt: string;
-  knowledgeBase: string;
-  autoReplyEnabled: boolean;
-  autoReplyChannels: ChannelType[];
-  pauseOnHumanReply: boolean;
-  escalationEnabled: boolean;
-  escalationTopics: string;
-  escalationClientPhrase: string;
-  copilotEnabled: boolean;
 }
 
 interface Props {
@@ -106,34 +93,6 @@ const STATUS_META: Record<AccountStatus, { label: string; cls: string }> = {
   PASSWORD_REQUIRED: { label: "Нужен пароль 2FA", cls: "bg-amber-50 text-amber-700 border-amber-200" },
   DISCONNECTED: { label: "Отключён", cls: "bg-slate-100 text-slate-600 border-slate-200" },
   ERROR: { label: "Ошибка", cls: "bg-rose-50 text-rose-700 border-rose-200" },
-};
-
-const PROVIDER_PRESETS: Record<string, { label: string; baseUrl: string; model: string }> = {
-  POLZA_AI: {
-    label: "Polza.AI (рекомендуется)",
-    baseUrl: "https://polza.ai/api/v1",
-    model: "openai/gpt-4o-mini",
-  },
-  OPENROUTER: {
-    label: "OpenRouter",
-    baseUrl: "https://openrouter.ai/api/v1",
-    model: "openai/gpt-4o-mini",
-  },
-  OPENAI: {
-    label: "OpenAI",
-    baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
-  },
-  DEEPSEEK: {
-    label: "DeepSeek",
-    baseUrl: "https://api.deepseek.com/v1",
-    model: "deepseek-chat",
-  },
-  CUSTOM: {
-    label: "Свой OpenAI-совместимый API",
-    baseUrl: "",
-    model: "",
-  },
 };
 
 function QrPreview({ value }: { value: string }) {
@@ -196,14 +155,9 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
   const [editWarmup, setEditWarmup] = useState(true);
   const [editResetToday, setEditResetToday] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
-
-  // --- AI Settings state ---
-  const [ai, setAi] = useState<AiSettings | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiSaving, setAiSaving] = useState(false);
-  const [aiSavedMsg, setAiSavedMsg] = useState("");
-  const [aiTesting, setAiTesting] = useState(false);
-  const [aiTestRes, setAiTestRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const [profileAcc, setProfileAcc] = useState<ChannelAccount | null>(null);
+  const [profileData, setProfileData] = useState<AccountProfileData | null>(null);
+  const [profileResult, setProfileResult] = useState<AccountProfileResult | null>(null);
 
   // --- Blacklist state ---
   const [phoneInput, setPhoneInput] = useState("");
@@ -230,30 +184,27 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
     [clubId]
   );
 
-  const loadAiSettings = useCallback(async () => {
-    setAiLoading(true);
-    try {
-      const res = await fetch(`/api/clubs/${clubId}/messenger/ai/settings`, { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setAi(data);
-      }
-    } catch {
-      // handled gracefully
-    } finally {
-      setAiLoading(false);
-    }
-  }, [clubId]);
+  const { connected: socketConnected } = useDashChatSocket(clubId, section === "accounts", {
+    onAccountUpdated: (updated) => {
+      if (!updated?.id) return;
+      setAccounts((prev) => {
+        const exists = prev.some((a) => a.id === updated.id);
+        return exists
+          ? prev.map((a) => (a.id === updated.id ? { ...a, ...updated } : a))
+          : [...prev, updated];
+      });
+    },
+    onAccountProfileData: (payload) => {
+      setProfileData(payload);
+    },
+    onAccountProfileResult: (payload) => {
+      setProfileResult(payload);
+    },
+  });
 
   useEffect(() => {
     loadAccounts(false);
   }, [loadAccounts]);
-
-  useEffect(() => {
-    if (section === "ai" && !ai && !aiLoading) {
-      loadAiSettings();
-    }
-  }, [section, ai, aiLoading, loadAiSettings]);
 
   const hasPendingAuth = useMemo(
     () =>
@@ -264,10 +215,10 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
   );
 
   useEffect(() => {
-    if (!hasPendingAuth) return;
+    if (!hasPendingAuth || socketConnected) return;
     const t = setInterval(() => loadAccounts(true), 2000);
     return () => clearInterval(t);
-  }, [hasPendingAuth, loadAccounts]);
+  }, [hasPendingAuth, socketConnected, loadAccounts]);
 
   const handleTestProxy = async (urlToTest: string) => {
     if (!urlToTest.trim()) return;
@@ -378,16 +329,25 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
     if (!editingAcc || savingEdit) return;
     setSavingEdit(true);
     try {
+      const nextPhone = editPhone.trim() || null;
+      const nextProxy = editProxy.trim() || null;
+      const connectionChanged =
+        nextPhone !== (editingAcc.phone || null) ||
+        nextProxy !== (editingAcc.proxyUrl || null);
+      const shouldReconnect =
+        connectionChanged && ["CONNECTED", "CONNECTING"].includes(editingAcc.status);
+
       const res = await fetch(`/api/clubs/${clubId}/messenger/accounts/${editingAcc.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           label: editLabel.trim() || editingAcc.label,
-          phone: editPhone.trim() || null,
-          proxyUrl: editProxy.trim() || null,
+          phone: nextPhone,
+          proxyUrl: nextProxy,
           dailyLimit: Number(editLimit) || 200,
           warmupEnabled: editWarmup,
           ...(editResetToday ? { resetSentToday: true } : {}),
+          ...(shouldReconnect ? { reconnect: true } : {}),
         }),
       });
       if (!res.ok) {
@@ -400,54 +360,6 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
       alert(err?.message || "Ошибка сохранения");
     } finally {
       setSavingEdit(false);
-    }
-  };
-
-  const handleSaveAi = async () => {
-    if (!ai || aiSaving) return;
-    setAiSaving(true);
-    setAiSavedMsg("");
-    try {
-      const res = await fetch(`/api/clubs/${clubId}/messenger/ai/settings`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(ai),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Ошибка сохранения настроек AI");
-      setAi(data);
-      setAiSavedMsg("Настройки AI сохранены!");
-      setTimeout(() => setAiSavedMsg(""), 3000);
-    } catch (err: any) {
-      alert(err?.message || "Ошибка сохранения AI");
-    } finally {
-      setAiSaving(false);
-    }
-  };
-
-  const handleTestAi = async () => {
-    if (!ai || aiTesting) return;
-    setAiTesting(true);
-    setAiTestRes(null);
-    try {
-      const res = await fetch(`/api/clubs/${clubId}/messenger/ai/test-connection`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl: ai.baseUrl, apiKey: ai.apiKey, model: ai.model }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (data.ok) {
-        setAiTestRes({
-          ok: true,
-          text: `Подключено! Ответ: «${data.reply}» · ${data.model} · ${data.latencyMs} мс`,
-        });
-      } else {
-        setAiTestRes({ ok: false, text: data.error || "Ошибка подключения к LLM" });
-      }
-    } catch (err: any) {
-      setAiTestRes({ ok: false, text: err?.message || "Ошибка теста" });
-    } finally {
-      setAiTesting(false);
     }
   };
 
@@ -746,13 +658,27 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
 
                     <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
                       {acc.status === "CONNECTED" ? (
-                        <button
-                          onClick={() => callAccountAction(acc.id, "disconnect")}
-                          disabled={isBusy}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          <PowerOff className="h-3.5 w-3.5 text-rose-500" /> Отключить
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProfileData(null);
+                              setProfileResult(null);
+                              setProfileAcc(acc);
+                            }}
+                            disabled={isBusy}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <UserCircle2 className="h-3.5 w-3.5 text-slate-600" /> Профиль
+                          </button>
+                          <button
+                            onClick={() => callAccountAction(acc.id, "disconnect")}
+                            disabled={isBusy}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <PowerOff className="h-3.5 w-3.5 text-rose-500" /> Отключить
+                          </button>
+                        </>
                       ) : (
                         <button
                           onClick={() =>
@@ -771,6 +697,8 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
               })}
             </div>
           )}
+
+          <ProxyPoolCard clubId={clubId} />
 
           <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-800">
             <ShieldCheck className="h-4 w-4 shrink-0" />
@@ -1085,6 +1013,17 @@ export function SettingsTab({ clubId, excludedPhones, onSaveExcludedPhones }: Pr
             </form>
           </div>
         </div>
+      )}
+
+      {profileAcc && (
+        <AccountProfileModal
+          clubId={clubId}
+          account={profileAcc}
+          socketConnected={socketConnected}
+          incomingProfileData={profileData}
+          incomingProfileResult={profileResult}
+          onClose={() => setProfileAcc(null)}
+        />
       )}
     </div>
   );

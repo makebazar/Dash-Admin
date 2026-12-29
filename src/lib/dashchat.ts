@@ -61,6 +61,7 @@ async function provisionClubWorkspace(clubIdNum: number): Promise<ClubDashChatCo
       name: clubName,
     }),
     cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
   });
 
   const data = await res.json().catch(() => ({}));
@@ -127,8 +128,9 @@ export async function getOrProvisionClubDashChat(
 export async function dashChatFetch<T = any>(
   clubId: string | number,
   path: string,
-  options: { method?: string; body?: unknown } = {}
+  options: { method?: string; body?: unknown; timeoutMs?: number } = {}
 ): Promise<T> {
+  const timeoutMs = options.timeoutMs ?? 30_000;
   const execute = async (cfg: ClubDashChatConfig) => {
     const headers: Record<string, string> = {
       "X-API-Key": cfg.apiKey,
@@ -138,12 +140,24 @@ export async function dashChatFetch<T = any>(
       method: options.method || "GET",
       headers,
       cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
     };
     if (options.body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(options.body);
     }
-    return fetch(`${cfg.apiUrl}${path}`, init);
+    try {
+      return await fetch(`${cfg.apiUrl}${path}`, init);
+    } catch (e: any) {
+      if (e?.name === "TimeoutError" || e?.name === "AbortError") {
+        const err = new Error("DashChat не ответил вовремя (таймаут)") as Error & {
+          status?: number;
+        };
+        err.status = 504;
+        throw err;
+      }
+      throw e;
+    }
   };
 
   let cfg = await getOrProvisionClubDashChat(clubId);

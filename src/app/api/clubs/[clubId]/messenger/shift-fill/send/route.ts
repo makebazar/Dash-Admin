@@ -256,9 +256,16 @@ export async function POST(
     });
 
     if (created?.id) {
-      await dashChatFetch(clubId, `/api/campaigns/${created.id}/start`, {
-        method: "POST",
-      });
+      try {
+        await dashChatFetch(clubId, `/api/campaigns/${created.id}/start`, {
+          method: "POST",
+        });
+      } catch (startErr) {
+        await dashChatFetch(clubId, `/api/campaigns/${created.id}`, {
+          method: "DELETE",
+        }).catch(() => {});
+        throw startErr;
+      }
     }
 
     // Record per-guest shift invites (for cooldown + employee KPI)

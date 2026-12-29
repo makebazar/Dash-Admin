@@ -34,7 +34,7 @@ interface NotifyBotsPayload {
 export function EscalationBotsCard({ clubId }: { clubId: string }) {
   const [data, setData] = useState<NotifyBotsPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [generating, setGenerating] = useState(false);
+  const [generatingChannel, setGeneratingChannel] = useState<"TELEGRAM" | "MAX" | null>(null);
   const [activeChannel, setActiveChannel] = useState<"TELEGRAM" | "MAX" | null>(null);
   const [busyChannel, setBusyChannel] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -80,7 +80,7 @@ export function EscalationBotsCard({ clubId }: { clubId: string }) {
   }, [data, activeChannel]);
 
   const handleStartLink = async (channel: "TELEGRAM" | "MAX") => {
-    setGenerating(true);
+    setGeneratingChannel(channel);
     setMsg(null);
     try {
       const res = await fetch(`/api/clubs/${clubId}/messenger/ai/notify-bots`, {
@@ -95,7 +95,7 @@ export function EscalationBotsCard({ clubId }: { clubId: string }) {
     } catch (err: any) {
       setMsg({ ok: false, text: err?.message || "Ошибка генерации кода" });
     } finally {
-      setGenerating(false);
+      setGeneratingChannel(null);
     }
   };
 
@@ -192,6 +192,10 @@ export function EscalationBotsCard({ clubId }: { clubId: string }) {
                   <CheckCircle2 className="h-3 w-3" />
                   Привязан
                 </span>
+              ) : data?.tg.enabled === false ? (
+                <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200">
+                  Отключён
+                </span>
               ) : (
                 <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
                   Не привязан
@@ -208,16 +212,20 @@ export function EscalationBotsCard({ clubId }: { clubId: string }) {
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                disabled={generating}
+                disabled={Boolean(generatingChannel) || data?.tg.enabled === false}
                 onClick={() => handleStartLink("TELEGRAM")}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
               >
-                {generating && activeChannel === "TELEGRAM" ? (
+                {generatingChannel === "TELEGRAM" ? (
                   <Loader2 className="h-3 w-3 animate-spin" />
                 ) : (
                   <Link2 className="h-3 w-3" />
                 )}
-                {data?.tg.linked ? "Перепривязать" : "Привязать Telegram"}
+                {data?.tg.enabled === false
+                  ? "Не настроен на сервере"
+                  : data?.tg.linked
+                    ? "Перепривязать"
+                    : "Привязать Telegram"}
               </button>
 
               {data?.tg.linked && (
@@ -268,6 +276,10 @@ export function EscalationBotsCard({ clubId }: { clubId: string }) {
                   <CheckCircle2 className="h-3 w-3" />
                   Привязан
                 </span>
+              ) : data?.max.enabled === false ? (
+                <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200">
+                  Отключён
+                </span>
               ) : (
                 <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
                   Не привязан
@@ -284,16 +296,20 @@ export function EscalationBotsCard({ clubId }: { clubId: string }) {
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                disabled={generating}
+                disabled={Boolean(generatingChannel) || data?.max.enabled === false}
                 onClick={() => handleStartLink("MAX")}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
               >
-                {generating && activeChannel === "MAX" ? (
+                {generatingChannel === "MAX" ? (
                   <Loader2 className="h-3 w-3 animate-spin" />
                 ) : (
                   <Link2 className="h-3 w-3" />
                 )}
-                {data?.max.linked ? "Перепривязать" : "Привязать MAX"}
+                {data?.max.enabled === false
+                  ? "Не настроен на сервере"
+                  : data?.max.linked
+                    ? "Перепривязать"
+                    : "Привязать MAX"}
               </button>
 
               {data?.max.linked && (

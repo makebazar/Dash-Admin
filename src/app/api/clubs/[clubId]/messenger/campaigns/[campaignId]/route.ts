@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { query } from "@/db";
 import { requireClubApiAccess } from "@/lib/club-api-access";
 import { dashChatFetch } from "@/lib/dashchat";
 
@@ -34,11 +35,18 @@ export async function POST(
     await requireClubApiAccess(clubId);
     const body = await request.json().catch(() => ({}));
     const action = body?.action === "pause" ? "pause" : "start";
-    const data = await dashChatFetch(
+    const data = await dashChatFetch<any>(
       clubId,
       `/api/campaigns/${encodeURIComponent(campaignId)}/${action}`,
       { method: "POST" }
     );
+    const nextStatus = data?.status || (action === "pause" ? "PAUSED" : "RUNNING");
+    await query(
+      `UPDATE marketing_campaigns
+       SET status = $3
+       WHERE club_id = $1 AND dashchat_campaign_id = $2`,
+      [clubId, campaignId, nextStatus]
+    ).catch(() => {});
     return NextResponse.json(data);
   } catch (error: any) {
     const code = typeof error?.status === "number" ? error.status : 500;

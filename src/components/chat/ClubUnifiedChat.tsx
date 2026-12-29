@@ -27,10 +27,13 @@ import {
   AlertCircle,
   Pencil,
   Copy,
+  XCircle,
+  Wifi,
 } from "lucide-react";
 import { ClubChatWorkspace } from "./ClubChatWorkspace";
 import { ShiftFillPanel } from "./ShiftFillPanel";
 import { cn } from "@/lib/utils";
+import { useDashChatSocket } from "@/hooks/useDashChatSocket";
 
 interface Props {
   clubId: string;
@@ -251,8 +254,17 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
   const [escBusyId, setEscBusyId] = useState<string | null>(null);
   const [kbSavedIds, setKbSavedIds] = useState<Record<string, boolean>>({});
   const [pendingEscCount, setPendingEscCount] = useState(0);
+  const [remoteUnreadCount, setRemoteUnreadCount] = useState<number | null>(null);
+  const [syncingDialogs, setSyncingDialogs] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
 
   const msgsEndRef = useRef<HTMLDivElement>(null);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  selectedIdRef.current = selectedId;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const escFilterRef = useRef(escFilter);
+  escFilterRef.current = escFilter;
 
   const loadConversations = useCallback(
     async (silent = false) => {
@@ -265,6 +277,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           const data = await res.json();
           if (Array.isArray(data)) {
             setConversations(data);
+            setRemoteUnreadCount(null);
           }
         }
       } catch {
@@ -275,6 +288,38 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     },
     [clubId]
   );
+
+  const loadPendingEscCount = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/messenger/escalations/pending-count`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (typeof d?.pendingCount === "number") {
+          setPendingEscCount(d.pendingCount);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [clubId]);
+
+  const loadUnreadCount = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/messenger/conversations/unread-count`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (typeof d?.unreadCount === "number") {
+          setRemoteUnreadCount(d.unreadCount);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [clubId]);
 
   const loadEscalations = useCallback(
     async (statusFilter = escFilter) => {
@@ -299,30 +344,164 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     [clubId, escFilter]
   );
 
-  // Background badge refresh
-  useEffect(() => {
-    loadConversations(true);
-    loadEscalations("PENDING");
-    const intervalMs = mode === "guests" ? 3000 : 6000;
-    const timer = setInterval(() => {
+  // Real-time Socket.IO connection to DashChat
+  const { connected: socketConnected } = useDashChatSocket(clubId, true, {
+    onMessageNew: ({ conversation, message }) => {
+      if (conversation?.id) {
+        setConversations((prev) => {
+          const isCurrentOpen =
+            modeRef.current === "guests" && selectedIdRef.current === conversation.id;
+          const nextConv: ConversationItem = {
+            ...conversation,
+            unreadCount: isCurrentOpen ? 0 : conversation.unreadCount ?? 0,
+          };
+          const exists = prev.some((c) => c.id === conversation.id);
+          const merged = exists
+            ? prev.map((c) =>
+                c.id === conversation.id
+                  ? { ...c, ...nextConv, aiTyping: c.aiTyping }
+                  : c
+              )
+            : [nextConv, ...prev];
+          return [...merged].sort(
+            (a, b) =>
+              new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+          );
+        });
+        setRemoteUnreadCount(null);
+      }
+      if (message?.id && message.conversationId === selectedIdRef.current) {
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === message.id)) {
+            return prev.map((m) => (m.id === message.id ? { ...m, ...message } : m));
+          }
+          return [...prev, message];
+        });
+      }
+    },
+    onMessageUpdated: (updated) => {
+      if (!updated?.id) return;
+      setMessages((prev) =>
+        prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m))
+      );
+    },
+    onMessageDeleted: ({ conversationId, messageId }) => {
+      if (conversationId === selectedIdRef.current) {
+        setMessages((prev) => prev.filter((m) => m.id !== messageId));
+      }
       loadConversations(true);
+    },
+    onMessageStatus: ({ ids, conversationId, status }) => {
+      if (!status) return;
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (ids && ids.length > 0) {
+            return ids.includes(m.id) ? { ...m, status } : m;
+          }
+          if (
+            conversationId &&
+            conversationId === selectedIdRef.current &&
+            m.direction === "OUTGOING" &&
+            m.status !== "FAILED"
+          ) {
+            return { ...m, status };
+          }
+          return m;
+        })
+      );
+    },
+    onConversationDeleted: ({ conversationId }) => {
+      setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+      if (selectedIdRef.current === conversationId) {
+        setSelectedId(null);
+        setMessages([]);
+      }
+    },
+    onConversationsSynced: () => {
+      loadConversations(true);
+    },
+    onAiTyping: ({ conversationId, typing }) => {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === conversationId ? { ...c, aiTyping: typing } : c))
+      );
+    },
+    onEscalationNew: (esc) => {
+      if (!esc?.id) return;
+      setPendingEscCount((c) => c + 1);
+      if (modeRef.current === "escalations" && escFilterRef.current !== "ANSWERED") {
+        setEscalations((prev) =>
+          prev.some((e) => e.id === esc.id) ? prev : [esc, ...prev]
+        );
+      }
+    },
+    onEscalationUpdated: (esc) => {
+      if (!esc?.id) return;
+      setEscalations((prev) => {
+        if (escFilterRef.current === "PENDING" && esc.status !== "PENDING") {
+          return prev.filter((e) => e.id !== esc.id);
+        }
+        return prev.map((e) => (e.id === esc.id ? { ...e, ...esc } : e));
+      });
+      loadPendingEscCount();
+    },
+    onEscalationDeleted: ({ id }) => {
+      setEscalations((prev) => prev.filter((e) => e.id !== id));
+      loadPendingEscCount();
+    },
+    onAccountUpdated: (acc) => {
+      if (!acc?.id) return;
+      setChannelHealth((prev) =>
+        prev.map((a) =>
+          a.id === acc.id
+            ? { ...a, status: acc.status, lastError: acc.lastError ?? null }
+            : a
+        )
+      );
+    },
+  });
+
+  // Initial load & adaptive fallback polling (slowed down when Socket.IO is live)
+  useEffect(() => {
+    if (mode === "guests") {
+      loadConversations(true);
+    } else {
+      loadUnreadCount();
+    }
+    if (mode === "escalations") {
+      loadEscalations(escFilter);
+    } else {
+      loadPendingEscCount();
+    }
+
+    const intervalMs = socketConnected
+      ? 30000
+      : mode === "guests"
+        ? 4000
+        : 8000;
+
+    const timer = setInterval(() => {
+      if (mode === "guests") {
+        loadConversations(true);
+      } else {
+        loadUnreadCount();
+      }
       if (mode === "escalations") {
         loadEscalations(escFilter);
       } else {
-        fetch(`/api/clubs/${clubId}/messenger/escalations?status=PENDING`, { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : []))
-          .then((d) => Array.isArray(d) && setPendingEscCount(d.length))
-          .catch(() => {});
+        loadPendingEscCount();
       }
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [clubId, mode, escFilter, loadConversations, loadEscalations]);
-
-  useEffect(() => {
-    if (mode === "escalations") {
-      loadEscalations(escFilter);
-    }
-  }, [mode, escFilter, loadEscalations]);
+  }, [
+    clubId,
+    mode,
+    escFilter,
+    socketConnected,
+    loadConversations,
+    loadEscalations,
+    loadPendingEscCount,
+    loadUnreadCount,
+  ]);
 
   const selectedConv = useMemo(
     () => conversations.find((c) => c.id === selectedId) || null,
@@ -353,9 +532,10 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
   useEffect(() => {
     if (!selectedId || mode !== "guests") return;
     loadMessages(selectedId, false);
-    const t = setInterval(() => loadMessages(selectedId, true), 4000);
+    const intervalMs = socketConnected ? 25000 : 4000;
+    const t = setInterval(() => loadMessages(selectedId, true), intervalMs);
     return () => clearInterval(t);
-  }, [selectedId, mode, loadMessages]);
+  }, [selectedId, mode, socketConnected, loadMessages]);
 
   useEffect(() => {
     msgsEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -371,9 +551,9 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
         .catch(() => {});
     };
     loadHealth();
-    const t = setInterval(loadHealth, 20000);
+    const t = setInterval(loadHealth, socketConnected ? 60000 : 20000);
     return () => clearInterval(t);
-  }, [clubId]);
+  }, [clubId, socketConnected]);
 
   // Load guest CRM card from latest Marketing snapshot when selecting a conversation
   useEffect(() => {
@@ -640,6 +820,77 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     }
   };
 
+  const handleDismissEsc = async (id: string) => {
+    if (escBusyId) return;
+    setEscBusyId(id);
+    try {
+      const res = await fetch(
+        `/api/clubs/${clubId}/messenger/escalations/${encodeURIComponent(id)}`,
+        { method: "PATCH" }
+      );
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d?.error || "Ошибка отклонения");
+      }
+      if (escFilter === "PENDING") {
+        setEscalations((prev) => prev.filter((e) => e.id !== id));
+      } else {
+        setEscalations((prev) =>
+          prev.map((e) => (e.id === id ? { ...e, status: "DISMISSED" } : e))
+        );
+      }
+      setPendingEscCount((c) => Math.max(0, c - 1));
+    } catch (err: any) {
+      alert(err?.message || "Ошибка отклонения");
+    } finally {
+      setEscBusyId(null);
+    }
+  };
+
+  const handleSyncDialogs = async () => {
+    if (syncingDialogs) return;
+    setSyncingDialogs(true);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/messenger/conversations/sync`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Не удалось синхронизировать диалоги");
+      setTimeout(() => loadConversations(true), 1500);
+    } catch (err: any) {
+      alert(err?.message || "Ошибка синхронизации диалогов");
+    } finally {
+      setSyncingDialogs(false);
+    }
+  };
+
+  const handleChangeConvStatus = async (
+    conv: ConversationItem,
+    nextStatus: "OPEN" | "IN_PROGRESS" | "CLOSED"
+  ) => {
+    if (statusBusy || conv.status === nextStatus) return;
+    setStatusBusy(true);
+    try {
+      const res = await fetch(
+        `/api/clubs/${clubId}/messenger/conversations/${encodeURIComponent(conv.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Не удалось обновить статус диалога");
+      setConversations((prev) =>
+        prev.map((c) => (c.id === conv.id ? { ...c, status: data.status || nextStatus } : c))
+      );
+    } catch (err: any) {
+      alert(err?.message || "Ошибка смены статуса");
+    } finally {
+      setStatusBusy(false);
+    }
+  };
+
   const handleDeleteEsc = async (id: string) => {
     if (escBusyId) return;
     setEscBusyId(id);
@@ -653,7 +904,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
         throw new Error(d?.error || "Ошибка удаления");
       }
       setEscalations((prev) => prev.filter((e) => e.id !== id));
-      setPendingEscCount((c) => Math.max(0, c - 1));
+      loadPendingEscCount();
     } catch (err: any) {
       alert(err?.message || "Ошибка удаления");
     } finally {
@@ -725,10 +976,12 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     }
   };
 
-  const totalUnreadGuests = useMemo(
-    () => conversations.reduce((s, c) => s + (c.unreadCount || 0), 0),
-    [conversations]
-  );
+  const totalUnreadGuests = useMemo(() => {
+    if (mode !== "guests" && remoteUnreadCount !== null) {
+      return remoteUnreadCount;
+    }
+    return conversations.reduce((s, c) => s + (c.unreadCount || 0), 0);
+  }, [conversations, mode, remoteUnreadCount]);
 
   const filteredConversations = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -855,12 +1108,35 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             </div>
           )}
 
+          {socketConnected && (
+            <span
+              title="Подключено к DashChat в реальном времени (Socket.IO)"
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+            >
+              <Wifi className="h-3 w-3" />
+              Live
+            </span>
+          )}
+
           {mode === "guests" && (
             <>
               <button
+                onClick={handleSyncDialogs}
+                disabled={syncingDialogs}
+                className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                title="Подтянуть последние диалоги из Telegram и MAX"
+              >
+                {syncingDialogs ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden xl:inline">Синхр. TG/MAX</span>
+              </button>
+              <button
                 onClick={() => loadConversations(false)}
                 className="rounded-xl border border-border bg-card p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                title="Обновить диалоги"
+                title="Обновить список диалогов"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5", loadingConvs && "animate-spin")} />
               </button>
@@ -1007,18 +1283,37 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => handleToggleAi(selectedConv)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
-                      selectedConv.aiEnabled === false
-                        ? "border-border bg-muted text-muted-foreground"
-                        : "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
-                    )}
-                  >
-                    <Bot className="h-3.5 w-3.5" />
-                    {selectedConv.aiEnabled === false ? "AI на паузе" : "AI активен"}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <select
+                      value={selectedConv.status || "OPEN"}
+                      disabled={statusBusy}
+                      onChange={(e) =>
+                        handleChangeConvStatus(
+                          selectedConv,
+                          e.target.value as "OPEN" | "IN_PROGRESS" | "CLOSED"
+                        )
+                      }
+                      title="Статус диалога"
+                      className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground outline-none focus:border-primary disabled:opacity-50"
+                    >
+                      <option value="OPEN">Открыт</option>
+                      <option value="IN_PROGRESS">В работе</option>
+                      <option value="CLOSED">Закрыт</option>
+                    </select>
+
+                    <button
+                      onClick={() => handleToggleAi(selectedConv)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+                        selectedConv.aiEnabled === false
+                          ? "border-border bg-muted text-muted-foreground"
+                          : "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                      )}
+                    >
+                      <Bot className="h-3.5 w-3.5" />
+                      {selectedConv.aiEnabled === false ? "AI на паузе" : "AI активен"}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Messages stream */}
@@ -1913,6 +2208,16 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                             <Send className="h-3.5 w-3.5" />
                           )}
                           Передать AI → гостю
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDismissEsc(esc.id)}
+                          disabled={escBusyId === esc.id}
+                          title="Закрыть уточнение без ответа гостю"
+                          className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Отклонить
                         </button>
                       </div>
                     ) : esc.status === "DISMISSED" ? (

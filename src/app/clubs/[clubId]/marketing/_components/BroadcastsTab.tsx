@@ -920,6 +920,9 @@ export function BroadcastsTab({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Ошибка запуска кампании");
+      if (data?.startError) {
+        alert(`Кампания сохранена, но не запустилась: ${data.startError}`);
+      }
 
       await loadExternalData();
       setEditingDraftId(null);
@@ -936,14 +939,19 @@ export function BroadcastsTab({
     const isRunning = c.status === "RUNNING" || c.status === "SCHEDULED";
     const action = isRunning ? "pause" : "start";
     try {
-      await fetch(`/api/clubs/${clubId}/messenger/campaigns/${c.dashchatCampaignId}`, {
+      const res = await fetch(`/api/clubs/${clubId}/messenger/campaigns/${c.dashchatCampaignId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data?.error || "Не удалось изменить статус рассылки");
+        return;
+      }
       await loadExternalData();
-    } catch {
-      // ignore
+    } catch (e: any) {
+      alert(e?.message || "Ошибка сети при управлении рассылкой");
     }
   };
 

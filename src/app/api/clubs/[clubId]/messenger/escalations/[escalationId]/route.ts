@@ -30,6 +30,31 @@ export async function POST(
   }
 }
 
+export async function PATCH(
+  _request: Request,
+  { params }: { params: Promise<{ clubId: string; escalationId: string }> }
+) {
+  try {
+    const { clubId, escalationId } = await params;
+    await getChatMemberContext(clubId);
+    const data = await dashChatFetch(
+      clubId,
+      `/api/ai/escalations/${encodeURIComponent(escalationId)}/dismiss`,
+      { method: "POST" }
+    );
+    return NextResponse.json(data);
+  } catch (error: any) {
+    if (error instanceof ChatAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    const code = typeof error?.status === "number" ? error.status : 500;
+    return NextResponse.json(
+      { error: error?.message || "Не удалось отклонить уточнение" },
+      { status: code }
+    );
+  }
+}
+
 export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ clubId: string; escalationId: string }> }
