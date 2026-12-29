@@ -18,9 +18,20 @@ import {
   CheckCircle2,
   AlertCircle,
   Database,
+  Plus,
+  Trash2,
+  BookOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EscalationBotsCard } from "./EscalationBotsCard";
+import {
+  extractSlangSectionFromKb,
+  extractZonesFromKb,
+  parseSlangBlock,
+  SLANG_SECTION_MARKER,
+  upsertSlangBlockInKb,
+  type ClubSlangConfig,
+} from "@/lib/ai-slang";
 
 type ChannelType = "WHATSAPP" | "TELEGRAM" | "MAX";
 
@@ -135,7 +146,8 @@ const MARKERS = {
 } as const;
 
 function parseKbSections(raw: string): KbSections {
-  const text = (raw || "").trim();
+  const withoutSlang = upsertSlangBlockInKb(raw || "", { mappings: [], rules: [] });
+  const text = withoutSlang.trim();
   if (!text) return { about: "", price: "", zones: "", extra: "" };
 
   const hasMarkers = Object.values(MARKERS).some((m) => text.includes(m));
@@ -149,7 +161,7 @@ function parseKbSections(raw: string): KbSections {
     if (idx === -1) return "";
     const after = text.slice(idx + marker.length);
     let nextIdx = after.length;
-    for (const m of Object.values(MARKERS)) {
+    for (const m of [...Object.values(MARKERS), SLANG_SECTION_MARKER]) {
       if (m === marker) continue;
       const pos = after.indexOf(m);
       if (pos !== -1 && pos < nextIdx) nextIdx = pos;
@@ -183,6 +195,10 @@ function detectStyleId(ai: AiSettings): string {
 export function AiClubSettingsSection({ clubId }: { clubId: string }) {
   const [ai, setAi] = useState<AiSettings | null>(null);
   const [kb, setKb] = useState<KbSections>({ about: "", price: "", zones: "", extra: "" });
+  const [slangCfg, setSlangCfg] = useState<ClubSlangConfig>({ mappings: [], rules: [] });
+  const [knownZones, setKnownZones] = useState<string[]>([]);
+  const [generatingSlang, setGeneratingSlang] = useState(false);
+  const [slangNotice, setSlangNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
@@ -217,7 +233,10 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
           data.escalationTopics = CLUB_DEFAULT_ESCALATION_TOPICS;
         }
         setAi(data);
-        setKb(parseKbSections(data.knowledgeBase || ""));
+        const rawKb = data.knowledgeBase || "";
+        setKb(parseKbSections(rawKb));
+        setSlangCfg(parseSlangBlock(extractSlangSectionFromKb(rawKb)));
+        setKnownZones(extractZonesFromKb(rawKb));
       }
     } finally {
       setLoading(false);
@@ -233,7 +252,8 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
     setSaving(true);
     setSavedMsg("");
     try {
-      const mergedKb = serializeKbSections(kb);
+      const baseKb = serializeKbSections(kb);
+      const mergedKb = upsertSlangBlockInKb(baseKb, slangCfg);
       const res = await fetch(`/api/clubs/${clubId}/messenger/ai/settings`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -245,13 +265,53 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Ошибка сохранения настроек AI");
       setAi(data);
-      setKb(parseKbSections(data.knowledgeBase || ""));
+      const savedKb = data.knowledgeBase || "";
+      setKb(parseKbSections(savedKb));
+      setSlangCfg(parseSlangBlock(extractSlangSectionFromKb(savedKb)));
       setSavedMsg("Настройки AI сохранены!");
       setTimeout(() => setSavedMsg(""), 3000);
     } catch (err: any) {
       alert(err?.message || "Ошибка сохранения AI");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleGenerateSlang = async () => {
+    if (generatingSlang) return;
+    setGeneratingSlang(true);
+    setSlangNotice(null);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/messenger/ai/generate-slang`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Не удалось подобрать сленг");
+      if (Array.isArray(data?.zones) && data.zones.length > 0) {
+        setKnownZones(data.zones);
+      }
+      const suggestions = Array.isArray(data?.suggestions) ? data.suggestions : [];
+      if (suggestions.length === 0) {
+        setSlangNotice("Зоны не найдены — добавьте строки вручную ниже.");
+        return;
+      }
+      setSlangCfg((prev) => {
+        const existingTargets = new Set(prev.mappings.map((m) => m.target.toLowerCase()));
+        const added = suggestions.filter(
+          (s: any) => s?.target && !existingTargets.has(String(s.target).toLowerCase())
+        );
+        return {
+          ...prev,
+          mappings: [...prev.mappings, ...added],
+        };
+      });
+      setSlangNotice(
+        `Подобрано вариантов: ${suggestions.length}. Проверьте и нажмите «Сохранить AI».`
+      );
+    } catch (err: any) {
+      setSlangNotice(err?.message || "Ошибка подбора сленга");
+    } finally {
+      setGeneratingSlang(false);
     }
   };
 
@@ -972,6 +1032,188 @@ export function AiClubSettingsSection({ clubId }: { clubId: string }) {
               className="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-slate-900"
             />
           </div>
+        </div>
+      </div>
+
+      {/* Slang Dictionary & Local Nuances (protected from LANGAME auto-sync) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-violet-600" />
+              Словарь сленга, зон и нюансов клуба
+            </h4>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Объясните ИИ, как гости называют ваши зоны, ПК и тарифы (например: <b>VIP TV 3 → випка, 3 випка, плойка</b>). Этот блок не затирается автосинком LANGAME.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleGenerateSlang}
+              disabled={generatingSlang}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50"
+            >
+              {generatingSlang ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              Подобрать сленг через ИИ
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setSlangCfg((prev) => ({
+                  ...prev,
+                  mappings: [...prev.mappings, { target: "", synonyms: "", note: "" }],
+                }))
+              }
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Добавить зону
+            </button>
+          </div>
+        </div>
+
+        {slangNotice && (
+          <div className="rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2 text-xs text-violet-800">
+            {slangNotice}
+          </div>
+        )}
+
+        <datalist id={`club-zones-list-${clubId}`}>
+          {knownZones.map((z) => (
+            <option key={z} value={z} />
+          ))}
+        </datalist>
+
+        {/* Zone / Object Slang Table */}
+        <div className="space-y-2">
+          {slangCfg.mappings.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-4 text-center text-xs text-slate-500">
+              Словарь пока пуст — нажмите <b>«Подобрать сленг через ИИ»</b> или <b>«Добавить зону»</b>, чтобы указать синонимы (например, <i>VIP TV 3 → випка, 3 випка, плойка</i>).
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="hidden sm:grid sm:grid-cols-12 gap-2 px-1 text-[11px] font-semibold text-slate-500">
+                <div className="col-span-3">Зона / ПК / Тариф</div>
+                <div className="col-span-5">Как называют гости (через запятую)</div>
+                <div className="col-span-4">Нюанс для ИИ (необязательно)</div>
+              </div>
+              {slangCfg.mappings.map((row, idx) => (
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                  <input
+                    list={`club-zones-list-${clubId}`}
+                    value={row.target}
+                    onChange={(e) =>
+                      setSlangCfg((prev) => ({
+                        ...prev,
+                        mappings: prev.mappings.map((m, i) =>
+                          i === idx ? { ...m, target: e.target.value } : m
+                        ),
+                      }))
+                    }
+                    placeholder="Напр.: VIP TV 3"
+                    className="sm:col-span-3 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium outline-none focus:border-slate-900"
+                  />
+                  <input
+                    value={row.synonyms}
+                    onChange={(e) =>
+                      setSlangCfg((prev) => ({
+                        ...prev,
+                        mappings: prev.mappings.map((m, i) =>
+                          i === idx ? { ...m, synonyms: e.target.value } : m
+                        ),
+                      }))
+                    }
+                    placeholder="випка, 3 випка, плойка вип, большая приставка"
+                    className="sm:col-span-5 rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-slate-900"
+                  />
+                  <div className="sm:col-span-4 flex items-center gap-1.5">
+                    <input
+                      value={row.note}
+                      onChange={(e) =>
+                        setSlangCfg((prev) => ({
+                          ...prev,
+                          mappings: prev.mappings.map((m, i) =>
+                            i === idx ? { ...m, note: e.target.value } : m
+                          ),
+                        }))
+                      }
+                      placeholder="ТВ 75&quot;, до 6 чел., PS5"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-slate-900"
+                    />
+                    <button
+                      type="button"
+                      title="Удалить строку"
+                      onClick={() =>
+                        setSlangCfg((prev) => ({
+                          ...prev,
+                          mappings: prev.mappings.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Local Rules & Nuances */}
+        <div className="border-t border-slate-100 pt-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-bold text-slate-800">
+              Локальные правила и частые нюансы клуба
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setSlangCfg((prev) => ({ ...prev, rules: [...prev.rules, ""] }))
+              }
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              <Plus className="h-3 w-3" />
+              Добавить нюанс
+            </button>
+          </div>
+          {slangCfg.rules.length > 0 && (
+            <div className="space-y-1.5">
+              {slangCfg.rules.map((rule, idx) => (
+                <div key={idx} className="flex items-center gap-1.5">
+                  <input
+                    value={rule}
+                    onChange={(e) =>
+                      setSlangCfg((prev) => ({
+                        ...prev,
+                        rules: prev.rules.map((r, i) => (i === idx ? e.target.value : r)),
+                      }))
+                    }
+                    placeholder="Напр.: Если гость говорит «3-я комната» — это BootCamp Ultra (ПК 29–33), а не VIP TV 3"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-slate-900"
+                  />
+                  <button
+                    type="button"
+                    title="Удалить правило"
+                    onClick={() =>
+                      setSlangCfg((prev) => ({
+                        ...prev,
+                        rules: prev.rules.filter((_, i) => i !== idx),
+                      }))
+                    }
+                    className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

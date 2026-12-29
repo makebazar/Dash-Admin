@@ -79,6 +79,9 @@ export async function ensureMarketingSnapshotsTable() {
     );
     CREATE INDEX IF NOT EXISTS idx_marketing_snapshots_club_id ON marketing_snapshots(club_id);
     CREATE INDEX IF NOT EXISTS idx_marketing_snapshots_created_at ON marketing_snapshots(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_marketing_snapshots_club_created ON marketing_snapshots(club_id, created_at DESC);
+    ALTER TABLE marketing_snapshots ADD COLUMN IF NOT EXISTS guests_count INTEGER;
+    ALTER TABLE marketing_snapshots ADD COLUMN IF NOT EXISTS pc_count INTEGER;
 
     CREATE TABLE IF NOT EXISTS marketing_excluded_phones (
       club_id INTEGER NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,

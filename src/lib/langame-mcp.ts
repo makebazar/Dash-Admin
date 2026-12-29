@@ -82,21 +82,30 @@ export class LangameMcpClient {
   }
 
   private async rpc(method: string, params: Record<string, any> = {}, attempt = 1): Promise<any> {
-    const res = await fetch(this.url, {
-      method: "POST",
-      headers: this.headers,
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: this.reqId++,
-        method,
-        params,
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(30_000),
-    });
+    let res: Response;
+    try {
+      res = await fetch(this.url, {
+        method: "POST",
+        headers: this.headers,
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: this.reqId++,
+          method,
+          params,
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch (err: any) {
+      if (attempt <= 4) {
+        await sleep(attempt * 3000);
+        return this.rpc(method, params, attempt + 1);
+      }
+      throw err;
+    }
 
-    if ((res.status === 429 || res.status === 503) && attempt <= 4) {
-      await sleep(5500);
+    if ((res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) && attempt <= 5) {
+      await sleep(2000 + attempt * 2000);
       return this.rpc(method, params, attempt + 1);
     }
 
@@ -581,11 +590,12 @@ export async function syncClubFromLangame(
         activeBookingsCount,
       };
 
+      const pcStatsArr = analytics.clubPcStats || [];
       const insertRes = await query(
         `INSERT INTO marketing_snapshots (
            club_id, name, period_start, period_end, file_names,
-           summary_metrics, guests_data, pc_data
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           summary_metrics, guests_data, pc_data, guests_count, pc_count
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          RETURNING id`,
         [
           clubIdNum,
@@ -595,7 +605,9 @@ export async function syncClubFromLangame(
           ["langame:guests", "langame:tariff_purchases", "langame:bookings"],
           JSON.stringify(summaryMetrics),
           JSON.stringify(analytics.profiles),
-          JSON.stringify(analytics.clubPcStats || []),
+          JSON.stringify(pcStatsArr),
+          analytics.profiles.length,
+          pcStatsArr.length,
         ]
       );
       snapshotId = insertRes.rows[0]?.id;

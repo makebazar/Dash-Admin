@@ -21,8 +21,8 @@ export async function GET(
         file_names, 
         summary_metrics, 
         created_at,
-        jsonb_array_length(COALESCE(guests_data, '[]'::jsonb)) as guests_count,
-        jsonb_array_length(COALESCE(pc_data, '[]'::jsonb)) as pc_count
+        COALESCE(guests_count, jsonb_array_length(COALESCE(guests_data, '[]'::jsonb))) as guests_count,
+        COALESCE(pc_count, jsonb_array_length(COALESCE(pc_data, '[]'::jsonb))) as pc_count
        FROM marketing_snapshots 
        WHERE club_id = $1 
        ORDER BY created_at DESC`,
@@ -79,6 +79,9 @@ export async function POST(
       );
     }
 
+    const guestsArr = Array.isArray(guests_data) ? guests_data : [];
+    const pcArr = Array.isArray(pc_data) ? pc_data : [];
+
     const insertResult = await query(
       `INSERT INTO marketing_snapshots (
         club_id, 
@@ -88,9 +91,11 @@ export async function POST(
         file_names, 
         summary_metrics, 
         guests_data, 
-        pc_data
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-      RETURNING id, name, period_start, period_end, file_names, summary_metrics, created_at`,
+        pc_data,
+        guests_count,
+        pc_count
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      RETURNING id, name, period_start, period_end, file_names, summary_metrics, created_at, guests_count, pc_count`,
       [
         clubId,
         name.trim(),
@@ -98,8 +103,10 @@ export async function POST(
         period_end || null,
         file_names || [],
         JSON.stringify(summary_metrics || {}),
-        JSON.stringify(guests_data || []),
-        JSON.stringify(pc_data || []),
+        JSON.stringify(guestsArr),
+        JSON.stringify(pcArr),
+        guestsArr.length,
+        pcArr.length,
       ]
     );
 

@@ -622,7 +622,43 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     y: number;
     msg: MessageItem;
   } | null>(null);
+  const [slangModal, setSlangModal] = useState<{
+    kind: "slang" | "rule";
+    target: string;
+    synonyms: string;
+    note: string;
+    rule: string;
+  } | null>(null);
+  const [slangSaving, setSlangSaving] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const handleSaveSlangFromChat = async () => {
+    if (!slangModal || slangSaving) return;
+    setSlangSaving(true);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/messenger/ai/knowledge-append`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          slangModal.kind === "slang"
+            ? {
+                kind: "slang",
+                target: slangModal.target,
+                synonyms: slangModal.synonyms,
+                note: slangModal.note,
+              }
+            : { kind: "rule", rule: slangModal.rule }
+        ),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Не удалось сохранить");
+      setSlangModal(null);
+    } catch (e: any) {
+      alert(e?.message || "Ошибка сохранения в словарь ИИ");
+    } finally {
+      setSlangSaving(false);
+    }
+  };
 
   // Close context menu on any outside click or Escape
   useEffect(() => {
@@ -1730,6 +1766,26 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       <Copy className="h-3.5 w-3.5 text-muted-foreground" />
                       Копировать текст
                     </button>
+                    {Boolean(contextMenu.msg.body?.trim()) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const txt = String(contextMenu.msg.body || "").trim().slice(0, 140);
+                          setSlangModal({
+                            kind: "slang",
+                            target: "",
+                            synonyms: txt,
+                            note: "",
+                            rule: txt,
+                          });
+                          setContextMenu(null);
+                        }}
+                        className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-foreground hover:bg-muted transition"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-violet-500" />
+                        В словарь ИИ
+                      </button>
+                    )}
                     {contextMenu.msg.direction === "OUTGOING" &&
                       contextMenu.msg.status !== "FAILED" && (
                         <button
@@ -1754,6 +1810,137 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       <Trash2 className="h-3.5 w-3.5" />
                       Удалить
                     </button>
+                  </div>
+                )}
+
+                {slangModal && (
+                  <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+                    onClick={() => setSlangModal(null)}
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-3.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                          <Sparkles className="h-4 w-4 text-violet-500" />
+                          Запомнить в словарь ИИ
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSlangModal(null)}
+                          className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-muted p-1 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setSlangModal((m) => (m ? { ...m, kind: "slang" } : null))}
+                          className={cn(
+                            "rounded-lg py-1.5 font-semibold transition",
+                            slangModal.kind === "slang"
+                              ? "bg-card text-foreground shadow-xs"
+                              : "text-muted-foreground"
+                          )}
+                        >
+                          Сленг зоны / ПК
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSlangModal((m) => (m ? { ...m, kind: "rule" } : null))}
+                          className={cn(
+                            "rounded-lg py-1.5 font-semibold transition",
+                            slangModal.kind === "rule"
+                              ? "bg-card text-foreground shadow-xs"
+                              : "text-muted-foreground"
+                          )}
+                        >
+                          Локальный нюанс
+                        </button>
+                      </div>
+
+                      {slangModal.kind === "slang" ? (
+                        <div className="space-y-2.5 text-xs">
+                          <div>
+                            <label className="mb-1 block font-medium text-muted-foreground">
+                              Точное название зоны / ПК / тарифа *
+                            </label>
+                            <input
+                              value={slangModal.target}
+                              onChange={(e) =>
+                                setSlangModal((m) => (m ? { ...m, target: e.target.value } : null))
+                              }
+                              placeholder="Напр.: VIP TV 3 или BootCamp Ultra"
+                              className="w-full rounded-xl border border-border bg-background px-3 py-2 outline-none focus:border-primary"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block font-medium text-muted-foreground">
+                              Как сказал гость (через запятую) *
+                            </label>
+                            <input
+                              value={slangModal.synonyms}
+                              onChange={(e) =>
+                                setSlangModal((m) => (m ? { ...m, synonyms: e.target.value } : null))
+                              }
+                              placeholder="випка, 3 випка, плойка"
+                              className="w-full rounded-xl border border-border bg-background px-3 py-2 outline-none focus:border-primary"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block font-medium text-muted-foreground">
+                              Нюанс для ИИ (необязательно)
+                            </label>
+                            <input
+                              value={slangModal.note}
+                              onChange={(e) =>
+                                setSlangModal((m) => (m ? { ...m, note: e.target.value } : null))
+                              }
+                              placeholder="Отдельная комната, до 6 человек"
+                              className="w-full rounded-xl border border-border bg-background px-3 py-2 outline-none focus:border-primary"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-xs">
+                          <label className="mb-1 block font-medium text-muted-foreground">
+                            Правило или нюанс для ИИ *
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={slangModal.rule}
+                            onChange={(e) =>
+                              setSlangModal((m) => (m ? { ...m, rule: e.target.value } : null))
+                            }
+                            placeholder="Напр.: Если гость просит 3-ю комнату — это BootCamp Ultra, а не VIP TV 3"
+                            className="w-full rounded-xl border border-border bg-background p-3 outline-none focus:border-primary"
+                          />
+                        </div>
+                      )}
+
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setSlangModal(null)}
+                          className="rounded-xl border border-border px-3.5 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted"
+                        >
+                          Отмена
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveSlangFromChat}
+                          disabled={slangSaving}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                        >
+                          {slangSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          Сохранить в ИИ
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
               </>
