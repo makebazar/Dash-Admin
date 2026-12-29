@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +20,20 @@ import type {
 } from "@/app/clubs/[clubId]/inventory/actions/expiration";
 import { useUiDialogs } from "@/app/clubs/[clubId]/inventory/_components/useUiDialogs";
 import { cn } from "@/lib/utils";
+
+function formatDateOnly(dateStr: string): string {
+  const [y, m, d] = dateStr.split("T")[0].split("-");
+  if (y && m && d) return `${d}.${m}.${y}`;
+  return new Date(dateStr).toLocaleDateString("ru-RU");
+}
+
+function formatExpiringSoonLabel(item: ExpiringBatchItem): string {
+  const dateStr = formatDateOnly(item.expiration_date);
+  if (item.days_until_expiration === 0) {
+    return `Истекает сегодня (${dateStr})`;
+  }
+  return `Годен до ${dateStr} (осталось ${item.days_until_expiration} дн.)`;
+}
 
 interface EmployeeExpirationWidgetProps {
   clubId: string;
@@ -72,12 +85,20 @@ export function EmployeeExpirationWidget({
     (i) => i.status === "EXPIRING_SOON"
   );
 
-  const handleWriteOffAllExpired = async () => {
-    if (expiredBatches.length === 0) return;
+  const handleWriteOffBatches = async (batches: ExpiringBatchItem[]) => {
+    if (batches.length === 0) return;
+
+    const totalQty = batches.reduce((sum, b) => sum + b.quantity, 0);
+    const totalCost = Math.round(
+      batches.reduce((sum, b) => sum + b.cost_price * b.quantity, 0) * 100
+    ) / 100;
 
     const confirmed = await confirmAction({
-      title: "Списать просроченные товары?",
-      description: `Будет списано ${data.expired_items_qty} шт. товаров на сумму ${data.expired_total_cost} ₽ по причине истечения срока годности.`,
+      title:
+        batches.length === 1
+          ? `Списать «${batches[0].product_name}»?`
+          : "Списать просроченные товары?",
+      description: `Будет списано ${totalQty} шт. на сумму ${totalCost.toLocaleString("ru-RU")} ₽ по причине истечения срока годности.`,
       confirmText: "Да, списать",
       cancelText: "Отмена",
     });
@@ -86,7 +107,7 @@ export function EmployeeExpirationWidget({
 
     startTransition(async () => {
       try {
-        const batchIds = expiredBatches.map((b) => b.batch_id);
+        const batchIds = batches.map((b) => b.batch_id);
         const res = await writeOffExpiredBatches(
           clubId,
           userId,
@@ -98,9 +119,11 @@ export function EmployeeExpirationWidget({
         if (res.success) {
           showMessage({
             title: "Успешно списано",
-            description: `Списано ${expiredBatches.length} позиций (${data.expired_items_qty} шт.)`,
+            description: `Списано ${batches.length} поз. (${totalQty} шт.)`,
           });
-          setIsDialogOpen(false);
+          if (batches.length === expiredBatches.length) {
+            setIsDialogOpen(false);
+          }
           await loadData();
           onSuccess?.();
         }
@@ -124,30 +147,51 @@ export function EmployeeExpirationWidget({
         )}
       >
         {/* 1. Header & Actions */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-rose-900/40">
+        <div
+          className={cn(
+            "flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b",
+            hasExpired ? "border-rose-900/40" : "border-amber-900/40"
+          )}
+        >
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h4 className="text-base font-bold text-white tracking-tight">
                 Контроль свежести
               </h4>
             </div>
+            <p className="text-xs text-slate-300/80">
+              {hasExpired && `Просрочено: ${data.expired_items_qty} шт.`}
+              {hasExpired && hasExpiringSoon && " · "}
+              {hasExpiringSoon &&
+                `Скоро истекает: ${data.expiring_soon_items_qty} шт.`}
+            </p>
           </div>
 
-          {hasExpired && (
-            <div className="shrink-0 self-stretch sm:self-center">
+          <div className="flex items-center gap-2 shrink-0 self-stretch sm:self-center">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setIsDialogOpen(true)}
+              className="border-white/15 bg-white/5 hover:bg-white/10 text-white h-9 px-3 rounded-xl"
+            >
+              Подробнее
+            </Button>
+            {hasExpired && (
               <Button
                 size="sm"
-                onClick={handleWriteOffAllExpired}
+                onClick={() => handleWriteOffBatches(expiredBatches)}
                 disabled={isPending}
                 className="bg-rose-600 hover:bg-rose-500 text-white font-bold h-9 px-4 rounded-xl shadow-md shadow-rose-950/40"
               >
-                {isPending ? "Списание..." : `Списать просрочку (${data.expired_items_qty} шт)`}
+                {isPending
+                  ? "Списание..."
+                  : `Списать просрочку (${data.expired_items_qty} шт)`}
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {/* 2. Structured Item Details List */}
+        {/* 2. Expired Items List */}
         {expiredBatches.length > 0 && (
           <div className="space-y-2.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-rose-300/80">
@@ -157,9 +201,7 @@ export function EmployeeExpirationWidget({
               {expiredBatches.map((item) => {
                 const isPartiallyExpired =
                   item.current_warehouse_stock > item.quantity;
-                const expirationDateStr = new Date(
-                  item.expiration_date
-                ).toLocaleDateString("ru-RU");
+                const expirationDateStr = formatDateOnly(item.expiration_date);
 
                 return (
                   <div
@@ -167,37 +209,50 @@ export function EmployeeExpirationWidget({
                     className="p-4 rounded-xl bg-black/25 border border-rose-900/40 space-y-3"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <span className="font-bold text-sm text-white">
-                            {item.product_name}
+                      <div className="min-w-0">
+                        <span className="font-bold text-sm text-white">
+                          {item.product_name}
+                        </span>
+                        <div className="text-xs text-rose-300/80 mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span className="text-slate-400">
+                            {item.warehouse_name}
                           </span>
-                          <div className="text-xs text-rose-300/80 mt-1 flex items-center gap-1.5 flex-wrap">
-                            <span className="text-slate-400">{item.warehouse_name}</span>
-                            <span className="text-slate-600">·</span>
-                            <span>
-                              Срок истек:{" "}
-                              <span className="font-semibold text-rose-200">
-                                {expirationDateStr}
-                              </span>
-                              {item.days_until_expiration < 0 && (
-                                <span className="text-rose-400/80 ml-1">
-                                  ({Math.abs(item.days_until_expiration)} дн. назад)
-                                </span>
-                              )}
+                          <span className="text-slate-600">·</span>
+                          <span>
+                            Срок истёк:{" "}
+                            <span className="font-semibold text-rose-200">
+                              {expirationDateStr}
                             </span>
+                            {item.days_until_expiration < 0 && (
+                              <span className="text-rose-400/80 ml-1">
+                                ({Math.abs(item.days_until_expiration)} дн. назад)
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                        <div className="text-left sm:text-right">
+                          <div className="text-sm font-black text-rose-300 font-mono">
+                            {item.quantity} шт. к списанию
+                          </div>
+                          <div className="text-[11px] text-rose-300/70">
+                            {(item.cost_price * item.quantity).toLocaleString(
+                              "ru-RU"
+                            )}{" "}
+                            ₽
                           </div>
                         </div>
-
-                      <div className="text-left sm:text-right shrink-0">
-                        <div className="text-sm font-black text-rose-300 font-mono">
-                          {item.quantity} шт. к списанию
-                        </div>
-                        <div className="text-[11px] text-rose-300/70">
-                          {(item.cost_price * item.quantity).toLocaleString(
-                            "ru-RU"
-                          )}{" "}
-                          ₽
-                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleWriteOffBatches([item])}
+                          disabled={isPending}
+                          className="border-rose-700/70 bg-rose-950/60 hover:bg-rose-900 text-rose-100 h-8 px-3 rounded-lg text-xs"
+                        >
+                          Списать
+                        </Button>
                       </div>
                     </div>
 
@@ -224,12 +279,59 @@ export function EmployeeExpirationWidget({
                       </div>
                     ) : (
                       <div className="text-[11px] text-rose-300/60">
-                        Остаток на складе: {item.current_warehouse_stock} шт. (весь остаток подлежит списанию).
+                        Остаток на складе: {item.current_warehouse_stock} шт.
+                        (весь остаток подлежит списанию).
                       </div>
                     )}
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {/* 3. Expiring Soon Items List */}
+        {expiringSoonBatches.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300/80">
+              Истекает в ближайшие 3 дня:
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              {expiringSoonBatches.map((item) => (
+                <div
+                  key={item.batch_id}
+                  className="p-3.5 rounded-xl bg-black/20 border border-amber-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <span className="font-bold text-sm text-white">
+                      {item.product_name}
+                    </span>
+                    <div className="text-xs text-amber-300/85 mt-1 flex items-center gap-1.5 flex-wrap">
+                      <span className="text-slate-400">
+                        {item.warehouse_name}
+                      </span>
+                      <span className="text-slate-600">·</span>
+                      <span
+                        className={cn(
+                          item.days_until_expiration === 0 &&
+                            "font-semibold text-amber-200"
+                        )}
+                      >
+                        {formatExpiringSoonLabel(item)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-left sm:text-right shrink-0">
+                    <div className="text-sm font-bold text-amber-200 font-mono">
+                      {item.quantity} шт.
+                    </div>
+                    <div className="text-[11px] text-amber-300/70">
+                      {(item.cost_price * item.quantity).toLocaleString("ru-RU")}{" "}
+                      ₽
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -243,7 +345,8 @@ export function EmployeeExpirationWidget({
               Контроль сроков годности
             </DialogTitle>
             <DialogDescription className="text-slate-400 text-xs">
-              Проверьте витрину и склады клуба. Просроченные товары подлежат своевременному списанию.
+              Проверьте витрину и склады клуба. Просроченные товары подлежат
+              своевременному списанию.
             </DialogDescription>
           </DialogHeader>
 
@@ -253,7 +356,8 @@ export function EmployeeExpirationWidget({
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-rose-400">
-                    Просрочено ({expiredBatches.length} поз., {data.expired_items_qty} шт.)
+                    Просрочено ({expiredBatches.length} поз.,{" "}
+                    {data.expired_items_qty} шт.)
                   </span>
                   <span className="text-xs font-mono font-bold text-rose-300">
                     Сумма: {data.expired_total_cost.toLocaleString("ru-RU")} ₽
@@ -278,11 +382,8 @@ export function EmployeeExpirationWidget({
                               <span>Склад: {b.warehouse_name}</span>
                               <span>•</span>
                               <span className="text-rose-400 font-medium">
-                                Истёк{" "}
-                                {new Date(b.expiration_date).toLocaleDateString(
-                                  "ru-RU"
-                                )}{" "}
-                                ({Math.abs(b.days_until_expiration)} дн. назад)
+                                Истёк {formatDateOnly(b.expiration_date)} (
+                                {Math.abs(b.days_until_expiration)} дн. назад)
                               </span>
                             </div>
                           </div>
@@ -304,8 +405,8 @@ export function EmployeeExpirationWidget({
                             <span className="font-bold text-amber-300">
                               Проверьте даты:
                             </span>{" "}
-                            на остатке {b.current_warehouse_stock} шт., просрочено по
-                            партии {b.quantity} шт.
+                            на остатке {b.current_warehouse_stock} шт.,
+                            просрочено по партии {b.quantity} шт.
                           </div>
                         )}
                       </div>
@@ -336,11 +437,7 @@ export function EmployeeExpirationWidget({
                           <span>Склад: {b.warehouse_name}</span>
                           <span>•</span>
                           <span className="text-amber-400 font-medium">
-                            Годен до{" "}
-                            {new Date(b.expiration_date).toLocaleDateString(
-                              "ru-RU"
-                            )}{" "}
-                            (осталось {b.days_until_expiration} дн.)
+                            {formatExpiringSoonLabel(b)}
                           </span>
                         </div>
                       </div>
@@ -371,7 +468,7 @@ export function EmployeeExpirationWidget({
             </Button>
             {hasExpired && (
               <Button
-                onClick={handleWriteOffAllExpired}
+                onClick={() => handleWriteOffBatches(expiredBatches)}
                 disabled={isPending}
                 className="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold h-11 rounded-xl shadow-lg shadow-rose-950"
               >

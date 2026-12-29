@@ -856,20 +856,6 @@ export async function createShiftReceipt(
         -item.quantity,
       );
 
-      // FIFO batch deduction for perishable goods
-      try {
-        const { deductProductBatches } = await import("./expiration");
-        await deductProductBatches(
-          client,
-          clubId,
-          item.product_id,
-          itemWarehouseId,
-          item.quantity,
-        );
-      } catch (batchErr) {
-        console.warn("deductProductBatches error:", batchErr);
-      }
-
       const p = priceMap.get(item.product_id)!;
       const unitPrice = unitPriceMap.get(item.product_id) ?? p.selling_price;
       await logStockMovement(

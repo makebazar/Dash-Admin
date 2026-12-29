@@ -202,6 +202,7 @@ export async function transferStock(
         source_warehouse_id,
         product_id,
         -quantity,
+        { skipBatchDeduction: true },
       );
 
     // 3. Update target stock
@@ -212,6 +213,17 @@ export async function transferStock(
         product_id,
         quantity,
       );
+
+    // 3.5. Transfer perishable batches FIFO
+    const { transferProductBatches } = await import("./expiration");
+    await transferProductBatches(
+      client,
+      clubId,
+      product_id,
+      source_warehouse_id,
+      target_warehouse_id,
+      quantity,
+    );
 
     // 4. Log movements
     const notes = data.notes ? `: ${data.notes}` : "";
@@ -357,6 +369,7 @@ export async function createTransfer(
           source_warehouse_id,
           product_id,
           -quantity,
+          { skipBatchDeduction: true },
         );
 
       // 3. Update target stock
@@ -367,6 +380,17 @@ export async function createTransfer(
           product_id,
           quantity,
         );
+
+      // 3.5. Transfer perishable batches FIFO
+      const { transferProductBatches } = await import("./expiration");
+      await transferProductBatches(
+        client,
+        clubId,
+        product_id,
+        source_warehouse_id,
+        target_warehouse_id,
+        quantity,
+      );
 
       // 4. Log movements
       const notesStr = notes ? `: ${notes}` : "";
@@ -603,6 +627,7 @@ export async function applyWarehouseStockDelta(
   warehouseId: number,
   productId: number,
   delta: number,
+  options?: { skipBatchDeduction?: boolean },
 ): Promise<{ previousStock: number; newStock: number }> {
   if (!Number.isFinite(delta)) throw new Error("Некорректное количество");
   if (!Number.isInteger(delta))
@@ -630,6 +655,12 @@ export async function applyWarehouseStockDelta(
   );
   const newStock = Number(res.rows[0]?.quantity || 0);
   const previousStock = newStock - delta;
+
+  if (delta < 0 && !options?.skipBatchDeduction) {
+    const { deductProductBatches } = await import("./expiration");
+    await deductProductBatches(client, null, productId, warehouseId, -delta);
+  }
+
   return { previousStock, newStock };
 }
 

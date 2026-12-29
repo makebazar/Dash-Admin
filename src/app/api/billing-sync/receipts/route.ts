@@ -204,6 +204,9 @@ export async function POST(request: Request) {
                 const newStock = Number(stockRes.rows[0].quantity);
                 const prevStock = newStock + pi.quantity;
 
+                const { deductProductBatches } = await import('@/app/clubs/[clubId]/inventory/actions/expiration');
+                await deductProductBatches(client, targetClubId, pi.productId, itemWarehouseId, pi.quantity);
+
                 // Insert stock movement record
                 await client.query(
                     `INSERT INTO warehouse_stock_movements (

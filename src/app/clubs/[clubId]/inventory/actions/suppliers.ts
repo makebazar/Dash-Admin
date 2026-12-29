@@ -437,9 +437,15 @@ export async function deleteSupply(
             Number(warehouseId),
             Number(item.product_id),
             -Number(item.quantity),
+            { skipBatchDeduction: true },
           );
           touchedProductIds.add(Number(item.product_id));
         }
+
+        await client.query(
+          `DELETE FROM warehouse_product_batches WHERE club_id = $1 AND supply_id = $2`,
+          [clubId, supplyId],
+        );
 
         await syncProductsCurrentStock(client, clubId, touchedProductIds);
       }

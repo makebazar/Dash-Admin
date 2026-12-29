@@ -261,13 +261,14 @@ export async function createProduct(
       );
 
       // If track_expiration is enabled and shelf_life_days provided, create batch for initial stock
-      if (data.track_expiration && data.shelf_life_days && data.shelf_life_days > 0) {
-        const expDate = new Date();
-        expDate.setDate(expDate.getDate() + Number(data.shelf_life_days));
+      if (data.track_expiration && data.shelf_life_days && Number(data.shelf_life_days) > 0) {
         await client.query(
           `INSERT INTO warehouse_product_batches (club_id, product_id, warehouse_id, quantity, expiration_date)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [clubId, productId, warehouseId, data.current_stock, expDate.toISOString().split('T')[0]]
+           VALUES (
+             $1, $2, $3, $4,
+             (NOW() AT TIME ZONE COALESCE((SELECT timezone FROM clubs WHERE id = $1), 'Europe/Moscow'))::date + $5::int
+           )`,
+          [clubId, productId, warehouseId, data.current_stock, Number(data.shelf_life_days)]
         );
       }
 
@@ -384,6 +385,34 @@ export async function updateProduct(
         id,
       ],
     );
+
+    // Если контроль свежести включен и задан срок годности — создаём партии для текущего остатка на складах без активных партий
+    if (data.track_expiration && data.shelf_life_days && Number(data.shelf_life_days) > 0) {
+      await client.query(
+        `
+        INSERT INTO warehouse_product_batches (club_id, product_id, warehouse_id, quantity, expiration_date)
+        SELECT
+          $1,
+          ws.product_id,
+          ws.warehouse_id,
+          ws.quantity,
+          (NOW() AT TIME ZONE COALESCE((SELECT timezone FROM clubs WHERE id = $1), 'Europe/Moscow'))::date + $3::int
+        FROM warehouse_stock ws
+        JOIN warehouses w ON w.id = ws.warehouse_id
+        WHERE w.club_id = $1
+          AND ws.product_id = $2
+          AND ws.quantity > 0
+          AND NOT EXISTS (
+            SELECT 1 FROM warehouse_product_batches b
+            WHERE b.club_id = $1
+              AND b.product_id = ws.product_id
+              AND b.warehouse_id = ws.warehouse_id
+              AND b.quantity > 0
+          )
+        `,
+        [clubId, id, Number(data.shelf_life_days)],
+      );
+    }
 
     // Авто-обновление свойств товара в SmartShell
     try {

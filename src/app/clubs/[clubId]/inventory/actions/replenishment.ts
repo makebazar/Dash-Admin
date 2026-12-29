@@ -308,6 +308,7 @@ export async function completeTask(
                 matchedRule.source_warehouse_id,
                 productId,
                 -transferAmount,
+                { skipBatchDeduction: true },
               );
             const { previousStock: targetPrev, newStock: targetNew } =
               await applyWarehouseStockDelta(
@@ -316,6 +317,16 @@ export async function completeTask(
                 productId,
                 transferAmount,
               );
+
+            const { transferProductBatches } = await import("./expiration");
+            await transferProductBatches(
+              client,
+              clubId,
+              productId,
+              matchedRule.source_warehouse_id,
+              matchedRule.target_warehouse_id,
+              transferAmount,
+            );
 
             await logStockMovement(
               client,

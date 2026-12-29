@@ -4,7 +4,7 @@ import { query, getClient } from "@/db";
 import { revalidatePath } from "next/cache";
 import { normalizeInventorySettings } from "@/lib/inventory-settings";
 import { assertUserCanAccessClub } from "./auth";
-import { applyWarehouseStockDelta, logStockMovement } from "./stock";
+import { applyWarehouseStockDelta, getLockedWarehouseStock, logStockMovement } from "./stock";
 import { checkReplenishmentNeeds } from "./replenishment";
 
 export interface ExpiringBatchItem {
@@ -43,10 +43,11 @@ export async function getExpiringProducts(
   const client = await getClient();
   try {
     const clubSettingsRes = await client.query(
-      `SELECT inventory_settings FROM clubs WHERE id = $1`,
+      `SELECT inventory_settings, COALESCE(timezone, 'Europe/Moscow') as timezone FROM clubs WHERE id = $1`,
       [clubId]
     );
     const invSettings = normalizeInventorySettings(clubSettingsRes.rows[0]?.inventory_settings);
+    const clubTimezone: string = clubSettingsRes.rows[0]?.timezone || "Europe/Moscow";
     const cashboxWarehouseIds: number[] = Array.isArray(invSettings.cashbox_warehouse_ids)
       ? invSettings.cashbox_warehouse_ids
       : (invSettings.cashbox_warehouse_id ? [invSettings.cashbox_warehouse_id] : []);
@@ -65,7 +66,7 @@ export async function getExpiringProducts(
         b.quantity,
         COALESCE(ws.quantity, 0) as current_warehouse_stock,
         b.expiration_date::text as expiration_date,
-        (b.expiration_date - CURRENT_DATE) as days_until_expiration
+        (b.expiration_date - (NOW() AT TIME ZONE $2)::date) as days_until_expiration
       FROM warehouse_product_batches b
       JOIN warehouse_products p ON b.product_id = p.id
       JOIN warehouses w ON b.warehouse_id = w.id
@@ -73,9 +74,11 @@ export async function getExpiringProducts(
       WHERE b.club_id = $1
         AND b.quantity > 0
         AND p.is_active = true
+        AND p.track_expiration = true
+        AND COALESCE(ws.quantity, 0) > 0
       ORDER BY b.expiration_date ASC, p.name ASC
       `,
-      [clubId]
+      [clubId, clubTimezone]
     );
 
     let expiredCount = 0;
@@ -84,14 +87,18 @@ export async function getExpiringProducts(
     let expiringSoonCount = 0;
     let expiringSoonItemsQty = 0;
 
-    const items: ExpiringBatchItem[] = res.rows.map((row: any) => {
+    const items: ExpiringBatchItem[] = [];
+    for (const row of res.rows) {
       const days = Number(row.days_until_expiration);
-      const qty = Number(row.quantity);
+      const currentWhStock = Number(row.current_warehouse_stock || 0);
+      const qty = Math.min(Number(row.quantity), currentWhStock);
+      if (qty <= 0) continue;
+
       const cost = Number(row.cost_price);
       const isCashbox = cashboxWarehouseIds.length === 0 || cashboxWarehouseIds.includes(Number(row.warehouse_id));
 
       let status: "EXPIRED" | "EXPIRING_SOON" | "FRESH" = "FRESH";
-      if (days <= 0) {
+      if (days < 0) {
         status = "EXPIRED";
         expiredCount += 1;
         expiredItemsQty += qty;
@@ -102,7 +109,7 @@ export async function getExpiringProducts(
         expiringSoonItemsQty += qty;
       }
 
-      return {
+      items.push({
         batch_id: row.batch_id,
         product_id: row.product_id,
         product_name: row.product_name,
@@ -113,12 +120,12 @@ export async function getExpiringProducts(
         warehouse_name: row.warehouse_name,
         is_cashbox_warehouse: isCashbox,
         quantity: qty,
-        current_warehouse_stock: Number(row.current_warehouse_stock || 0),
+        current_warehouse_stock: currentWhStock,
         expiration_date: row.expiration_date,
         days_until_expiration: days,
         status,
-      };
-    });
+      });
+    }
 
     return {
       expired_count: expiredCount,
@@ -134,29 +141,38 @@ export async function getExpiringProducts(
 }
 
 /**
- * Списание партий методом FIFO при продажах / общих списаниях
+ * Списание партий методом FIFO при продажах / общих списаниях / корректировках
  */
 export async function deductProductBatches(
   client: any,
-  clubId: string | number,
+  clubId: string | number | null,
   productId: number,
   warehouseId: number | null,
   quantityToDeduct: number
 ) {
   if (quantityToDeduct <= 0) return;
 
-  const whFilter = warehouseId ? `AND warehouse_id = $3` : ``;
-  const params: any[] = warehouseId ? [clubId, productId, warehouseId] : [clubId, productId];
+  const conditions = [`product_id = $1`, `quantity > 0`];
+  const params: any[] = [productId];
+  if (clubId !== null && clubId !== undefined) {
+    params.push(clubId);
+    conditions.push(`club_id = $${params.length}`);
+  }
+  if (warehouseId) {
+    params.push(warehouseId);
+    conditions.push(`warehouse_id = $${params.length}`);
+  }
 
   const batchesRes = await client.query(
     `SELECT id, quantity FROM warehouse_product_batches
-     WHERE club_id = $1 AND product_id = $2 AND quantity > 0 ${whFilter}
+     WHERE ${conditions.join(" AND ")}
      ORDER BY expiration_date ASC, id ASC`,
     params
   );
 
+  const rows = batchesRes?.rows ?? [];
   let remaining = quantityToDeduct;
-  for (const batch of batchesRes.rows) {
+  for (const batch of rows) {
     if (remaining <= 0) break;
     const batchQty = Number(batch.quantity);
     const take = Math.min(batchQty, remaining);
@@ -165,6 +181,63 @@ export async function deductProductBatches(
       `UPDATE warehouse_product_batches SET quantity = quantity - $1 WHERE id = $2`,
       [take, batch.id]
     );
+    remaining -= take;
+  }
+}
+
+/**
+ * Перенос партий методом FIFO при перемещении товара между складами
+ */
+export async function transferProductBatches(
+  client: any,
+  clubId: string | number,
+  productId: number,
+  sourceWarehouseId: number,
+  targetWarehouseId: number,
+  quantityToTransfer: number
+) {
+  if (quantityToTransfer <= 0 || sourceWarehouseId === targetWarehouseId) return;
+
+  const batchesRes = await client.query(
+    `SELECT id, quantity, supply_id, expiration_date::text as expiration_date
+     FROM warehouse_product_batches
+     WHERE club_id = $1 AND product_id = $2 AND warehouse_id = $3 AND quantity > 0
+     ORDER BY expiration_date ASC, id ASC`,
+    [clubId, productId, sourceWarehouseId]
+  );
+
+  const rows = batchesRes?.rows ?? [];
+  let remaining = quantityToTransfer;
+  for (const batch of rows) {
+    if (remaining <= 0) break;
+    const batchQty = Number(batch.quantity);
+    const take = Math.min(batchQty, remaining);
+
+    await client.query(
+      `UPDATE warehouse_product_batches SET quantity = quantity - $1 WHERE id = $2`,
+      [take, batch.id]
+    );
+
+    const existingTargetRes = await client.query(
+      `SELECT id FROM warehouse_product_batches
+       WHERE club_id = $1 AND product_id = $2 AND warehouse_id = $3 AND expiration_date = $4::date AND quantity > 0
+       ORDER BY id ASC LIMIT 1`,
+      [clubId, productId, targetWarehouseId, batch.expiration_date]
+    );
+
+    if (existingTargetRes?.rows?.length > 0) {
+      await client.query(
+        `UPDATE warehouse_product_batches SET quantity = quantity + $1 WHERE id = $2`,
+        [take, existingTargetRes.rows[0].id]
+      );
+    } else {
+      await client.query(
+        `INSERT INTO warehouse_product_batches (club_id, product_id, warehouse_id, supply_id, quantity, expiration_date)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [clubId, productId, targetWarehouseId, batch.supply_id || null, take, batch.expiration_date]
+      );
+    }
+
     remaining -= take;
   }
 }
@@ -213,20 +286,26 @@ export async function writeOffExpiredBatches(
 
     for (const item of batchesRes.rows) {
       const whId = Number(item.warehouse_id);
-      const qty = Number(item.quantity);
+      const batchQty = Number(item.quantity);
 
-      // Уменьшаем количество в партии
+      // Обнуляем партию
       await client.query(
         `UPDATE warehouse_product_batches SET quantity = 0 WHERE id = $1`,
         [item.id]
       );
 
-      // Уменьшаем остаток на складе
+      // Не списываем больше фактического остатка на складе
+      const currentWhStock = await getLockedWarehouseStock(client, whId, item.product_id);
+      const qty = Math.min(batchQty, Math.max(0, currentWhStock));
+      if (qty <= 0) continue;
+
+      // Уменьшаем остаток на складе (партия уже обнулена выше)
       const { previousStock, newStock } = await applyWarehouseStockDelta(
         client,
         whId,
         item.product_id,
-        -qty
+        -qty,
+        { skipBatchDeduction: true }
       );
 
       // Обновляем текущий остаток товара
