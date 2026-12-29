@@ -218,3 +218,110 @@ export async function GET(
     );
   }
 }
+
+/**
+ * Manually links a DashChat contact (e.g., Telegram account without phone) to a guest's
+ * Russian mobile phone by saving `Телефон: +7XXXXXXXXXX` in contact.aiMemory and syncing
+ * club CRM notes/name from the latest marketing snapshot.
+ * Does NOT overwrite contact.phone so multiple accounts of the same guest remain separate
+ * transport contacts while grouping together in the UI.
+ */
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ clubId: string }> }
+) {
+  try {
+    const { clubId } = await params;
+    await getChatMemberContext(clubId);
+    await ensureMarketingSnapshotsTable();
+
+    const body = await request.json().catch(() => ({}));
+    const contactId = String(body?.contactId || "").trim();
+    const rawPhone = String(body?.phone || "").trim();
+    const contactName = String(body?.contactName || "").trim();
+    const existingAiMemory: string[] = Array.isArray(body?.existingAiMemory)
+      ? body.existingAiMemory.map(String)
+      : [];
+    const existingTags: string[] = Array.isArray(body?.existingTags)
+      ? body.existingTags.map(String)
+      : [];
+
+    if (!contactId) {
+      return NextResponse.json({ error: "Не указан contactId" }, { status: 400 });
+    }
+
+    const phones = extractRussianPhones10(rawPhone);
+    const phone10 = phones[0];
+    if (!phone10) {
+      return NextResponse.json(
+        { error: "Укажите корректный мобильный номер РФ (например +7 999 123-45-67)" },
+        { status: 400 }
+      );
+    }
+
+    const linkedPhone = `+7${phone10}`;
+    const nextAiMemory = [
+      ...existingAiMemory.filter((line) => !/^(?:телефон|номер|тел)\s*:/i.test(line.trim())),
+      `Телефон: ${linkedPhone}`,
+    ];
+    const nextTags = existingTags.filter((t) => t !== "unverified-phone");
+
+    const [snapRes, exclRes] = await Promise.all([
+      query(
+        `SELECT id, name, period_start, period_end, created_at, guests_data
+         FROM marketing_snapshots
+         WHERE club_id = $1
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [clubId]
+      ),
+      query(
+        `SELECT 1 FROM marketing_excluded_phones WHERE club_id = $1 AND phone = $2 LIMIT 1`,
+        [clubId, phone10]
+      ),
+    ]);
+
+    const snap = snapRes.rows[0];
+    const guestsData: any[] = Array.isArray(snap?.guests_data) ? snap.guests_data : [];
+    const match = guestsData.find((g: any) => normalize10(g?.phone) === phone10) || null;
+
+    const note = match ? formatClubProfileNote(match) : "";
+    const cleanName = extractFirstName(match?.name) || extractNameFromMemory(nextAiMemory);
+    const shouldUpdateName = Boolean(cleanName && isPlaceholderContactName(contactName));
+
+    const patchBody: Record<string, unknown> = {
+      aiMemory: nextAiMemory,
+      tags: nextTags,
+    };
+    if (note) patchBody.notes = note;
+    if (shouldUpdateName && cleanName) patchBody.name = cleanName;
+
+    await dashChatFetch(clubId, `/api/contacts/${encodeURIComponent(contactId)}`, {
+      method: "PATCH",
+      body: patchBody,
+      timeoutMs: 12_000,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      found: Boolean(match),
+      isExcluded: (exclRes.rows?.length || 0) > 0,
+      linkedPhone,
+      linkedName: shouldUpdateName ? cleanName : undefined,
+      aiMemory: nextAiMemory,
+      tags: nextTags,
+      snapshotName: snap?.name,
+      profile: match,
+    });
+  } catch (error: any) {
+    if (error instanceof ChatAccessError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    const code = typeof error?.status === "number" ? error.status : 500;
+    return NextResponse.json(
+      { error: error?.message || "Не удалось привязать номер" },
+      { status: code }
+    );
+  }
+}
+

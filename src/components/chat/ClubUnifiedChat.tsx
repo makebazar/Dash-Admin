@@ -29,6 +29,7 @@ import {
   Copy,
   XCircle,
   Wifi,
+  Link2,
 } from "lucide-react";
 import { ClubChatWorkspace } from "./ClubChatWorkspace";
 import { ShiftFillPanel } from "./ShiftFillPanel";
@@ -210,6 +211,46 @@ const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   },
 };
 
+function extractRuPhone10(raw?: string | null): string | null {
+  const s = String(raw || "");
+  if (!s) return null;
+  // Direct digits check (e.g. "+79991234567", "89991234567", "79991234567", "9991234567")
+  const re = /(?:\+?7|8)?[\s\-()]*?(9\d{2})[\s\-()]*?(\d{3})[\s\-()]*?(\d{2})[\s\-()]*?(\d{2})(?!\d)/g;
+  const m = re.exec(s);
+  if (!m) return null;
+  const digits = `${m[1]}${m[2]}${m[3]}${m[4]}`;
+  return digits.length === 10 ? digits : null;
+}
+
+function getConversationPhone10(c: ConversationItem): string | null {
+  const direct = extractRuPhone10(c.contact?.phone);
+  if (direct) return direct;
+  if (Array.isArray(c.contact?.aiMemory)) {
+    for (const line of c.contact.aiMemory) {
+      const fromMem = extractRuPhone10(line);
+      if (fromMem) return fromMem;
+    }
+  }
+  return null;
+}
+
+function getGuestGroupKey(c: ConversationItem): string {
+  const phone10 = getConversationPhone10(c);
+  if (phone10) return `phone:${phone10}`;
+  return `contact:${c.contact?.id || c.id}`;
+}
+
+function shortChannelLabel(ch: string): string {
+  if (ch === "WHATSAPP") return "WA";
+  if (ch === "TELEGRAM") return "TG";
+  if (ch === "MAX") return "MAX";
+  return ch;
+}
+
+function hasCyrillicName(name?: string | null): boolean {
+  return /[А-Яа-яЁё]{2,}/.test(String(name || ""));
+}
+
 export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:h-screen" }: Props) {
   const [mode, setMode] = useState<"team" | "guests" | "escalations" | "shift_fill">("team");
 
@@ -241,6 +282,9 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     profile: GuestCardProfile | null;
   }>({ loading: false, found: false, isExcluded: false, profile: null });
   const [excludeBusy, setExcludeBusy] = useState(false);
+  const [linkPhoneInput, setLinkPhoneInput] = useState("");
+  const [linkingPhone, setLinkingPhone] = useState(false);
+  const [linkPhoneError, setLinkPhoneError] = useState<string | null>(null);
 
   // Connected channels health summary
   const [channelHealth, setChannelHealth] = useState<
@@ -590,19 +634,24 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           snapshotName: d?.snapshotName,
           profile: d?.profile || null,
         });
-        if (d?.linkedName && conversationId) {
+        if ((d?.linkedName || d?.linkedPhone) && conversationId) {
           setConversations((prev) =>
-            prev.map((c) =>
-              c.id === conversationId && c.contact
-                ? {
-                    ...c,
-                    contact: {
-                      ...c.contact,
-                      name: d.linkedName,
-                    },
-                  }
-                : c
-            )
+            prev.map((c) => {
+              if (c.id !== conversationId || !c.contact) return c;
+              const prevMem = Array.isArray(c.contact.aiMemory) ? c.contact.aiMemory : [];
+              const nextMem =
+                d?.linkedPhone && !prevMem.some((m) => m.includes(d.linkedPhone))
+                  ? [...prevMem, `Телефон: ${d.linkedPhone}`]
+                  : prevMem;
+              return {
+                ...c,
+                contact: {
+                  ...c.contact,
+                  ...(d?.linkedName ? { name: d.linkedName } : {}),
+                  aiMemory: nextMem,
+                },
+              };
+            })
           );
         }
       })
@@ -614,6 +663,56 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clubId, selectedConv?.id, mode]);
+
+  const handleLinkGuestPhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedConv || !linkPhoneInput.trim() || linkingPhone) return;
+    setLinkingPhone(true);
+    setLinkPhoneError(null);
+    try {
+      const res = await fetch(`/api/clubs/${clubId}/messenger/guest-card`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contactId: selectedConv.contact.id,
+          phone: linkPhoneInput.trim(),
+          contactName: selectedConv.contact.name || "",
+          existingAiMemory: selectedConv.contact.aiMemory || [],
+          existingTags: selectedConv.contact.tags || [],
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.error || "Не удалось привязать номер");
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.contact?.id === selectedConv.contact.id
+            ? {
+                ...c,
+                contact: {
+                  ...c.contact,
+                  ...(d?.linkedName ? { name: d.linkedName } : {}),
+                  aiMemory: Array.isArray(d?.aiMemory) ? d.aiMemory : c.contact.aiMemory,
+                  tags: Array.isArray(d?.tags) ? d.tags : c.contact.tags,
+                },
+              }
+            : c
+        )
+      );
+      setGuestCard({
+        loading: false,
+        found: Boolean(d?.found),
+        isExcluded: Boolean(d?.isExcluded),
+        snapshotName: d?.snapshotName,
+        profile: d?.profile || null,
+      });
+      setLinkPhoneInput("");
+    } catch (err: any) {
+      setLinkPhoneError(err?.message || "Ошибка привязки");
+    } finally {
+      setLinkingPhone(false);
+    }
+  };
 
   const [editingMsg, setEditingMsg] = useState<MessageItem | null>(null);
   const [msgActionBusy, setMsgActionBusy] = useState<string | null>(null);
@@ -679,6 +778,8 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
   useEffect(() => {
     setEditingMsg(null);
     setContextMenu(null);
+    setLinkPhoneInput("");
+    setLinkPhoneError(null);
   }, [selectedId]);
 
   // Auto-resize Telegram-style composer textarea
@@ -1052,13 +1153,63 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
     return conversations.filter((c) => {
       if (channelFilter !== "ALL" && c.channel !== channelFilter) return false;
       if (!q) return true;
+      const memText = Array.isArray(c.contact.aiMemory) ? c.contact.aiMemory.join(" ").toLowerCase() : "";
       return (
         (c.contact.name || "").toLowerCase().includes(q) ||
         (c.contact.phone || "").toLowerCase().includes(q) ||
+        memText.includes(q) ||
         (c.lastMessage || "").toLowerCase().includes(q)
       );
     });
   }, [conversations, channelFilter, search]);
+
+  const guestGroups = useMemo(() => {
+    const map = new Map<string, ConversationItem[]>();
+    for (const conv of filteredConversations) {
+      const key = getGuestGroupKey(conv);
+      const list = map.get(key);
+      if (list) list.push(conv);
+      else map.set(key, [conv]);
+    }
+    return Array.from(map.entries())
+      .map(([key, convs]) => {
+        const sorted = [...convs].sort(
+          (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+        );
+        const primary = sorted[0];
+        const cyrillicConv = sorted.find((c) => hasCyrillicName(c.contact?.name));
+        const displayName =
+          cyrillicConv?.contact?.name || primary.contact.name || primary.contact.phone;
+        const totalUnread = sorted.reduce((s, c) => s + (c.unreadCount || 0), 0);
+        const anyTyping = sorted.some((c) => c.aiTyping);
+        const channelCounts = new Map<string, number>();
+        for (const c of sorted) {
+          channelCounts.set(c.channel, (channelCounts.get(c.channel) || 0) + 1);
+        }
+        return {
+          key,
+          convs: sorted,
+          primary,
+          displayName,
+          totalUnread,
+          anyTyping,
+          channels: Array.from(channelCounts.entries()),
+        };
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.primary.lastMessageAt).getTime() - new Date(a.primary.lastMessageAt).getTime()
+      );
+  }, [filteredConversations]);
+
+  // All conversations belonging to the currently selected guest (across all channels/accounts)
+  const selectedGroupConvs = useMemo(() => {
+    if (!selectedConv) return [];
+    const key = getGuestGroupKey(selectedConv);
+    return conversations
+      .filter((c) => getGuestGroupKey(c) === key)
+      .sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
+  }, [conversations, selectedConv]);
 
   return (
     <div className={cn("flex flex-col bg-background text-foreground overflow-hidden", heightClassName)}>
@@ -1259,19 +1410,21 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             </div>
 
             <div className="flex-1 overflow-y-auto divide-y divide-border/60">
-              {filteredConversations.length === 0 ? (
+              {guestGroups.length === 0 ? (
                 <div className="p-6 text-center text-xs text-muted-foreground">
                   {loadingConvs
                     ? "Загрузка диалогов..."
                     : "Нет диалогов. Подключите WA/TG/MAX в «Маркетинг → Настройки»."}
                 </div>
               ) : (
-                filteredConversations.map((c) => {
-                  const active = c.id === selectedId;
+                guestGroups.map((g) => {
+                  const active = g.convs.some((c) => c.id === selectedId);
                   return (
                     <button
-                      key={c.id}
-                      onClick={() => setSelectedId(c.id)}
+                      key={g.key}
+                      onClick={() => {
+                        if (!active) setSelectedId(g.primary.id);
+                      }}
                       className={cn(
                         "w-full p-3 text-left transition flex flex-col gap-1",
                         active ? "bg-muted" : "hover:bg-muted/50"
@@ -1279,31 +1432,37 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-foreground truncate">
-                          {c.contact.name || c.contact.phone}
+                          {g.displayName}
                         </span>
-                        <span
-                          className={cn(
-                            "rounded border px-1.5 py-0.5 text-[9px] font-bold shrink-0",
-                            CHANNEL_BADGE[c.channel] || "bg-muted text-muted-foreground border-border"
-                          )}
-                        >
-                          {c.channel}
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {g.channels.map(([ch, count]) => (
+                            <span
+                              key={ch}
+                              className={cn(
+                                "rounded border px-1.5 py-0.5 text-[9px] font-bold",
+                                CHANNEL_BADGE[ch] || "bg-muted text-muted-foreground border-border"
+                              )}
+                            >
+                              {shortChannelLabel(ch)}
+                              {count > 1 ? ` ×${count}` : ""}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        {c.aiTyping ? (
+                        {g.anyTyping ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-500 dark:text-indigo-400 animate-pulse truncate">
                             <Bot className="h-3 w-3 shrink-0" />
                             AI печатает...
                           </span>
                         ) : (
                           <span className="text-[11px] text-muted-foreground truncate">
-                            {c.lastMessage || "Нет сообщений"}
+                            {g.primary.lastMessage || "Нет сообщений"}
                           </span>
                         )}
-                        {c.unreadCount > 0 && (
+                        {g.totalUnread > 0 && (
                           <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-white shrink-0">
-                            {c.unreadCount}
+                            {g.totalUnread}
                           </span>
                         )}
                       </div>
@@ -1327,57 +1486,110 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             ) : (
               <>
                 {/* Chat header */}
-                <div className="flex items-center justify-between gap-3 border-b border-border bg-card/60 px-4 py-3 shrink-0">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-foreground truncate">
-                        {selectedConv.contact.name || selectedConv.contact.phone}
-                      </span>
-                      <span
+                <div className="border-b border-border bg-card/60 px-4 py-3 shrink-0 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-foreground truncate">
+                          {selectedConv.contact.name || selectedConv.contact.phone}
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded border px-1.5 py-0.5 text-[10px] font-bold",
+                            CHANNEL_BADGE[selectedConv.channel]
+                          )}
+                        >
+                          {selectedConv.channel}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-muted-foreground font-mono truncate">
+                        {(() => {
+                          const p10 = getConversationPhone10(selectedConv);
+                          const displayPhone = p10 ? `+7${p10}` : selectedConv.contact.phone;
+                          return `${displayPhone} · ${selectedConv.account.label}`;
+                        })()}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={selectedConv.status || "OPEN"}
+                        disabled={statusBusy}
+                        onChange={(e) =>
+                          handleChangeConvStatus(
+                            selectedConv,
+                            e.target.value as "OPEN" | "IN_PROGRESS" | "CLOSED"
+                          )
+                        }
+                        title="Статус диалога"
+                        className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground outline-none focus:border-primary disabled:opacity-50"
+                      >
+                        <option value="OPEN">Открыт</option>
+                        <option value="IN_PROGRESS">В работе</option>
+                        <option value="CLOSED">Закрыт</option>
+                      </select>
+
+                      <button
+                        onClick={() => handleToggleAi(selectedConv)}
                         className={cn(
-                          "rounded border px-1.5 py-0.5 text-[10px] font-bold",
-                          CHANNEL_BADGE[selectedConv.channel]
+                          "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+                          selectedConv.aiEnabled === false
+                            ? "border-border bg-muted text-muted-foreground"
+                            : "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
                         )}
                       >
-                        {selectedConv.channel}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground font-mono">
-                      {selectedConv.contact.phone} · {selectedConv.account.label}
+                        <Bot className="h-3.5 w-3.5" />
+                        {selectedConv.aiEnabled === false ? "AI на паузе" : "AI активен"}
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <select
-                      value={selectedConv.status || "OPEN"}
-                      disabled={statusBusy}
-                      onChange={(e) =>
-                        handleChangeConvStatus(
-                          selectedConv,
-                          e.target.value as "OPEN" | "IN_PROGRESS" | "CLOSED"
-                        )
-                      }
-                      title="Статус диалога"
-                      className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground outline-none focus:border-primary disabled:opacity-50"
-                    >
-                      <option value="OPEN">Открыт</option>
-                      <option value="IN_PROGRESS">В работе</option>
-                      <option value="CLOSED">Закрыт</option>
-                    </select>
-
-                    <button
-                      onClick={() => handleToggleAi(selectedConv)}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
-                        selectedConv.aiEnabled === false
-                          ? "border-border bg-muted text-muted-foreground"
-                          : "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
-                      )}
-                    >
-                      <Bot className="h-3.5 w-3.5" />
-                      {selectedConv.aiEnabled === false ? "AI на паузе" : "AI активен"}
-                    </button>
-                  </div>
+                  {/* Unified channel/account switcher when guest has multiple conversations */}
+                  {selectedGroupConvs.length > 1 && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pt-0.5">
+                      {selectedGroupConvs.map((conv) => {
+                        const isCurrent = conv.id === selectedConv.id;
+                        const sameChCount = selectedGroupConvs.filter(
+                          (x) => x.channel === conv.channel
+                        ).length;
+                        const suffix =
+                          sameChCount > 1
+                            ? ` · ${conv.contact.name || conv.contact.phone}`
+                            : "";
+                        return (
+                          <button
+                            key={conv.id}
+                            type="button"
+                            onClick={() => setSelectedId(conv.id)}
+                            title={`${conv.channel} · ${conv.contact.name || conv.contact.phone} (${conv.account.label})`}
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition shrink-0",
+                              isCurrent
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                            )}
+                          >
+                            <span>
+                              {shortChannelLabel(conv.channel)}
+                              {suffix}
+                            </span>
+                            {conv.unreadCount > 0 && (
+                              <span
+                                className={cn(
+                                  "rounded-full px-1.5 py-0.2 text-[9px] font-bold",
+                                  isCurrent
+                                    ? "bg-primary-foreground/20 text-primary-foreground"
+                                    : "bg-emerald-500 text-white"
+                                )}
+                              >
+                                {conv.unreadCount}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Messages stream */}
@@ -1961,14 +2173,101 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                 )}
               </div>
 
+              {/* Linked chats for this guest across channels / accounts */}
+              {selectedGroupConvs.length > 1 && (
+                <div className="rounded-xl border border-border bg-background/50 p-2.5 space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Связанные чаты ({selectedGroupConvs.length})
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {selectedGroupConvs.map((conv) => {
+                      const isCurrent = conv.id === selectedConv.id;
+                      return (
+                        <button
+                          key={conv.id}
+                          type="button"
+                          onClick={() => setSelectedId(conv.id)}
+                          className={cn(
+                            "flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px] transition",
+                            isCurrent
+                              ? "border-primary bg-primary/10 text-foreground font-semibold"
+                              : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                          )}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={cn(
+                                "rounded border px-1 py-0.5 text-[9px] font-bold shrink-0",
+                                CHANNEL_BADGE[conv.channel]
+                              )}
+                            >
+                              {shortChannelLabel(conv.channel)}
+                            </span>
+                            <span className="truncate">
+                              {conv.contact.name || conv.contact.phone}
+                            </span>
+                          </div>
+                          {conv.unreadCount > 0 && (
+                            <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[9px] font-bold text-white shrink-0">
+                              {conv.unreadCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {guestCard.loading ? (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground py-4">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" /> Ищем в базе клуба...
                 </div>
               ) : !guestCard.found || !guestCard.profile ? (
-                <div className="rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">
-                  Гость с номером <span className="font-mono text-foreground">{selectedConv.contact.phone}</span> пока
-                  не найден в последнем срезе «Маркетинга».
+                <div className="space-y-2.5">
+                  <div className="rounded-xl border border-dashed border-border p-3.5 text-xs text-muted-foreground">
+                    Гость с номером{" "}
+                    <span className="font-mono text-foreground">
+                      {(() => {
+                        const p10 = getConversationPhone10(selectedConv);
+                        return p10 ? `+7${p10}` : selectedConv.contact.phone;
+                      })()}
+                    </span>{" "}
+                    пока не найден в последнем срезе «Маркетинга».
+                  </div>
+                  <form
+                    onSubmit={handleLinkGuestPhone}
+                    className="rounded-xl border border-border bg-background/60 p-3 space-y-2"
+                  >
+                    <div className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                      <Link2 className="h-3.5 w-3.5 text-primary" />
+                      Привязать к номеру гостя
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="tel"
+                        value={linkPhoneInput}
+                        onChange={(e) => setLinkPhoneInput(e.target.value)}
+                        placeholder="+7 999 123-45-67"
+                        className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                      />
+                      <button
+                        type="submit"
+                        disabled={linkingPhone || !linkPhoneInput.trim()}
+                        className="inline-flex items-center justify-center rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 shrink-0"
+                      >
+                        {linkingPhone ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Ок"}
+                      </button>
+                    </div>
+                    {linkPhoneError && (
+                      <div className="text-[11px] text-rose-600 dark:text-rose-400">
+                        {linkPhoneError}
+                      </div>
+                    )}
+                    <div className="text-[10px] text-muted-foreground">
+                      Объединит чаты этого гостя и подтянет его профиль из базы клуба.
+                    </div>
+                  </form>
                 </div>
               ) : (
                 <div className="space-y-3 text-xs">
