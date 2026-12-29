@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { query } from "@/db";
 import { ChatAccessError, getChatMemberContext } from "@/lib/chat-server";
@@ -6,6 +7,7 @@ import {
   dashChatFetch,
   extractNameFromMemory,
   extractRussianPhones10,
+  getDashChatMasterSecret,
   isPlaceholderContactName,
   syncDashChatContact,
 } from "@/lib/dashchat";
@@ -19,11 +21,20 @@ function normalize10(raw: string): string {
   return String(raw || "").replace(/\D/g, "").slice(-10);
 }
 
+function hasValidMasterSecret(request: Request): boolean {
+  const expected = getDashChatMasterSecret();
+  const provided = (request.headers.get("x-master-secret") || "").trim();
+  if (!expected || !provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 /**
  * Looks up a guest's club profile from the latest saved marketing snapshot by phone,
- * enriched with live on-demand LANGAME bookings (60s cache).
- * For Telegram contacts without a real phone number, also scans aiMemory and recent
- * incoming chat messages for a Russian phone number and links the DashChat contact card.
+ * enriched with live on-demand LANGAME bookings (60s cache) unless skipLiveBookings=1.
+ * Callable by DashAdmin UI (session) or DashChat AI (X-Master-Secret, DB-only).
  */
 export async function GET(
   request: Request,
@@ -31,10 +42,14 @@ export async function GET(
 ) {
   try {
     const { clubId } = await params;
-    await getChatMemberContext(clubId);
+    const isServerToServer = hasValidMasterSecret(request);
+    if (!isServerToServer) {
+      await getChatMemberContext(clubId);
+    }
     await ensureMarketingSnapshotsTable();
 
     const { searchParams } = new URL(request.url);
+    const skipLiveBookings = searchParams.get("skipLiveBookings") === "1" || isServerToServer;
     const rawPhone = searchParams.get("phone") || "";
     const contactId = (searchParams.get("contactId") || "").trim();
     const conversationId = (searchParams.get("conversationId") || "").trim();
@@ -138,7 +153,9 @@ export async function GET(
         `SELECT 1 FROM marketing_excluded_phones WHERE club_id = $1 AND phone = $2 LIMIT 1`,
         [clubId, resolvedPhone10]
       ),
-      fetchLiveBookingsForClub(clubId, resolvedPhone10).catch(() => null),
+      skipLiveBookings
+        ? Promise.resolve(null)
+        : fetchLiveBookingsForClub(clubId, resolvedPhone10).catch(() => null),
     ]);
 
     const isExcluded = (exclRes.rows?.length || 0) > 0;
@@ -155,25 +172,27 @@ export async function GET(
     const cleanName = extractFirstName(match?.name) || extractNameFromMemory(aiMemory);
     const shouldUpdateName = Boolean(cleanName && isPlaceholderContactName(contactName));
 
-    if (contactId) {
-      const patch: { name?: string; notes?: string; phone?: string } = {};
-      if (note) patch.notes = note;
-      if (shouldUpdateName && cleanName) patch.name = cleanName;
-      if (linkedFromChat && resolvedPhone10.length === 10) patch.phone = `+7${resolvedPhone10}`;
-      syncDashChatContact(clubId, contactId, patch).catch(() => {});
-    } else if (note) {
-      dashChatFetch(clubId, "/api/contacts/import", {
-        method: "POST",
-        body: {
-          contacts: [
-            {
-              phone: `+7${resolvedPhone10}`,
-              ...(cleanName ? { name: cleanName } : {}),
-              notes: note,
-            },
-          ],
-        },
-      }).catch(() => {});
+    if (!isServerToServer) {
+      if (contactId) {
+        const patch: { name?: string; notes?: string; phone?: string } = {};
+        if (note) patch.notes = note;
+        if (shouldUpdateName && cleanName) patch.name = cleanName;
+        if (linkedFromChat && resolvedPhone10.length === 10) patch.phone = `+7${resolvedPhone10}`;
+        syncDashChatContact(clubId, contactId, patch).catch(() => {});
+      } else if (note) {
+        dashChatFetch(clubId, "/api/contacts/import", {
+          method: "POST",
+          body: {
+            contacts: [
+              {
+                phone: `+7${resolvedPhone10}`,
+                ...(cleanName ? { name: cleanName } : {}),
+                notes: note,
+              },
+            ],
+          },
+        }).catch(() => {});
+      }
     }
 
     return NextResponse.json({
@@ -182,6 +201,8 @@ export async function GET(
       linkedFromChat,
       linkedPhone: linkedFromChat ? `+7${resolvedPhone10}` : undefined,
       linkedName: shouldUpdateName ? cleanName : undefined,
+      note: note || undefined,
+      cleanName: cleanName || undefined,
       snapshotName: snap.name,
       snapshotDate: snap.created_at,
       profile: match,
