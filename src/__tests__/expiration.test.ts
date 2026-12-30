@@ -204,4 +204,55 @@ describe("expiration control", () => {
       { skipBatchDeduction: true },
     );
   });
+
+  it("reconciles stale oldest expired batches via FIFO when newer fresh stock equals actual warehouse stock", async () => {
+    mockClient.query
+      .mockResolvedValueOnce({
+        rows: [{ inventory_settings: {}, timezone: "Europe/Moscow" }],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            batch_id: 101,
+            product_id: 20,
+            product_name: "Energy Drink",
+            product_barcode: null,
+            cost_price: 90,
+            selling_price: 180,
+            warehouse_id: 1,
+            warehouse_name: "Витрина",
+            quantity: 5, // stale old expired batch not deducted earlier
+            current_warehouse_stock: 3, // actual stock is only the 3 fresh cans below
+            expiration_date: "2026-12-20",
+            days_until_expiration: -10,
+          },
+          {
+            batch_id: 102,
+            product_id: 20,
+            product_name: "Energy Drink",
+            product_barcode: null,
+            cost_price: 90,
+            selling_price: 180,
+            warehouse_id: 1,
+            warehouse_name: "Витрина",
+            quantity: 3, // fresh delivery
+            current_warehouse_stock: 3,
+            expiration_date: "2027-02-01",
+            days_until_expiration: 33,
+          },
+        ],
+      });
+
+    const summary = await getExpiringProducts("club-1", 3);
+
+    expect(summary.expired_count).toBe(0);
+    expect(summary.expired_items_qty).toBe(0);
+    expect(summary.expiring_soon_count).toBe(0);
+    expect(summary.items).toHaveLength(1);
+    expect(summary.items[0]).toMatchObject({
+      batch_id: 102,
+      quantity: 3,
+      status: "FRESH",
+    });
+  });
 });

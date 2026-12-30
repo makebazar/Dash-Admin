@@ -75,11 +75,30 @@ export async function getExpiringProducts(
         AND b.quantity > 0
         AND p.is_active = true
         AND p.track_expiration = true
+        AND COALESCE(w.is_active, true) = true
         AND COALESCE(ws.quantity, 0) > 0
-      ORDER BY b.expiration_date ASC, p.name ASC
+      ORDER BY b.expiration_date ASC, b.id ASC, p.name ASC
       `,
       [clubId, clubTimezone]
     );
+
+    // Reconcile stale batches per (product_id, warehouse_id) via FIFO:
+    // if total batch quantity exceeds actual warehouse stock, the excess
+    // was already sold/consumed from the oldest batches first.
+    const totalBatchByKey = new Map<string, number>();
+    for (const row of res.rows) {
+      const key = `${row.product_id}:${row.warehouse_id}`;
+      totalBatchByKey.set(key, (totalBatchByKey.get(key) || 0) + Number(row.quantity || 0));
+    }
+    const excessToSkipByKey = new Map<string, number>();
+    for (const row of res.rows) {
+      const key = `${row.product_id}:${row.warehouse_id}`;
+      if (!excessToSkipByKey.has(key)) {
+        const totalBatch = totalBatchByKey.get(key) || 0;
+        const actualStock = Math.max(0, Number(row.current_warehouse_stock || 0));
+        excessToSkipByKey.set(key, Math.max(0, totalBatch - actualStock));
+      }
+    }
 
     let expiredCount = 0;
     let expiredItemsQty = 0;
@@ -89,9 +108,17 @@ export async function getExpiringProducts(
 
     const items: ExpiringBatchItem[] = [];
     for (const row of res.rows) {
+      const key = `${row.product_id}:${row.warehouse_id}`;
+      const rawQty = Number(row.quantity || 0);
+      const excess = excessToSkipByKey.get(key) || 0;
+      const skip = Math.min(rawQty, excess);
+      if (skip > 0) {
+        excessToSkipByKey.set(key, excess - skip);
+      }
+
       const days = Number(row.days_until_expiration);
       const currentWhStock = Number(row.current_warehouse_stock || 0);
-      const qty = Math.min(Number(row.quantity), currentWhStock);
+      const qty = Math.min(rawQty - skip, currentWhStock);
       if (qty <= 0) continue;
 
       const cost = Number(row.cost_price);

@@ -27,7 +27,6 @@ import { ShiftOpeningWizard } from "./_components/ShiftOpeningWizard";
 import { EmployeeSupplyWizard } from "./_components/EmployeeSupplyWizard";
 import { EmployeeWriteOffWizard } from "./_components/EmployeeWriteOffWizard";
 import { EmployeeTransferWizard } from "./_components/EmployeeTransferWizard";
-import { EmployeeRequestWizard } from "./_components/EmployeeRequestWizard";
 import { EmployeeSignageControlCard } from "./_components/EmployeeSignageControlCard";
 import { EmployeePromoControlCard } from "./_components/EmployeePromoControlCard";
 import { EmployeeExpirationWidget } from "./_components/EmployeeExpirationWidget";
@@ -140,17 +139,6 @@ async function fetchHasOpenZoneSnapshot(
   return Boolean(data.has_snapshot);
 }
 
-async function fetchEmployeeRequests(clubId: string) {
-  const res = await fetch(`/api/employee/clubs/${clubId}/requests`, {
-    cache: "no-store",
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || "Не удалось загрузить заявки");
-  }
-  return Array.isArray(data.requests) ? data.requests : [];
-}
-
 export default function EmployeeClubPage({
   params,
 }: {
@@ -174,7 +162,6 @@ export default function EmployeeClubPage({
   const [isSupplyWizardOpen, setIsSupplyWizardOpen] = useState(false);
   const [isWriteOffWizardOpen, setIsWriteOffWizardOpen] = useState(false);
   const [isTransferWizardOpen, setIsTransferWizardOpen] = useState(false);
-  const [isRequestWizardOpen, setIsRequestWizardOpen] = useState(false);
   // Report Modal State
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   // SmartShell: диалог ввода наличных при открытии смены
@@ -195,8 +182,6 @@ export default function EmployeeClubPage({
   const [reportTemplate, setReportTemplate] = useState<any>(null);
 
   const isMobile = useIsMobile();
-
-  const [unreadRequestsCount, setUnreadRequestsCount] = useState(0);
 
   // Checklist State
   const [checklistTemplates, setChecklistTemplates] = useState<any[]>([]);
@@ -515,41 +500,6 @@ export default function EmployeeClubPage({
       cancelled = true;
     };
   }, [canUseShiftZoneHandover, clubId, currentUserId]);
-
-  useEffect(() => {
-    if (!clubId || !currentUserId) return;
-
-    // Оптимизация: не создаем SSE если страница не активна
-    const fetchUnreadRequests = async () => {
-      try {
-        const requests = await fetchEmployeeRequests(clubId);
-        const unreadCount = requests.filter(
-          (r: any) => !r.is_read_by_employee,
-        ).length;
-        setUnreadRequestsCount(unreadCount);
-      } catch (error) {
-        console.error("Error fetching requests:", error);
-      }
-    };
-
-    fetchUnreadRequests();
-
-    // SSE для updates - нужен только для подсчета непрочитанных
-    const eventSource = new EventSource(`/api/clubs/${clubId}/requests/stream`);
-    const onUpdate = () => {
-      fetchUnreadRequests();
-    };
-    eventSource.addEventListener("update", onUpdate);
-    eventSource.onerror = () => {
-      console.warn("SSE connection lost. Reconnecting...");
-    };
-
-    return () => {
-      eventSource.removeEventListener("update", onUpdate);
-      eventSource.close();
-    };
-  }, [clubId, currentUserId]);
-  // Убрали isRequestWizardOpen из зависимостей - лишние переподключения
 
   const fetchChecklistTemplates = async (clubId: string) => {
     try {
@@ -1233,6 +1183,13 @@ export default function EmployeeClubPage({
           </Link>
         )}
 
+        {/* Expiration Tracking Alert Widget (shown only when real expired/expiring stock exists) */}
+        <EmployeeExpirationWidget
+          clubId={clubId}
+          userId={currentUserId}
+          activeShiftId={activeShift?.id ? String(activeShift.id) : undefined}
+        />
+
         {/* Row 1: Shift Hero + Salary Summary */}
         <div className="grid gap-4 lg:grid-cols-[1fr_360px] items-start">
           {/* Shift Card */}
@@ -1377,18 +1334,6 @@ export default function EmployeeClubPage({
                       timezone={club?.timezone}
                       variant="utility"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setIsRequestWizardOpen(true)}
-                      className="h-10 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs font-medium text-zinc-300 hover:bg-white/[0.06] hover:text-white transition-colors flex items-center justify-center gap-1.5"
-                    >
-                      <span className="truncate">Руководство</span>
-                      {unreadRequestsCount > 0 && (
-                        <span className="rounded-full bg-white text-black px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
-                          {unreadRequestsCount}
-                        </span>
-                      )}
-                    </button>
                   </div>
                 </div>
               </>
@@ -1427,7 +1372,7 @@ export default function EmployeeClubPage({
                   </div>
                 ) : null}
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div>
                   <Button
                     className="h-11 px-7 rounded-xl font-semibold shadow-none bg-white text-black hover:bg-zinc-200"
                     onClick={handleStartShift}
@@ -1438,14 +1383,6 @@ export default function EmployeeClubPage({
                     ) : null}
                     Начать смену
                   </Button>
-                  <button
-                    type="button"
-                    onClick={() => setIsRequestWizardOpen(true)}
-                    className="h-11 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 text-xs font-medium text-zinc-300 hover:bg-white/[0.06] hover:text-white transition-colors"
-                  >
-                    Связаться с руководством
-                    {unreadRequestsCount > 0 ? ` (${unreadRequestsCount})` : ""}
-                  </button>
                 </div>
               </div>
             )}
@@ -1467,78 +1404,78 @@ export default function EmployeeClubPage({
 
         {/* Row 2: Salary Goals & Stepped Scales (Live LANGAME + Monthly KPI + Checklists + Maintenance) */}
         <GoalsScalesGrid
+          clubId={clubId}
           kpiData={kpiData}
           activeShift={activeShift}
           liveShiftData={liveShiftData}
           isRefreshingLive={isRefreshingLive}
           onRefreshLive={() => fetchLiveShiftMetrics(clubId, activeShift?.id)}
+          pendingTasksCount={pendingTasksCount}
+          reworkTasksCount={reworkTasksCount}
           formatCurrency={formatCurrency}
         />
 
-        {/* Row 3: Quick Operational Summary Cards (Assignments & Maintenance Tasks) */}
-        <section className="space-y-4">
-          <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">
-            Задачи и операционка
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {employeeAccess?.settings?.assignments_enabled && (
-              <Link
-                href={`/employee/clubs/${clubId}/assignments`}
-                className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
-                      Поручения
+        {/* Row 3: Quick Operational Summary Cards (Assignments & fallback Maintenance Tasks) */}
+        {(employeeAccess?.settings?.assignments_enabled || !kpiData?.maintenance) && (
+          <section className="space-y-4">
+            <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">
+              Задачи и операционка
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {employeeAccess?.settings?.assignments_enabled && (
+                <Link
+                  href={`/employee/clubs/${clubId}/assignments`}
+                  className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                        Поручения
+                      </div>
+                      <div className="text-2xl font-black tracking-tight tabular-nums text-white">
+                        {assignmentsCount > 0 ? assignmentsCount : "0"}
+                      </div>
+                      <div className="text-xs text-zinc-400">
+                        {assignmentsCount > 0
+                          ? "Личные задачи требуют внимания"
+                          : "Активных поручений нет"}
+                      </div>
                     </div>
-                    <div className="text-2xl font-black tracking-tight tabular-nums text-white">
-                      {assignmentsCount > 0 ? assignmentsCount : "0"}
-                    </div>
-                    <div className="text-xs text-zinc-400">
-                      {assignmentsCount > 0
-                        ? "Личные задачи требуют внимания"
-                        : "Активных поручений нет"}
-                    </div>
+                    <span className="text-sm text-zinc-500">→</span>
                   </div>
-                  <span className="text-sm text-zinc-500">→</span>
-                </div>
-              </Link>
-            )}
+                </Link>
+              )}
 
-            <Link
-              href={`/employee/clubs/${clubId}/tasks`}
-              className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
-                    Обслуживание на смену
+              {!kpiData?.maintenance && (
+                <Link
+                  href={`/employee/clubs/${clubId}/tasks`}
+                  className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                        Обслуживание на смену
+                      </div>
+                      <div
+                        className={`text-2xl font-black tracking-tight tabular-nums ${
+                          pendingTasksCount > 0 ? "text-amber-300" : "text-emerald-400"
+                        }`}
+                      >
+                        {pendingTasksCount > 0 ? pendingTasksCount : "Выполнено"}
+                      </div>
+                      <div className="text-xs text-zinc-400">
+                        {pendingTasksCount > 0
+                          ? "Задач требуют внимания"
+                          : "Всё оборудование чистое"}
+                      </div>
+                    </div>
+                    <span className="text-sm text-zinc-500">→</span>
                   </div>
-                  <div
-                    className={`text-2xl font-black tracking-tight tabular-nums ${
-                      pendingTasksCount > 0 ? "text-amber-300" : "text-emerald-400"
-                    }`}
-                  >
-                    {pendingTasksCount > 0 ? pendingTasksCount : "Выполнено"}
-                  </div>
-                  <div className="text-xs text-zinc-400">
-                    {pendingTasksCount > 0
-                      ? "Задач требуют внимания"
-                      : "Всё оборудование чистое"}
-                  </div>
-                </div>
-                <span className="text-sm text-zinc-500">→</span>
-              </div>
-            </Link>
-          </div>
-        </section>
-
-        {/* Expiration Tracking Alert Widget */}
-        <EmployeeExpirationWidget
-          clubId={clubId}
-          userId={currentUserId}
-          activeShiftId={activeShift?.id ? String(activeShift.id) : undefined}
-        />
+                </Link>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* Active Shift Controls (Signage & Promo) */}
         {activeShift && (
@@ -1959,13 +1896,6 @@ export default function EmployeeClubPage({
           userId={currentUserId}
           activeShiftId={activeShift?.id?.toString()}
           inventorySettings={normalizedInventorySettings}
-        />
-
-        <EmployeeRequestWizard
-          isOpen={isRequestWizardOpen}
-          onClose={() => setIsRequestWizardOpen(false)}
-          clubId={clubId}
-          userId={currentUserId}
         />
       </div>
     </SSEProvider>

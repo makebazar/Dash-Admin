@@ -59,19 +59,22 @@ export async function GET(
           b.type === "progressive_bonus" ||
           b.type === "progressive_percent" ||
           b.type === "PROGRESSIVE" ||
-          b.type === "per_unit",
+          b.type === "per_unit" ||
+          b.type === "percent_revenue" ||
+          b.type === "fixed",
       )
       .map((b: any) => ({
         ...b,
+        original_type: b.original_type || b.type,
         type:
           b.type === "progressive_percent" || b.type === "PROGRESSIVE" || b.type === "progressive_bonus"
             ? "revenue"
-            : b.type === "per_unit"
+            : b.type === "per_unit" || b.type === "percent_revenue" || b.type === "fixed"
               ? "promo"
               : b.type,
       }));
 
-    // Separate kpi (revenue) and promo (per_unit) period bonuses
+    // Separate kpi (revenue) and promo (per_unit / fixed / percent) period bonuses
     const kpi = mappedPeriodBonuses.filter((b: any) => b.type === "revenue");
     const periodPromo = mappedPeriodBonuses.filter((b: any) => b.type === "promo");
 
