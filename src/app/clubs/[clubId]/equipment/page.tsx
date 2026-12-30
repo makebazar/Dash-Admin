@@ -55,6 +55,12 @@ export default function EquipmentDashboard() {
             tag: "Схема",
         },
         {
+            title: "Карта и тепловая карта",
+            description: "План зала, мебель, стены и загрузка каждого ПК из LANGAME",
+            href: `/clubs/${clubId}/equipment/map`,
+            tag: "Аналитика",
+        },
+        {
             title: "Инвентаризация",
             description: "Полный реестр техники, серийников и статусов",
             href: `/clubs/${clubId}/equipment/inventory`,
