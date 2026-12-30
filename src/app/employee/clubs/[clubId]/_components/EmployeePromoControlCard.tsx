@@ -435,8 +435,8 @@ export function EmployeePromoControlCard({
   if (!enabled) return null;
 
   return (
-    <Card className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111113] shadow-none">
-      <CardContent className="p-5 sm:p-6 space-y-4">
+    <Card className="h-full flex flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111113] shadow-none">
+      <CardContent className="h-full p-5 sm:p-6 space-y-4 overflow-y-auto">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
             Лояльность и промо

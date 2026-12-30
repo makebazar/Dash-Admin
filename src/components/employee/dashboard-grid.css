@@ -46,6 +46,32 @@
   user-select: none;
 }
 
+/* Hide resize handles completely outside edit mode */
+.employee-rgl:not(.is-editing) .react-resizable-handle,
+.employee-rgl .react-resizable-hide > .react-resizable-handle {
+  display: none !important;
+}
+
+/* Sleek dark minimal scrollbar when card content overflows */
+.employee-rgl * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+.employee-rgl *::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.employee-rgl *::-webkit-scrollbar-track {
+  background: transparent;
+}
+.employee-rgl *::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+.employee-rgl *::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
 /* Minimal dark-mode resize handles (unclipped, generous 14px grab zone) */
 .employee-rgl .react-resizable-handle {
   position: absolute;

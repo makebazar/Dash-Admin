@@ -1344,9 +1344,9 @@ export default function EmployeeClubPage({
         label: "Экраны и слайды",
         removable: true,
         defaultW: 6,
-        defaultH: 5,
+        defaultH: 4,
         minW: 4,
-        minH: 4,
+        minH: 3,
       });
     }
 
