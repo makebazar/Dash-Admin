@@ -54,14 +54,32 @@ function formatCompactRub(value: number): string {
   return `${Math.round(value).toLocaleString("ru-RU")} ₽`;
 }
 
-function formatStepReward(step: any, formatCurrency: (n: number) => string): string {
+function formatStepReward(
+  step: any,
+  formatCurrency: (n: number) => string,
+  rewardMode?: "PERCENT" | "FIXED",
+): string {
   const pct = toNum(step?.percent ?? step?.bonus_percent);
   const amt = toNum(step?.amount ?? step?.bonus ?? step?.bonus_amount ?? step?.reward);
-  if (pct > 0 && amt > 0) return `${pct}% + ${formatCurrency(amt)}`;
+  if (rewardMode === "PERCENT") {
+    return pct > 0 ? `${pct}%` : "—";
+  }
+  if (rewardMode === "FIXED") {
+    return amt > 0 ? `+${formatCurrency(amt)}` : "—";
+  }
   if (pct > 0) return `${pct}%`;
   if (amt > 0) return `+${formatCurrency(amt)}`;
   return "—";
 }
+
+const TOTAL_REVENUE_SOURCE_KEYS = new Set([
+  "",
+  "sum",
+  "total",
+  "total_revenue",
+  "revenue",
+  "total_income",
+]);
 
 function resolveLiveShiftMetricValue(
   reportData: Record<string, any> | null | undefined,
@@ -85,7 +103,7 @@ function resolveLiveShiftMetricValue(
   const normalizedSource = String(sourceKey || "").trim().toLowerCase();
   const normalizedName = String(bonusName || "").trim().toLowerCase();
 
-  if (normalizedSource && normalizedSource !== "sum") {
+  if (normalizedSource && !TOTAL_REVENUE_SOURCE_KEYS.has(normalizedSource)) {
     const direct = findByKeys([normalizedSource]);
     if (direct !== null) return direct;
   }
@@ -95,7 +113,7 @@ function resolveLiveShiftMetricValue(
     normalizedSource.includes("shop") ||
     normalizedName.includes("бар")
   ) {
-    const barVal = findByKeys([
+    return findByKeys([
       "bar_revenue",
       "bar_income",
       "bar",
@@ -103,7 +121,6 @@ function resolveLiveShiftMetricValue(
       "shop_revenue",
       "goods_revenue",
     ]);
-    if (barVal !== null) return barVal;
   }
 
   if (normalizedSource === "cash_income" || normalizedSource === "cash") {
@@ -111,6 +128,11 @@ function resolveLiveShiftMetricValue(
   }
   if (normalizedSource === "card_income" || normalizedSource === "card") {
     return findByKeys(["card_income", "card", "beznal"]);
+  }
+
+  // Never fall back to total club revenue for a specific non-total metric key
+  if (!TOTAL_REVENUE_SOURCE_KEYS.has(normalizedSource)) {
+    return null;
   }
 
   const explicitTotal = findByKeys(["total_revenue", "revenue", "total_income", "sum"]);
@@ -278,6 +300,12 @@ function ShiftBonusScaleCard({
 
   const hasLive = liveValue !== null;
   const currentForScale = hasLive ? liveValue : 0;
+  const rewardMode: "PERCENT" | "FIXED" =
+    item.reward_type === "FIXED" ||
+    item.original_type === "progressive_bonus" ||
+    item.original_type === "fixed"
+      ? "FIXED"
+      : "PERCENT";
 
   const steps: NormalizedStep[] = useMemo(() => {
     const counts = item.threshold_counts || {};
@@ -299,7 +327,7 @@ function ShiftBonusScaleCard({
         return {
           threshold: fromVal,
           label: baseLabel,
-          rewardLabel: formatStepReward(t, formatCurrency),
+          rewardLabel: formatStepReward(t, formatCurrency, rewardMode),
           isMet: hasLive ? currentForScale >= fromVal : hitCount > 0,
           hitCount,
         };
@@ -312,6 +340,7 @@ function ShiftBonusScaleCard({
     hasLive,
     currentForScale,
     formatCurrency,
+    rewardMode,
   ]);
 
   const nextStep = hasLive
@@ -334,9 +363,11 @@ function ShiftBonusScaleCard({
       const rawStep = activeThresholds.find(
         (t) => toNum(t.from) === currentMetStep.threshold,
       );
-      const pct = toNum(rawStep?.percent);
-      const amt = toNum(rawStep?.amount ?? rawStep?.bonus);
-      return (pct > 0 ? (currentForScale * pct) / 100 : 0) + amt;
+      if (rewardMode === "FIXED") {
+        return toNum(rawStep?.amount ?? rawStep?.bonus);
+      }
+      const pct = toNum(rawStep?.percent ?? rawStep?.bonus_percent);
+      return pct > 0 ? (currentForScale * pct) / 100 : 0;
     }
     if (flatPercent > 0) {
       return (currentForScale * flatPercent) / 100;
@@ -349,6 +380,7 @@ function ShiftBonusScaleCard({
     activeThresholds,
     currentForScale,
     flatPercent,
+    rewardMode,
   ]);
 
   const isVirtual = item.payout_type === "VIRTUAL_BALANCE";
@@ -556,6 +588,13 @@ function PeriodKpiScaleCard({
       ? item.thresholds
       : [];
 
+  const periodRewardMode: "PERCENT" | "FIXED" =
+    item.reward_type === "FIXED" ||
+    item.current_reward_type === "FIXED" ||
+    item.original_type === "progressive_bonus"
+      ? "FIXED"
+      : "PERCENT";
+
   const steps: NormalizedStep[] = rawThresholds
     .map((t, idx) => {
       const target = toNum(
@@ -566,7 +605,7 @@ function PeriodKpiScaleCard({
       return {
         threshold: target,
         label: t.label || `Ступень ${idx + 1}`,
-        rewardLabel: formatStepReward(t, formatCurrency),
+        rewardLabel: formatStepReward(t, formatCurrency, periodRewardMode),
         isMet: Boolean(t.is_met) || effectiveValue >= target,
       };
     })

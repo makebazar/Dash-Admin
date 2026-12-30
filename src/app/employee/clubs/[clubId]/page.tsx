@@ -32,6 +32,34 @@ import { EmployeePromoControlCard } from "./_components/EmployeePromoControlCard
 import { EmployeeExpirationWidget } from "./_components/EmployeeExpirationWidget";
 import { PriceCalculatorButton } from "@/components/club/PriceCalculatorButton";
 import { useIsMobile } from "@/hooks/use-mobile";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  TouchSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  rectSortingStrategy,
+  sortableKeyboardCoordinates,
+} from "@dnd-kit/sortable";
+import { EditableWidgetSlot } from "@/components/employee/EditableWidgetSlot";
+import {
+  DEFAULT_EMPLOYEE_LAYOUT,
+  EMPLOYEE_WIDGET_META,
+  mergeDashboardLayout,
+  reorderWidgets,
+  setWidgetHidden,
+  setWidgetSize,
+  stepMoveVisibleWidget,
+  type EmployeeWidgetConfig,
+  type EmployeeWidgetId,
+  type EmployeeWidgetSize,
+} from "@/lib/employee-dashboard-layout";
 
 type ShiftAccountabilityStatusResponse = {
   mode: "DISABLED" | "WAREHOUSE";
@@ -1122,6 +1150,232 @@ export default function EmployeeClubPage({
       ? (liveSeconds / 3600) * stats.hourly_rate
       : lastShiftEarnings || 0;
 
+  const [layout, setLayout] = useState<EmployeeWidgetConfig[]>(() =>
+    DEFAULT_EMPLOYEE_LAYOUT.map((w) => ({ ...w })),
+  );
+  const [isEditingLayout, setIsEditingLayout] = useState(false);
+  const [hasExpirationItems, setHasExpirationItems] = useState(false);
+  const layoutSaveSeqRef = useRef(0);
+
+  const layoutStorageKey =
+    clubId && currentUserId
+      ? `employee_dashboard_layout:${clubId}:${currentUserId}`
+      : null;
+
+  const persistLayoutToDb = useCallback(
+    async (cId: string, nextLayout: EmployeeWidgetConfig[], seq: number) => {
+      try {
+        const res = await fetch(`/api/employee/clubs/${cId}/dashboard-layout`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ layout: nextLayout }),
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (data?.layout && seq === layoutSaveSeqRef.current) {
+          const merged = mergeDashboardLayout(data.layout);
+          setLayout(merged);
+          if (layoutStorageKey) {
+            try {
+              window.localStorage.setItem(layoutStorageKey, JSON.stringify(merged));
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } catch {
+        // localStorage already has the optimistic state
+      }
+    },
+    [layoutStorageKey],
+  );
+
+  useEffect(() => {
+    if (!clubId || !currentUserId) return;
+    let cancelled = false;
+    let localSaved: EmployeeWidgetConfig[] | null = null;
+
+    if (layoutStorageKey) {
+      try {
+        const raw = window.localStorage.getItem(layoutStorageKey);
+        if (raw) {
+          localSaved = mergeDashboardLayout(JSON.parse(raw));
+          setLayout(localSaved);
+        }
+      } catch {
+        // ignore corrupted cache
+      }
+    }
+
+    fetch(`/api/employee/clubs/${clubId}/dashboard-layout`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.layout) return;
+        if (data.hasSaved) {
+          const merged = mergeDashboardLayout(data.layout);
+          setLayout(merged);
+          if (layoutStorageKey) {
+            try {
+              window.localStorage.setItem(
+                layoutStorageKey,
+                JSON.stringify(merged),
+              );
+            } catch {
+              // ignore
+            }
+          }
+        } else if (localSaved) {
+          // One-time migration of existing localStorage layout into DB
+          const seq = ++layoutSaveSeqRef.current;
+          void persistLayoutToDb(clubId, localSaved, seq);
+        } else {
+          setLayout(mergeDashboardLayout(data.layout));
+        }
+      })
+      .catch(() => {
+        // keep optimistic local/default layout
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clubId, currentUserId, layoutStorageKey, persistLayoutToDb]);
+
+  const updateLayout = useCallback(
+    (updater: (prev: EmployeeWidgetConfig[]) => EmployeeWidgetConfig[]) => {
+      setLayout((prev) => {
+        const next = updater(prev);
+        if (layoutStorageKey) {
+          try {
+            window.localStorage.setItem(layoutStorageKey, JSON.stringify(next));
+          } catch {
+            // ignore storage quota errors
+          }
+        }
+        if (clubId) {
+          const seq = ++layoutSaveSeqRef.current;
+          void persistLayoutToDb(clubId, next, seq);
+        }
+        return next;
+      });
+    },
+    [clubId, layoutStorageKey, persistLayoutToDb],
+  );
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 180, tolerance: 5 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+
+  const hasGoalsData = Boolean(
+    kpiData &&
+      !kpiData.hidden &&
+      ((kpiData.kpi?.length ?? 0) > 0 ||
+        (kpiData.promo?.length ?? 0) > 0 ||
+        (kpiData.checklist?.length ?? 0) > 0 ||
+        Boolean(kpiData.maintenance)),
+  );
+  const hasEquipmentTransferTasks = useMemo(
+    () =>
+      Boolean(activeShift) &&
+      clubTasks.some((t: any) => t?.type === "EQUIPMENT_TRANSFER"),
+    [activeShift, clubTasks],
+  );
+  const hasRestockTasks = useMemo(
+    () => clubTasks.some((t: any) => t?.type === "RESTOCK"),
+    [clubTasks],
+  );
+
+  const availableWidgetIds = useMemo(() => {
+    const set = new Set<EmployeeWidgetId>(["rework", "expiration", "shift"]);
+    if (stats?.breakdown) set.add("salary");
+    if (hasGoalsData) set.add("goals");
+    if (employeeAccess?.settings?.assignments_enabled) set.add("assignments");
+    if (!kpiData?.maintenance) set.add("tasks_fallback");
+    if (activeShift) set.add("signage");
+    if (activeShift && club?.promo_settings?.is_promo_active !== false) {
+      set.add("promo");
+    }
+    if (hasEquipmentTransferTasks) set.add("equipment_transfer");
+    if (hasRestockTasks) set.add("restock");
+    return set;
+  }, [
+    stats?.breakdown,
+    hasGoalsData,
+    employeeAccess?.settings?.assignments_enabled,
+    kpiData?.maintenance,
+    activeShift,
+    club?.promo_settings?.is_promo_active,
+    hasEquipmentTransferTasks,
+    hasRestockTasks,
+  ]);
+
+  const visibleWidgets = useMemo(
+    () => layout.filter((w) => !w.hidden && availableWidgetIds.has(w.id)),
+    [layout, availableWidgetIds],
+  );
+
+  const hiddenAvailableWidgets = useMemo(
+    () => layout.filter((w) => w.hidden && availableWidgetIds.has(w.id)),
+    [layout, availableWidgetIds],
+  );
+
+  const handleWidgetDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      const { active, over } = event;
+      if (!over || active.id === over.id) return;
+      updateLayout((prev) =>
+        reorderWidgets(
+          prev,
+          active.id as EmployeeWidgetId,
+          over.id as EmployeeWidgetId,
+        ),
+      );
+    },
+    [updateLayout],
+  );
+
+  const handleWidgetResize = useCallback(
+    (id: EmployeeWidgetId, size: EmployeeWidgetSize) => {
+      updateLayout((prev) => setWidgetSize(prev, id, size));
+    },
+    [updateLayout],
+  );
+
+  const handleWidgetRemove = useCallback(
+    (id: EmployeeWidgetId) => {
+      updateLayout((prev) => setWidgetHidden(prev, id, true));
+    },
+    [updateLayout],
+  );
+
+  const handleWidgetAdd = useCallback(
+    (id: EmployeeWidgetId) => {
+      updateLayout((prev) => setWidgetHidden(prev, id, false));
+    },
+    [updateLayout],
+  );
+
+  const handleWidgetMove = useCallback(
+    (id: EmployeeWidgetId, direction: "up" | "down") => {
+      updateLayout((prev) =>
+        stepMoveVisibleWidget(prev, id, direction, availableWidgetIds),
+      );
+    },
+    [updateLayout, availableWidgetIds],
+  );
+
+  const handleResetLayout = useCallback(() => {
+    updateLayout(() => DEFAULT_EMPLOYEE_LAYOUT.map((w) => ({ ...w })));
+  }, [updateLayout]);
+
   if (isLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
@@ -1160,39 +1414,53 @@ export default function EmployeeClubPage({
     );
   }
 
-  return (
-    <SSEProvider clubId={clubId} userId={currentUserId}>
-      <div className="w-full max-w-6xl mx-auto px-4 py-6 md:px-8 md:py-10 space-y-8 relative z-0">
-        {/* Rework Alert Notification */}
-        {reworkTasksCount > 0 && (
-          <Link
-            href={`/employee/clubs/${clubId}/tasks?verification_status=REJECTED`}
-            className="block rounded-2xl border border-rose-500/25 bg-rose-500/[0.08] px-5 py-4 transition-colors hover:bg-rose-500/[0.14]"
-          >
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-1 min-w-0">
-                <p className="text-xs font-bold uppercase tracking-widest text-rose-400">
-                  Доработка · {reworkTasksCount}
-                </p>
-                <p className="text-sm text-zinc-200 leading-relaxed">
-                  Есть задачи, возвращённые на исправление. Исправьте недочёты, чтобы сохранить бонус.
-                </p>
+  const renderWidget = (id: EmployeeWidgetId) => {
+    switch (id) {
+      case "rework":
+        if (reworkTasksCount > 0) {
+          return (
+            <Link
+              href={`/employee/clubs/${clubId}/tasks?verification_status=REJECTED`}
+              className="block rounded-2xl border border-rose-500/25 bg-rose-500/[0.08] px-5 py-4 transition-colors hover:bg-rose-500/[0.14]"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-xs font-bold uppercase tracking-widest text-rose-400">
+                    Доработка · {reworkTasksCount}
+                  </p>
+                  <p className="text-sm text-zinc-200 leading-relaxed">
+                    Есть задачи, возвращённые на исправление. Исправьте недочёты, чтобы сохранить бонус.
+                  </p>
+                </div>
+                <span className="text-sm font-semibold text-rose-400 shrink-0">→</span>
               </div>
-              <span className="text-sm font-semibold text-rose-400 shrink-0">→</span>
+            </Link>
+          );
+        }
+        return isEditingLayout ? (
+          <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#111113] px-5 py-4">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+              Доработка
             </div>
-          </Link>
-        )}
+            <p className="mt-1 text-xs text-zinc-400">
+              Сейчас задач на доработке нет. Блок появится здесь автоматически, когда они появятся.
+            </p>
+          </div>
+        ) : null;
 
-        {/* Expiration Tracking Alert Widget (shown only when real expired/expiring stock exists) */}
-        <EmployeeExpirationWidget
-          clubId={clubId}
-          userId={currentUserId}
-          activeShiftId={activeShift?.id ? String(activeShift.id) : undefined}
-        />
+      case "expiration":
+        return (
+          <EmployeeExpirationWidget
+            clubId={clubId}
+            userId={currentUserId}
+            activeShiftId={activeShift?.id ? String(activeShift.id) : undefined}
+            onHasItemsChange={setHasExpirationItems}
+            showEmptyPlaceholder={isEditingLayout}
+          />
+        );
 
-        {/* Row 1: Shift Hero + Salary Summary */}
-        <div className="grid gap-4 lg:grid-cols-[1fr_360px] items-start">
-          {/* Shift Card */}
+      case "shift":
+        return (
           <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6 space-y-6">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
@@ -1387,118 +1655,109 @@ export default function EmployeeClubPage({
               </div>
             )}
           </div>
+        );
 
-          {/* Salary Summary Card */}
-          <div className="min-w-0">
-            {stats?.breakdown && (
-              <SalarySummaryWidget
-                stats={stats as any}
-                formatCurrency={formatCurrency}
-                clubId={clubId}
-                isBlurred={hideSalary}
-                onToggleBlur={toggleHideSalary}
-              />
-            )}
-          </div>
-        </div>
+      case "salary":
+        return stats?.breakdown ? (
+          <SalarySummaryWidget
+            stats={stats as any}
+            formatCurrency={formatCurrency}
+            clubId={clubId}
+            isBlurred={hideSalary}
+            onToggleBlur={toggleHideSalary}
+          />
+        ) : null;
 
-        {/* Row 2: Salary Goals & Stepped Scales (Live LANGAME + Monthly KPI + Checklists + Maintenance) */}
-        <GoalsScalesGrid
-          clubId={clubId}
-          kpiData={kpiData}
-          activeShift={activeShift}
-          liveShiftData={liveShiftData}
-          isRefreshingLive={isRefreshingLive}
-          onRefreshLive={() => fetchLiveShiftMetrics(clubId, activeShift?.id)}
-          pendingTasksCount={pendingTasksCount}
-          reworkTasksCount={reworkTasksCount}
-          formatCurrency={formatCurrency}
-        />
+      case "goals":
+        return (
+          <GoalsScalesGrid
+            clubId={clubId}
+            kpiData={kpiData}
+            activeShift={activeShift}
+            liveShiftData={liveShiftData}
+            isRefreshingLive={isRefreshingLive}
+            onRefreshLive={() => fetchLiveShiftMetrics(clubId, activeShift?.id)}
+            pendingTasksCount={pendingTasksCount}
+            reworkTasksCount={reworkTasksCount}
+            formatCurrency={formatCurrency}
+          />
+        );
 
-        {/* Row 3: Quick Operational Summary Cards (Assignments & fallback Maintenance Tasks) */}
-        {(employeeAccess?.settings?.assignments_enabled || !kpiData?.maintenance) && (
-          <section className="space-y-4">
-            <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">
-              Задачи и операционка
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {employeeAccess?.settings?.assignments_enabled && (
-                <Link
-                  href={`/employee/clubs/${clubId}/assignments`}
-                  className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
-                        Поручения
-                      </div>
-                      <div className="text-2xl font-black tracking-tight tabular-nums text-white">
-                        {assignmentsCount > 0 ? assignmentsCount : "0"}
-                      </div>
-                      <div className="text-xs text-zinc-400">
-                        {assignmentsCount > 0
-                          ? "Личные задачи требуют внимания"
-                          : "Активных поручений нет"}
-                      </div>
-                    </div>
-                    <span className="text-sm text-zinc-500">→</span>
-                  </div>
-                </Link>
-              )}
-
-              {!kpiData?.maintenance && (
-                <Link
-                  href={`/employee/clubs/${clubId}/tasks`}
-                  className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
-                        Обслуживание на смену
-                      </div>
-                      <div
-                        className={`text-2xl font-black tracking-tight tabular-nums ${
-                          pendingTasksCount > 0 ? "text-amber-300" : "text-emerald-400"
-                        }`}
-                      >
-                        {pendingTasksCount > 0 ? pendingTasksCount : "Выполнено"}
-                      </div>
-                      <div className="text-xs text-zinc-400">
-                        {pendingTasksCount > 0
-                          ? "Задач требуют внимания"
-                          : "Всё оборудование чистое"}
-                      </div>
-                    </div>
-                    <span className="text-sm text-zinc-500">→</span>
-                  </div>
-                </Link>
-              )}
+      case "assignments":
+        return (
+          <Link
+            href={`/employee/clubs/${clubId}/assignments`}
+            className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                  Поручения
+                </div>
+                <div className="text-2xl font-black tracking-tight tabular-nums text-white">
+                  {assignmentsCount > 0 ? assignmentsCount : "0"}
+                </div>
+                <div className="text-xs text-zinc-400">
+                  {assignmentsCount > 0
+                    ? "Личные задачи требуют внимания"
+                    : "Активных поручений нет"}
+                </div>
+              </div>
+              <span className="text-sm text-zinc-500">→</span>
             </div>
-          </section>
-        )}
+          </Link>
+        );
 
-        {/* Active Shift Controls (Signage & Promo) */}
-        {activeShift && (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <EmployeeSignageControlCard
-              clubId={clubId}
-              enabled={Boolean(activeShift)}
-            />
-            {club?.promo_settings?.is_promo_active !== false && (
-              <EmployeePromoControlCard
-                clubId={clubId}
-                userId={currentUserId}
-                clubCode={club?.public_id}
-                enabled={Boolean(activeShift)}
-                timezone={club?.timezone}
-              />
-            )}
-          </div>
-        )}
+      case "tasks_fallback":
+        return (
+          <Link
+            href={`/employee/clubs/${clubId}/tasks`}
+            className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                  Обслуживание на смену
+                </div>
+                <div
+                  className={`text-2xl font-black tracking-tight tabular-nums ${
+                    pendingTasksCount > 0 ? "text-amber-300" : "text-emerald-400"
+                  }`}
+                >
+                  {pendingTasksCount > 0 ? pendingTasksCount : "Выполнено"}
+                </div>
+                <div className="text-xs text-zinc-400">
+                  {pendingTasksCount > 0
+                    ? "Задач требуют внимания"
+                    : "Всё оборудование чистое"}
+                </div>
+              </div>
+              <span className="text-sm text-zinc-500">→</span>
+            </div>
+          </Link>
+        );
 
-        {/* Equipment Transfer Tasks (unified dark card style) */}
-        {activeShift &&
-        clubTasks.some((t: any) => t?.type === "EQUIPMENT_TRANSFER") ? (
+      case "signage":
+        return (
+          <EmployeeSignageControlCard
+            clubId={clubId}
+            enabled={Boolean(activeShift)}
+          />
+        );
+
+      case "promo":
+        return (
+          <EmployeePromoControlCard
+            clubId={clubId}
+            userId={currentUserId}
+            clubCode={club?.public_id}
+            enabled={Boolean(activeShift)}
+            timezone={club?.timezone}
+          />
+        );
+
+      case "equipment_transfer":
+        return (
           <section className="space-y-3">
             <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">
               Оборудование к приёмке
@@ -1588,10 +1847,10 @@ export default function EmployeeClubPage({
                 ))}
             </div>
           </section>
-        ) : null}
+        );
 
-        {/* Restock Tasks (unified dark card style) */}
-        {clubTasks.some((t: any) => t?.type === "RESTOCK") ? (
+      case "restock":
+        return (
           <section className="space-y-3">
             <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">
               Пополнение склада
@@ -1664,7 +1923,143 @@ export default function EmployeeClubPage({
                 ))}
             </div>
           </section>
-        ) : null}
+        );
+    }
+  };
+
+  return (
+    <SSEProvider clubId={clubId} userId={currentUserId}>
+      <div className="w-full max-w-6xl mx-auto px-4 py-6 md:px-8 md:py-10 space-y-6 relative z-0">
+        {/* Grid Customization Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {isEditingLayout ? (
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-bold uppercase tracking-widest text-white">
+                Редактирование сетки
+              </div>
+              <div className="text-xs text-zinc-500">
+                Перетаскивайте блоки, меняйте ширину или скрывайте ненужные виджеты
+              </div>
+            </div>
+          ) : (
+            <div />
+          )}
+
+          <div className="flex items-center gap-2 ml-auto">
+            {isEditingLayout ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleResetLayout}
+                  className="h-8 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-xs font-medium text-zinc-300 hover:bg-white/[0.07] hover:text-white transition-colors"
+                >
+                  Сбросить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingLayout(false)}
+                  className="h-8 rounded-xl bg-white px-3.5 text-xs font-semibold text-black hover:bg-zinc-200 transition-colors"
+                >
+                  Готово
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsEditingLayout(true)}
+                className="h-8 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs font-medium text-zinc-400 hover:border-white/[0.15] hover:text-white transition-colors"
+              >
+                Настроить сетку
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Add Hidden Widgets Tray (visible in edit mode when hidden widgets exist) */}
+        {isEditingLayout && hiddenAvailableWidgets.length > 0 && (
+          <div className="rounded-2xl border border-dashed border-white/[0.14] bg-[#111113] p-4 space-y-3">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400">
+              Добавить виджет
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {hiddenAvailableWidgets.map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => handleWidgetAdd(w.id)}
+                  className="rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-white/25 hover:bg-white/[0.08] hover:text-white transition-colors"
+                >
+                  + {EMPLOYEE_WIDGET_META[w.id].label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Customizable 12-Column Bento Grid */}
+        {visibleWidgets.length > 0 ? (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleWidgetDragEnd}
+          >
+            <SortableContext
+              items={visibleWidgets.map((w) => w.id)}
+              strategy={rectSortingStrategy}
+            >
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                {visibleWidgets.map((config, idx) => {
+                  const isVisuallyHidden =
+                    !isEditingLayout &&
+                    ((config.id === "rework" && reworkTasksCount <= 0) ||
+                      (config.id === "expiration" && !hasExpirationItems));
+                  return (
+                    <EditableWidgetSlot
+                      key={config.id}
+                      config={config}
+                      isEditing={isEditingLayout}
+                      visuallyHidden={isVisuallyHidden}
+                      canMoveUp={idx > 0}
+                      canMoveDown={idx < visibleWidgets.length - 1}
+                      onResize={handleWidgetResize}
+                      onRemove={handleWidgetRemove}
+                      onMove={handleWidgetMove}
+                    >
+                      {renderWidget(config.id)}
+                    </EditableWidgetSlot>
+                  );
+                })}
+              </div>
+            </SortableContext>
+          </DndContext>
+        ) : (
+          <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-8 text-center space-y-3">
+            <div className="text-sm font-semibold text-white">
+              Все виджеты скрыты
+            </div>
+            <div className="text-xs text-zinc-400">
+              Добавьте нужные блоки обратно или сбросьте сетку по умолчанию
+            </div>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              {!isEditingLayout && (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingLayout(true)}
+                  className="h-9 rounded-xl bg-white px-4 text-xs font-semibold text-black hover:bg-zinc-200 transition-colors"
+                >
+                  Настроить сетку
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleResetLayout}
+                className="h-9 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] transition-colors"
+              >
+                Сбросить
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Modals and Wizards */}
         {canUseEmployeeChecklists && isHandoverOpen && handoverTemplate && (

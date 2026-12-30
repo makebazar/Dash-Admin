@@ -40,6 +40,8 @@ interface EmployeeExpirationWidgetProps {
   userId: string;
   activeShiftId?: string;
   onSuccess?: () => void;
+  onHasItemsChange?: (hasItems: boolean) => void;
+  showEmptyPlaceholder?: boolean;
 }
 
 export function EmployeeExpirationWidget({
@@ -47,6 +49,8 @@ export function EmployeeExpirationWidget({
   userId,
   activeShiftId,
   onSuccess,
+  onHasItemsChange,
+  showEmptyPlaceholder = false,
 }: EmployeeExpirationWidgetProps) {
   const { showMessage, confirmAction, Dialogs } = useUiDialogs();
   const [data, setData] = useState<ExpirationSummary | null>(null);
@@ -58,8 +62,12 @@ export function EmployeeExpirationWidget({
     try {
       const res = await getExpiringProducts(clubId, 3);
       setData(res);
+      const hasAny =
+        Boolean(res) && (res.expired_count > 0 || res.expiring_soon_count > 0);
+      onHasItemsChange?.(hasAny);
     } catch (err) {
       console.error("Error loading expiring products:", err);
+      onHasItemsChange?.(false);
     } finally {
       setLoading(false);
     }
@@ -71,12 +79,22 @@ export function EmployeeExpirationWidget({
     return () => clearInterval(interval);
   }, [clubId]);
 
-  if (loading || !data) return null;
+  const hasExpired = Boolean(data && data.expired_count > 0);
+  const hasExpiringSoon = Boolean(data && data.expiring_soon_count > 0);
 
-  const hasExpired = data.expired_count > 0;
-  const hasExpiringSoon = data.expiring_soon_count > 0;
-
-  if (!hasExpired && !hasExpiringSoon) {
+  if (loading || !data || (!hasExpired && !hasExpiringSoon)) {
+    if (showEmptyPlaceholder) {
+      return (
+        <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#111113] px-5 py-4">
+          <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+            Контроль свежести
+          </div>
+          <p className="mt-1 text-xs text-zinc-400">
+            Сейчас просроченных и истекающих товаров нет. Блок появится здесь автоматически, когда они появятся.
+          </p>
+        </div>
+      );
+    }
     return null;
   }
 
