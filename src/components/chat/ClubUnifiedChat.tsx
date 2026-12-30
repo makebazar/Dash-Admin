@@ -30,7 +30,11 @@ import {
   XCircle,
   Wifi,
   Link2,
+  ArrowLeft,
+  User,
+  ChevronRight,
 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { ClubChatWorkspace } from "./ClubChatWorkspace";
 import { ShiftFillPanel } from "./ShiftFillPanel";
 import { cn } from "@/lib/utils";
@@ -251,8 +255,69 @@ function hasCyrillicName(name?: string | null): boolean {
   return /[А-Яа-яЁё]{2,}/.test(String(name || ""));
 }
 
+const AVATAR_GRADIENTS = [
+  "from-sky-500 to-blue-600",
+  "from-emerald-500 to-teal-600",
+  "from-violet-500 to-indigo-600",
+  "from-amber-500 to-orange-600",
+  "from-rose-500 to-pink-600",
+  "from-cyan-500 to-sky-600",
+];
+
+function getAvatarGradient(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length];
+}
+
+function getGuestInitials(name?: string | null): string {
+  const cleaned = String(name || "").trim();
+  if (!cleaned) return "?";
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+function formatShortConvTime(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) {
+    return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  }
+  const yest = new Date(now);
+  yest.setDate(yest.getDate() - 1);
+  if (
+    d.getFullYear() === yest.getFullYear() &&
+    d.getMonth() === yest.getMonth() &&
+    d.getDate() === yest.getDate()
+  ) {
+    return "Вчера";
+  }
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }).replace(".", "");
+}
+
 export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:h-screen" }: Props) {
   const [mode, setMode] = useState<"team" | "guests" | "escalations" | "shift_fill">("team");
+
+  // Mobile native Telegram-like navigation & keyboard viewport state
+  const [isMobile, setIsMobile] = useState(false);
+  const [mobileView, setMobileView] = useState<"list" | "chat" | "card">("list");
+  const [showDesktopCard, setShowDesktopCard] = useState(false);
+  const [mobileSheetMsg, setMobileSheetMsg] = useState<MessageItem | null>(null);
+  const [vvBox, setVvBox] = useState<{ height: number; top: number; keyboardOpen: boolean } | null>(null);
+  const [swipeDragX, setSwipeDragX] = useState(0);
+  const swipeStartRef = useRef<{ x: number; y: number; active: boolean; locked: boolean } | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Guest chats state
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
@@ -953,7 +1018,10 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
       setNewPhone("");
       setNewBody("");
       await loadConversations(true);
-      if (data?.conversation?.id) setSelectedId(data.conversation.id);
+      if (data?.conversation?.id) {
+        setSelectedId(data.conversation.id);
+        if (isMobile) setMobileView("chat");
+      }
     } catch (err: any) {
       alert(err?.message || "Ошибка создания диалога");
     } finally {
@@ -1211,15 +1279,142 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
       .sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
   }, [conversations, selectedConv]);
 
+  // Track mobile breakpoint (< 768px)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  // Reset mobile stack when leaving guests mode or deselecting conversation
+  useEffect(() => {
+    if (mode !== "guests" || !selectedId) {
+      setMobileView("list");
+      setSwipeDragX(0);
+    }
+  }, [mode, selectedId]);
+
+  const isMobileOverlayOpen =
+    isMobile && mode === "guests" && Boolean(selectedConv) && mobileView !== "list";
+
+  // Sync mobile full-screen overlay with visualViewport so header & composer stay pinned when keyboard opens
+  useEffect(() => {
+    if (!isMobileOverlayOpen || typeof window === "undefined") {
+      setVvBox(null);
+      return;
+    }
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const vv = window.visualViewport;
+    let wasKeyboardOpen = false;
+
+    const syncViewport = () => {
+      if (!vv) {
+        setVvBox({ height: window.innerHeight, top: 0, keyboardOpen: false });
+        return;
+      }
+      const height = Math.round(vv.height);
+      const top = Math.round(vv.offsetTop);
+      const keyboardOpen = window.innerHeight - vv.height > 110;
+      setVvBox({ height, top, keyboardOpen });
+
+      if (keyboardOpen && !wasKeyboardOpen && mobileView === "chat") {
+        setTimeout(() => {
+          msgsEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        }, 60);
+      }
+      wasKeyboardOpen = keyboardOpen;
+    };
+
+    syncViewport();
+    vv?.addEventListener("resize", syncViewport);
+    vv?.addEventListener("scroll", syncViewport);
+    window.addEventListener("resize", syncViewport);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      vv?.removeEventListener("resize", syncViewport);
+      vv?.removeEventListener("scroll", syncViewport);
+      window.removeEventListener("resize", syncViewport);
+    };
+  }, [isMobileOverlayOpen, mobileView]);
+
+  // Native iOS/Telegram-style left-edge swipe back
+  const handleEdgeTouchStart = (e: React.TouchEvent) => {
+    if (!isMobile || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (t.clientX <= 36) {
+      swipeStartRef.current = { x: t.clientX, y: t.clientY, active: true, locked: false };
+    } else {
+      swipeStartRef.current = null;
+    }
+  };
+
+  const handleEdgeTouchMove = (e: React.TouchEvent) => {
+    const s = swipeStartRef.current;
+    if (!s || !s.active || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - s.x;
+    const dy = t.clientY - s.y;
+    if (!s.locked) {
+      if (dx > 10 && dx > Math.abs(dy) * 1.3) {
+        s.locked = true;
+      } else if (Math.abs(dy) > 12) {
+        s.active = false;
+        setSwipeDragX(0);
+        return;
+      }
+    }
+    if (s.locked && dx > 0) {
+      setSwipeDragX(Math.min(dx, window.innerWidth));
+    }
+  };
+
+  const handleEdgeTouchEnd = (onBack: () => void) => {
+    const s = swipeStartRef.current;
+    if (s?.locked && swipeDragX > 75) {
+      onBack();
+    }
+    swipeStartRef.current = null;
+    setSwipeDragX(0);
+  };
+
+  const startBubbleLongPress = (m: MessageItem) => {
+    if (!isMobile) return;
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = setTimeout(() => {
+      setMobileSheetMsg(m);
+    }, 450);
+  };
+
+  const cancelBubbleLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const mobileOverlayStyle: React.CSSProperties | undefined = isMobileOverlayOpen
+    ? {
+        top: vvBox ? `${vvBox.top}px` : 0,
+        height: vvBox ? `${vvBox.height}px` : "100dvh",
+      }
+    : undefined;
+
   return (
     <div className={cn("flex flex-col bg-background text-foreground overflow-hidden", heightClassName)}>
       {/* Top Mode Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2.5 shrink-0">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2 border-b border-border bg-background/95 px-3 py-2 md:px-4 md:py-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
           <button
             onClick={() => setMode("team")}
             className={cn(
-              "inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
+              "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition shrink-0",
               mode === "team"
                 ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1235,14 +1430,15 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
               loadConversations(false);
             }}
             className={cn(
-              "inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
+              "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition shrink-0",
               mode === "guests"
                 ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             <MessageSquare className="h-3.5 w-3.5" />
-            Гости (WA / TG / MAX)
+            <span className="sm:hidden">Гости</span>
+            <span className="hidden sm:inline">Гости (WA / TG / MAX)</span>
             {totalUnreadGuests > 0 && (
               <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {totalUnreadGuests > 99 ? "99+" : totalUnreadGuests}
@@ -1253,14 +1449,15 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           <button
             onClick={() => setMode("escalations")}
             className={cn(
-              "inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
+              "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition shrink-0",
               mode === "escalations"
                 ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             <BellRing className="h-3.5 w-3.5" />
-            Уточнения AI
+            <span className="sm:hidden">AI</span>
+            <span className="hidden sm:inline">Уточнения AI</span>
             {pendingEscCount > 0 && (
               <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {pendingEscCount}
@@ -1271,7 +1468,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           <button
             onClick={() => setMode("shift_fill")}
             className={cn(
-              "inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
+              "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition shrink-0",
               mode === "shift_fill"
                 ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1282,88 +1479,92 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {mode !== "team" && channelHealth.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              {channelHealth.map((acc) => {
-                const isOk = acc.status === "CONNECTED" && !acc.lastError;
-                const isWarn =
-                  ["CONNECTING", "QR_READY", "CODE_REQUIRED", "PASSWORD_REQUIRED"].includes(
-                    acc.status
-                  ) || (acc.status === "CONNECTED" && Boolean(acc.lastError));
-                const shortCh =
-                  acc.channel === "WHATSAPP" ? "WA" : acc.channel === "TELEGRAM" ? "TG" : "MAX";
-                return (
-                  <span
-                    key={acc.id}
-                    title={
-                      acc.lastError
-                        ? `${acc.label}: ${acc.lastError}`
-                        : `${acc.label}: ${acc.status}`
-                    }
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-semibold",
-                      isOk
-                        ? "border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
-                        : isWarn
-                          ? "border-amber-200 bg-amber-50/70 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
-                          : "border-rose-200 bg-rose-50/70 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
-                    )}
-                  >
+        {(mode !== "team" || channelHealth.length > 0) && (
+          <div className="flex items-center justify-between md:justify-end gap-2">
+            {mode !== "team" && channelHealth.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {channelHealth.map((acc) => {
+                  const isOk = acc.status === "CONNECTED" && !acc.lastError;
+                  const isWarn =
+                    ["CONNECTING", "QR_READY", "CODE_REQUIRED", "PASSWORD_REQUIRED"].includes(
+                      acc.status
+                    ) || (acc.status === "CONNECTED" && Boolean(acc.lastError));
+                  const shortCh =
+                    acc.channel === "WHATSAPP" ? "WA" : acc.channel === "TELEGRAM" ? "TG" : "MAX";
+                  return (
                     <span
+                      key={acc.id}
+                      title={
+                        acc.lastError
+                          ? `${acc.label}: ${acc.lastError}`
+                          : `${acc.label}: ${acc.status}`
+                      }
                       className={cn(
-                        "h-1.5 w-1.5 rounded-full",
-                        isOk ? "bg-emerald-500" : isWarn ? "bg-amber-500" : "bg-rose-500"
+                        "inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 md:py-1 text-[10px] font-semibold shrink-0",
+                        isOk
+                          ? "border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+                          : isWarn
+                            ? "border-amber-200 bg-amber-50/70 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                            : "border-rose-200 bg-rose-50/70 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
                       )}
-                    />
-                    {shortCh}
-                  </span>
-                );
-              })}
+                    >
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          isOk ? "bg-emerald-500" : isWarn ? "bg-amber-500" : "bg-rose-500"
+                        )}
+                      />
+                      {shortCh}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {socketConnected && (
+                <span
+                  title="Подключено к DashChat в реальном времени (Socket.IO)"
+                  className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+                >
+                  <Wifi className="h-3 w-3" />
+                  Live
+                </span>
+              )}
+
+              {mode === "guests" && (
+                <>
+                  <button
+                    onClick={handleSyncDialogs}
+                    disabled={syncingDialogs}
+                    className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-2 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                    title="Подтянуть последние диалоги из Telegram и MAX"
+                  >
+                    {syncingDialogs ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden xl:inline">Синхр. TG/MAX</span>
+                  </button>
+                  <button
+                    onClick={() => loadConversations(false)}
+                    className="rounded-xl border border-border bg-card p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    title="Обновить список диалогов"
+                  >
+                    <RefreshCw className={cn("h-3.5 w-3.5", loadingConvs && "animate-spin")} />
+                  </button>
+                  <button
+                    onClick={() => setShowNewChat(true)}
+                    className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Написать гостю
+                  </button>
+                </>
+              )}
             </div>
-          )}
-
-          {socketConnected && (
-            <span
-              title="Подключено к DashChat в реальном времени (Socket.IO)"
-              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
-            >
-              <Wifi className="h-3 w-3" />
-              Live
-            </span>
-          )}
-
-          {mode === "guests" && (
-            <>
-              <button
-                onClick={handleSyncDialogs}
-                disabled={syncingDialogs}
-                className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                title="Подтянуть последние диалоги из Telegram и MAX"
-              >
-                {syncingDialogs ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-3.5 w-3.5" />
-                )}
-                <span className="hidden xl:inline">Синхр. TG/MAX</span>
-              </button>
-              <button
-                onClick={() => loadConversations(false)}
-                className="rounded-xl border border-border bg-card p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                title="Обновить список диалогов"
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5", loadingConvs && "animate-spin")} />
-              </button>
-              <button
-                onClick={() => setShowNewChat(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
-              >
-                <Plus className="h-3.5 w-3.5" /> Написать гостю
-              </button>
-            </>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* MODE 1: TEAM CHAT (Existing ClubChatWorkspace untouched) */}
@@ -1378,40 +1579,40 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
       {/* MODE 2: GUEST CHATS (WA / TG / MAX) + CRM CARD */}
       {mode === "guests" && (
-        <div className="flex flex-1 min-h-0 overflow-hidden">
-          {/* Left: Conversation list */}
-          <div className="w-72 lg:w-80 border-r border-border bg-card/60 flex flex-col shrink-0">
-            <div className="p-3 border-b border-border space-y-2">
+        <div className="relative flex flex-1 min-h-0 overflow-hidden">
+          {/* Left: Conversation list (full-width on mobile, sidebar on desktop) */}
+          <div className="w-full md:w-72 lg:w-80 md:border-r border-border bg-card/60 flex flex-col shrink-0 min-h-0">
+            <div className="p-3 border-b border-border space-y-2 shrink-0">
               <div className="relative">
-                <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="h-4 w-4 md:h-3.5 md:w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Поиск гостя или телефона..."
-                  className="w-full rounded-xl border border-border bg-background pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                  className="w-full rounded-2xl md:rounded-xl border border-border bg-background pl-9 md:pl-8 pr-3 py-2 md:py-1.5 text-[16px] md:text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                 />
               </div>
-              <div className="flex gap-1">
+              <div className="flex gap-1.5 md:gap-1">
                 {["ALL", "WHATSAPP", "TELEGRAM", "MAX"].map((ch) => (
                   <button
                     key={ch}
                     onClick={() => setChannelFilter(ch)}
                     className={cn(
-                      "flex-1 rounded-lg py-1 text-[10px] font-semibold transition",
+                      "flex-1 rounded-xl md:rounded-lg py-1.5 md:py-1 text-[11px] md:text-[10px] font-semibold transition",
                       channelFilter === ch
                         ? "bg-primary text-primary-foreground"
                         : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
                     )}
                   >
-                    {ch === "ALL" ? "Все" : ch}
+                    {ch === "ALL" ? "Все" : ch === "WHATSAPP" ? "WA" : ch === "TELEGRAM" ? "TG" : ch}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-border/60">
+            <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-border/50 pb-20 md:pb-0">
               {guestGroups.length === 0 ? (
-                <div className="p-6 text-center text-xs text-muted-foreground">
+                <div className="p-8 text-center text-xs text-muted-foreground">
                   {loadingConvs
                     ? "Загрузка диалогов..."
                     : "Нет диалогов. Подключите WA/TG/MAX в «Маркетинг → Настройки»."}
@@ -1423,60 +1624,125 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     <button
                       key={g.key}
                       onClick={() => {
-                        if (!active) setSelectedId(g.primary.id);
+                        setSelectedId(g.primary.id);
+                        if (isMobile) setMobileView("chat");
                       }}
                       className={cn(
-                        "w-full p-3 text-left transition flex flex-col gap-1",
-                        active ? "bg-muted" : "hover:bg-muted/50"
+                        "w-full px-3.5 py-3 md:p-3 text-left transition flex items-center gap-3 active:bg-muted/80",
+                        active ? "md:bg-muted" : "hover:bg-muted/50"
                       )}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-foreground truncate">
-                          {g.displayName}
-                        </span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {g.channels.map(([ch, count]) => (
-                            <span
-                              key={ch}
-                              className={cn(
-                                "rounded border px-1.5 py-0.5 text-[9px] font-bold",
-                                CHANNEL_BADGE[ch] || "bg-muted text-muted-foreground border-border"
-                              )}
-                            >
-                              {shortChannelLabel(ch)}
-                              {count > 1 ? ` ×${count}` : ""}
-                            </span>
-                          ))}
-                        </div>
+                      <div
+                        className={cn(
+                          "h-11 w-11 md:h-9 md:w-9 rounded-full bg-gradient-to-br text-white flex items-center justify-center text-sm md:text-xs font-bold shrink-0 shadow-xs select-none",
+                          getAvatarGradient(g.key)
+                        )}
+                      >
+                        {getGuestInitials(g.displayName)}
                       </div>
-                      <div className="flex items-center justify-between gap-2">
-                        {g.anyTyping ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-500 dark:text-indigo-400 animate-pulse truncate">
-                            <Bot className="h-3 w-3 shrink-0" />
-                            AI печатает...
+
+                      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14px] md:text-xs font-semibold text-foreground truncate">
+                            {g.displayName}
                           </span>
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground truncate">
-                            {g.primary.lastMessage || "Нет сообщений"}
-                          </span>
-                        )}
-                        {g.totalUnread > 0 && (
-                          <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-white shrink-0">
-                            {g.totalUnread}
-                          </span>
-                        )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {g.channels.map(([ch, count]) => (
+                              <span
+                                key={ch}
+                                className={cn(
+                                  "rounded border px-1.5 py-0.5 text-[9px] font-bold leading-none",
+                                  CHANNEL_BADGE[ch] || "bg-muted text-muted-foreground border-border"
+                                )}
+                              >
+                                {shortChannelLabel(ch)}
+                                {count > 1 ? ` ×${count}` : ""}
+                              </span>
+                            ))}
+                            <span className="text-[10px] text-muted-foreground tabular-nums">
+                              {formatShortConvTime(g.primary.lastMessageAt)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          {g.anyTyping ? (
+                            <span className="inline-flex items-center gap-1 text-[12px] md:text-[11px] font-medium text-indigo-500 dark:text-indigo-400 animate-pulse truncate">
+                              <Bot className="h-3 w-3 shrink-0" />
+                              AI печатает...
+                            </span>
+                          ) : (
+                            <span className="text-[12.5px] md:text-[11px] text-muted-foreground truncate">
+                              {g.primary.lastMessage || "Нет сообщений"}
+                            </span>
+                          )}
+                          {g.totalUnread > 0 && (
+                            <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-[10px] font-bold text-white flex items-center justify-center shrink-0">
+                              {g.totalUnread > 99 ? "99+" : g.totalUnread}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
                   );
                 })
               )}
             </div>
+
+            {/* Telegram-style floating Compose button on mobile */}
+            {isMobile && mobileView === "list" && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                onClick={() => setShowNewChat(true)}
+                aria-label="Написать гостю"
+                className="md:hidden fixed bottom-5 right-4 z-30 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center"
+              >
+                <Plus className="h-6 w-6" />
+              </motion.button>
+            )}
           </div>
 
-          {/* Center: Messages */}
-          <div className="flex-1 flex flex-col min-w-0 bg-background">
+          {/* Center: Messages (native full-screen sliding sheet on mobile, center column on desktop) */}
+          <div
+            onTouchStart={mobileView === "chat" ? handleEdgeTouchStart : undefined}
+            onTouchMove={mobileView === "chat" ? handleEdgeTouchMove : undefined}
+            onTouchEnd={
+              mobileView === "chat"
+                ? () => handleEdgeTouchEnd(() => setMobileView("list"))
+                : undefined
+            }
+            style={
+              isMobile
+                ? {
+                    ...(mobileOverlayStyle || { top: 0, height: "100dvh" }),
+                    transform:
+                      mobileView === "chat" && selectedConv
+                        ? swipeDragX > 0
+                          ? `translate3d(${swipeDragX}px, 0, 0)`
+                          : "translate3d(0, 0, 0)"
+                        : mobileView === "card" && selectedConv
+                          ? "translate3d(-24%, 0, 0)"
+                          : "translate3d(100%, 0, 0)",
+                    transition:
+                      swipeDragX > 0
+                        ? "none"
+                        : "transform 280ms cubic-bezier(0.32, 0.72, 0, 1)",
+                  }
+                : undefined
+            }
+            className={cn(
+              "flex flex-col min-w-0 bg-background",
+              isMobile
+                ? cn(
+                    "fixed inset-x-0 z-40 shadow-2xl will-change-transform",
+                    (!selectedConv || mobileView === "list") && "pointer-events-none"
+                  )
+                : "flex-1"
+            )}
+          >
             {!selectedConv ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-muted-foreground">
+              <div className="hidden md:flex flex-1 flex-col items-center justify-center text-center p-8 text-muted-foreground">
                 <MessageSquare className="h-10 w-10 mb-2 opacity-40" />
                 <div className="text-sm font-semibold text-foreground">Выберите диалог с гостем</div>
                 <div className="text-xs mt-1">
@@ -1486,32 +1752,72 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             ) : (
               <>
                 {/* Chat header */}
-                <div className="border-b border-border bg-card/60 px-4 py-3 shrink-0 space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-foreground truncate">
-                          {selectedConv.contact.name || selectedConv.contact.phone}
-                        </span>
-                        <span
+                <div className="border-b border-border bg-card/95 backdrop-blur-md px-2.5 py-2 md:px-4 md:py-3 shrink-0 space-y-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:pt-3">
+                  <div className="flex items-center justify-between gap-2 md:gap-3">
+                    <div className="flex items-center gap-1.5 md:gap-2.5 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => setMobileView("list")}
+                        aria-label="Назад к списку чатов"
+                        className="md:hidden h-9 w-9 -ml-1 rounded-full flex items-center justify-center text-foreground active:bg-muted shrink-0"
+                      >
+                        <ArrowLeft className="h-5 w-5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isMobile) {
+                            setMobileView("card");
+                          } else {
+                            setShowDesktopCard((v) => !v);
+                          }
+                        }}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl py-0.5 pr-1 active:bg-muted/70 xl:cursor-default xl:active:bg-transparent transition"
+                        title="Открыть карточку гостя"
+                      >
+                        <div
                           className={cn(
-                            "rounded border px-1.5 py-0.5 text-[10px] font-bold",
-                            CHANNEL_BADGE[selectedConv.channel]
+                            "h-9 w-9 rounded-full bg-gradient-to-br text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-xs select-none",
+                            getAvatarGradient(getGuestGroupKey(selectedConv))
                           )}
                         >
-                          {selectedConv.channel}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-muted-foreground font-mono truncate">
-                        {(() => {
-                          const p10 = getConversationPhone10(selectedConv);
-                          const displayPhone = p10 ? `+7${p10}` : selectedConv.contact.phone;
-                          return `${displayPhone} · ${selectedConv.account.label}`;
-                        })()}
-                      </div>
+                          {getGuestInitials(selectedConv.contact.name || selectedConv.contact.phone)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[14px] md:text-sm font-bold text-foreground truncate">
+                              {selectedConv.contact.name || selectedConv.contact.phone}
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded border px-1.5 py-0.5 text-[9px] md:text-[10px] font-bold shrink-0 leading-none",
+                                CHANNEL_BADGE[selectedConv.channel]
+                              )}
+                            >
+                              {isMobile ? shortChannelLabel(selectedConv.channel) : selectedConv.channel}
+                            </span>
+                          </div>
+                          {selectedConv.aiTyping ? (
+                            <div className="text-[11px] font-medium text-indigo-500 dark:text-indigo-400 animate-pulse truncate">
+                              AI печатает...
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-muted-foreground font-mono truncate">
+                              {(() => {
+                                const p10 = getConversationPhone10(selectedConv);
+                                const displayPhone = p10 ? `+7${p10}` : selectedConv.contact.phone;
+                                return isMobile
+                                  ? `${displayPhone} · карточка ›`
+                                  : `${displayPhone} · ${selectedConv.account.label}`;
+                              })()}
+                            </div>
+                          )}
+                        </div>
+                      </button>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
                       <select
                         value={selectedConv.status || "OPEN"}
                         disabled={statusBusy}
@@ -1522,7 +1828,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                           )
                         }
                         title="Статус диалога"
-                        className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground outline-none focus:border-primary disabled:opacity-50"
+                        className="hidden sm:block rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground outline-none focus:border-primary disabled:opacity-50"
                       >
                         <option value="OPEN">Открыт</option>
                         <option value="IN_PROGRESS">В работе</option>
@@ -1531,22 +1837,40 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
                       <button
                         onClick={() => handleToggleAi(selectedConv)}
+                        title={selectedConv.aiEnabled === false ? "AI на паузе" : "AI активен"}
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+                          "inline-flex items-center gap-1.5 rounded-xl border px-2.5 md:px-3 py-1.5 text-xs font-semibold transition",
                           selectedConv.aiEnabled === false
                             ? "border-border bg-muted text-muted-foreground"
                             : "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
                         )}
                       >
                         <Bot className="h-3.5 w-3.5" />
-                        {selectedConv.aiEnabled === false ? "AI на паузе" : "AI активен"}
+                        <span className="hidden md:inline">
+                          {selectedConv.aiEnabled === false ? "AI на паузе" : "AI активен"}
+                        </span>
+                        <span className="md:hidden text-[11px]">
+                          {selectedConv.aiEnabled === false ? "Пауза" : "AI"}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isMobile) setMobileView("card");
+                          else setShowDesktopCard((v) => !v);
+                        }}
+                        title="Карточка гостя"
+                        className="xl:hidden h-8 w-8 rounded-xl border border-border bg-background flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition shrink-0"
+                      >
+                        <User className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
 
                   {/* Unified channel/account switcher when guest has multiple conversations */}
                   {selectedGroupConvs.length > 1 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto pt-0.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
                       {selectedGroupConvs.map((conv) => {
                         const isCurrent = conv.id === selectedConv.id;
                         const sameChCount = selectedGroupConvs.filter(
@@ -1593,7 +1917,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                 </div>
 
                 {/* Messages stream */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 md:p-4 space-y-2.5">
                   {loadingMsgs && messages.length === 0 ? (
                     <div className="flex justify-center py-8 text-xs text-muted-foreground">
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -1635,8 +1959,8 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       return (
                         <div key={m.id} className="space-y-2">
                           {showDateDivider && (
-                            <div className="flex justify-center py-1">
-                              <span className="rounded-full bg-muted/80 border border-border/60 px-3 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            <div className="flex justify-center py-1 sticky top-1 z-10 pointer-events-none">
+                              <span className="rounded-full bg-muted/85 backdrop-blur-sm border border-border/60 px-3 py-0.5 text-[10px] font-medium text-muted-foreground shadow-2xs">
                                 {dateLabel}
                               </span>
                             </div>
@@ -1649,12 +1973,12 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                           >
                             <div
                               className={cn(
-                                "flex items-center gap-1.5 max-w-[82%]",
+                                "flex items-center gap-1.5 max-w-[86%] md:max-w-[82%]",
                                 isOutgoing ? "flex-row" : "flex-row-reverse"
                               )}
                             >
-                              {/* Subtle Telegram-style hover actions */}
-                              <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition flex items-center gap-0.5 shrink-0">
+                              {/* Subtle Telegram-style hover actions (desktop) */}
+                              <div className="hidden md:flex opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition items-center gap-0.5 shrink-0">
                                 {isOutgoing && !isFailed && (
                                   <button
                                     type="button"
@@ -1682,8 +2006,16 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                               </div>
 
                               <div
+                                onTouchStart={() => startBubbleLongPress(m)}
+                                onTouchMove={cancelBubbleLongPress}
+                                onTouchEnd={cancelBubbleLongPress}
+                                onTouchCancel={cancelBubbleLongPress}
                                 onContextMenu={(e) => {
                                   e.preventDefault();
+                                  if (isMobile) {
+                                    setMobileSheetMsg(m);
+                                    return;
+                                  }
                                   const menuW = 190;
                                   const menuH = 130;
                                   const x = Math.min(e.clientX, window.innerWidth - menuW - 12);
@@ -1691,10 +2023,10 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                                   setContextMenu({ x: Math.max(8, x), y: Math.max(8, y), msg: m });
                                 }}
                                 onDoubleClick={() => {
-                                  if (isOutgoing && !isFailed) startEditMessage(m);
+                                  if (!isMobile && isOutgoing && !isFailed) startEditMessage(m);
                                 }}
                                 className={cn(
-                                  "rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed shadow-xs whitespace-pre-wrap break-words transition cursor-context-menu",
+                                  "rounded-2xl px-3.5 py-2 text-[14.5px] md:text-[13px] leading-relaxed shadow-xs whitespace-pre-wrap break-words transition cursor-context-menu select-text",
                                   isOutgoing ? "rounded-br-sm" : "rounded-bl-sm",
                                   isEditing
                                     ? "ring-2 ring-sky-400 ring-offset-2 ring-offset-background"
@@ -1858,7 +2190,14 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                 </div>
 
                 {/* Telegram-style Edit Banner + Composer */}
-                <div className="border-t border-border bg-card/80 shrink-0">
+                <div
+                  className={cn(
+                    "border-t border-border bg-card/95 backdrop-blur-md shrink-0",
+                    isMobile && !vvBox?.keyboardOpen
+                      ? "pb-[env(safe-area-inset-bottom)]"
+                      : ""
+                  )}
+                >
                   {editingMsg && (
                     <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-muted/40 px-3.5 py-2">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1868,7 +2207,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                           <div className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 leading-tight">
                             Редактирование
                           </div>
-                          <div className="text-[11px] text-muted-foreground truncate max-w-[420px]">
+                          <div className="text-[11px] text-muted-foreground truncate max-w-[240px] sm:max-w-[420px]">
                             {editingMsg.body}
                           </div>
                         </div>
@@ -1886,7 +2225,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
 
                   <form
                     onSubmit={handleSendMessage}
-                    className="p-2.5 sm:p-3 flex items-end gap-2"
+                    className="px-2.5 py-2 sm:p-3 flex items-end gap-1.5 sm:gap-2"
                   >
                     {!editingMsg && (
                       <button
@@ -1894,12 +2233,12 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                         onClick={handleSuggest}
                         disabled={suggesting}
                         title="Сгенерировать подсказку ответа с помощью AI"
-                        className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 disabled:opacity-50 shrink-0 h-[38px]"
+                        className="inline-flex items-center justify-center gap-1 rounded-full sm:rounded-xl border border-indigo-200 bg-indigo-50 h-10 w-10 sm:w-auto sm:h-[38px] sm:px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 disabled:opacity-50 shrink-0 active:scale-95 transition"
                       >
                         {suggesting ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <Loader2 className="h-4 w-4 sm:h-3.5 sm:w-3.5 animate-spin" />
                         ) : (
-                          <Sparkles className="h-3.5 w-3.5" />
+                          <Sparkles className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         )}
                         <span className="hidden sm:inline">Подсказать</span>
                       </button>
@@ -1909,15 +2248,22 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       ref={composerRef}
                       rows={1}
                       value={draft}
+                      onFocus={() => {
+                        if (isMobile) {
+                          setTimeout(() => {
+                            msgsEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                          }, 120);
+                        }
+                      }}
                       onChange={(e) => setDraft(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
+                        if (e.key === "Enter" && !e.shiftKey && !isMobile) {
                           e.preventDefault();
                           handleSendMessage();
                         } else if (e.key === "Escape" && editingMsg) {
                           e.preventDefault();
                           cancelEditMessage();
-                        } else if (e.key === "ArrowUp" && !draft && !editingMsg) {
+                        } else if (e.key === "ArrowUp" && !draft && !editingMsg && !isMobile) {
                           const lastOwn = [...messages]
                             .reverse()
                             .find((m) => m.direction === "OUTGOING" && m.status !== "FAILED");
@@ -1930,9 +2276,11 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       placeholder={
                         editingMsg
                           ? "Измените текст сообщения..."
-                          : "Написать сообщение... (Enter — отправить, ↑ — редактировать)"
+                          : isMobile
+                            ? "Сообщение..."
+                            : "Написать сообщение... (Enter — отправить, ↑ — редактировать)"
                       }
-                      className="flex-1 resize-none rounded-2xl border border-border bg-background px-3.5 py-2 text-[13px] leading-snug text-foreground placeholder:text-muted-foreground outline-none focus:border-primary max-h-[140px] overflow-y-auto"
+                      className="flex-1 resize-none rounded-[22px] sm:rounded-2xl border border-border bg-background px-4 sm:px-3.5 py-2 text-[16px] sm:text-[13px] leading-snug text-foreground placeholder:text-muted-foreground outline-none focus:border-primary max-h-[120px] sm:max-h-[140px] overflow-y-auto"
                     />
 
                     <button
@@ -1940,7 +2288,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       disabled={sending || Boolean(msgActionBusy) || !draft.trim()}
                       title={editingMsg ? "Сохранить изменения (Enter)" : "Отправить (Enter)"}
                       className={cn(
-                        "inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 h-[38px] text-xs font-semibold transition disabled:opacity-40 shrink-0",
+                        "inline-flex items-center justify-center gap-1.5 rounded-full sm:rounded-2xl h-10 w-10 sm:w-auto sm:h-[38px] sm:px-4 text-xs font-semibold transition active:scale-95 disabled:opacity-40 shrink-0",
                         editingMsg
                           ? "bg-sky-500 text-white hover:bg-sky-600"
                           : "bg-primary text-primary-foreground hover:opacity-90"
@@ -1951,7 +2299,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                       ) : editingMsg ? (
                         <Check className="h-4 w-4" />
                       ) : (
-                        <Send className="h-3.5 w-3.5" />
+                        <Send className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       )}
                       <span className="hidden sm:inline">
                         {editingMsg ? "Сохранить" : "Отправить"}
@@ -1959,6 +2307,90 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     </button>
                   </form>
                 </div>
+
+                {/* Native Telegram-style Mobile Bottom Action Sheet */}
+                <AnimatePresence>
+                  {mobileSheetMsg && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.16 }}
+                      onClick={() => setMobileSheetMsg(null)}
+                      className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-[2px] flex items-end justify-center md:hidden"
+                    >
+                      <motion.div
+                        initial={{ y: "100%" }}
+                        animate={{ y: 0 }}
+                        exit={{ y: "100%" }}
+                        transition={{ type: "tween", duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full rounded-t-3xl border-t border-border bg-card p-3 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-1.5 shadow-2xl"
+                      >
+                        <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-muted-foreground/30" />
+                        <div className="px-3 pb-2 text-xs text-muted-foreground line-clamp-2 border-b border-border/60">
+                          {mobileSheetMsg.body}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(mobileSheetMsg.body || "").catch(() => {});
+                            setMobileSheetMsg(null);
+                          }}
+                          className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-foreground active:bg-muted"
+                        >
+                          <Copy className="h-4 w-4 text-muted-foreground" />
+                          Копировать текст
+                        </button>
+                        {Boolean(mobileSheetMsg.body?.trim()) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const txt = String(mobileSheetMsg.body || "").trim().slice(0, 140);
+                              setSlangModal({
+                                kind: "slang",
+                                target: "",
+                                synonyms: txt,
+                                note: "",
+                                rule: txt,
+                              });
+                              setMobileSheetMsg(null);
+                            }}
+                            className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-foreground active:bg-muted"
+                          >
+                            <Sparkles className="h-4 w-4 text-violet-500" />
+                            В словарь ИИ
+                          </button>
+                        )}
+                        {mobileSheetMsg.direction === "OUTGOING" && mobileSheetMsg.status !== "FAILED" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              startEditMessage(mobileSheetMsg);
+                              setMobileSheetMsg(null);
+                            }}
+                            className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-foreground active:bg-muted"
+                          >
+                            <Pencil className="h-4 w-4 text-sky-500" />
+                            Редактировать
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = mobileSheetMsg;
+                            setMobileSheetMsg(null);
+                            handleDeleteMessage(target.id, target.status === "FAILED");
+                          }}
+                          className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-rose-600 dark:text-rose-400 active:bg-rose-500/10"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          Удалить сообщение
+                        </button>
+                      </motion.div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 {/* Telegram-style Right-Click Context Menu */}
                 {contextMenu && (
@@ -2159,19 +2591,142 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
             )}
           </div>
 
-          {/* Right: Live Guest CRM Card from Marketing Snapshot */}
+          {/* Right: Live Guest CRM Card (full-screen sliding profile on mobile, drawer on tablet, sidebar on xl+) */}
           {selectedConv && (
-            <div className="hidden xl:flex w-80 border-l border-border bg-card/60 flex-col overflow-y-auto p-4 space-y-4 shrink-0">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Карточка гостя
-                </h3>
-                {guestCard.snapshotName && (
-                  <span className="text-[10px] text-muted-foreground truncate max-w-[140px]">
-                    {guestCard.snapshotName}
-                  </span>
+            <>
+              {!isMobile && showDesktopCard && (
+                <div
+                  onClick={() => setShowDesktopCard(false)}
+                  className="hidden md:block xl:hidden fixed inset-0 z-20 bg-black/25 backdrop-blur-[1px]"
+                />
+              )}
+              <div
+                onTouchStart={mobileView === "card" ? handleEdgeTouchStart : undefined}
+                onTouchMove={mobileView === "card" ? handleEdgeTouchMove : undefined}
+                onTouchEnd={
+                  mobileView === "card"
+                    ? () => handleEdgeTouchEnd(() => setMobileView("chat"))
+                    : undefined
+                }
+                style={
+                  isMobile
+                    ? {
+                        ...(mobileOverlayStyle || { top: 0, height: "100dvh" }),
+                        transform:
+                          mobileView === "card"
+                            ? swipeDragX > 0
+                              ? `translate3d(${swipeDragX}px, 0, 0)`
+                              : "translate3d(0, 0, 0)"
+                            : "translate3d(100%, 0, 0)",
+                        transition:
+                          swipeDragX > 0
+                            ? "none"
+                            : "transform 280ms cubic-bezier(0.32, 0.72, 0, 1)",
+                      }
+                    : undefined
+                }
+                className={cn(
+                  "flex-col overflow-hidden shrink-0",
+                  isMobile
+                    ? cn(
+                        "flex fixed inset-x-0 z-50 bg-background shadow-2xl will-change-transform",
+                        mobileView !== "card" && "pointer-events-none"
+                      )
+                    : showDesktopCard
+                      ? "flex fixed md:absolute right-0 inset-y-0 z-30 w-80 sm:w-96 xl:static xl:w-80 border-l border-border bg-card shadow-2xl xl:shadow-none xl:bg-card/60"
+                      : "hidden xl:flex w-80 border-l border-border bg-card/60"
                 )}
-              </div>
+              >
+                {/* Mobile Telegram-style Contact Info Header */}
+                <div className="md:hidden flex items-center justify-between gap-2 border-b border-border bg-card/95 backdrop-blur-md px-2.5 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobileView("chat")}
+                    className="inline-flex items-center gap-1 rounded-full h-9 px-2 -ml-1 text-sm font-medium text-foreground active:bg-muted"
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                    <span>Назад</span>
+                  </button>
+                  <span className="text-sm font-bold text-foreground">Карточка гостя</span>
+                  <div className="w-16" />
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:pb-4 space-y-4">
+                  {/* Mobile Telegram-style Profile Hero + quick controls */}
+                  <div className="md:hidden flex flex-col items-center text-center space-y-2.5 pb-3 border-b border-border">
+                    <div
+                      className={cn(
+                        "h-16 w-16 rounded-full bg-gradient-to-br text-white flex items-center justify-center text-xl font-bold shadow-md select-none",
+                        getAvatarGradient(getGuestGroupKey(selectedConv))
+                      )}
+                    >
+                      {getGuestInitials(selectedConv.contact.name || selectedConv.contact.phone)}
+                    </div>
+                    <div className="space-y-0.5">
+                      <div className="text-base font-bold text-foreground">
+                        {selectedConv.contact.name || selectedConv.contact.phone}
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono">
+                        {(() => {
+                          const p10 = getConversationPhone10(selectedConv);
+                          return p10 ? `+7${p10}` : selectedConv.contact.phone;
+                        })()}{" "}
+                        · {selectedConv.account.label}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 w-full pt-1">
+                      <select
+                        value={selectedConv.status || "OPEN"}
+                        disabled={statusBusy}
+                        onChange={(e) =>
+                          handleChangeConvStatus(
+                            selectedConv,
+                            e.target.value as "OPEN" | "IN_PROGRESS" | "CLOSED"
+                          )
+                        }
+                        className="flex-1 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-foreground outline-none focus:border-primary disabled:opacity-50"
+                      >
+                        <option value="OPEN">Статус: Открыт</option>
+                        <option value="IN_PROGRESS">Статус: В работе</option>
+                        <option value="CLOSED">Статус: Закрыт</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAi(selectedConv)}
+                        className={cn(
+                          "inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition shrink-0",
+                          selectedConv.aiEnabled === false
+                            ? "border-border bg-muted text-muted-foreground"
+                            : "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                        )}
+                      >
+                        <Bot className="h-3.5 w-3.5" />
+                        {selectedConv.aiEnabled === false ? "AI на паузе" : "AI активен"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Desktop / Tablet header */}
+                  <div className="hidden md:flex items-center justify-between border-b border-border pb-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Карточка гостя
+                    </h3>
+                    <div className="flex items-center gap-2">
+                      {guestCard.snapshotName && (
+                        <span className="text-[10px] text-muted-foreground truncate max-w-[140px]">
+                          {guestCard.snapshotName}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowDesktopCard(false)}
+                        className="xl:hidden rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        title="Закрыть карточку"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
 
               {/* Linked chats for this guest across channels / accounts */}
               {selectedGroupConvs.length > 1 && (
@@ -2186,9 +2741,12 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                         <button
                           key={conv.id}
                           type="button"
-                          onClick={() => setSelectedId(conv.id)}
+                          onClick={() => {
+                            setSelectedId(conv.id);
+                            if (isMobile) setMobileView("chat");
+                          }}
                           className={cn(
-                            "flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px] transition",
+                            "flex items-center justify-between gap-2 rounded-lg border px-2 py-2 md:py-1.5 text-left text-xs md:text-[11px] transition",
                             isCurrent
                               ? "border-primary bg-primary/10 text-foreground font-semibold"
                               : "border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -2576,7 +3134,7 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                   onClick={handleToggleExcludeGuest}
                   disabled={excludeBusy}
                   className={cn(
-                    "w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50",
+                    "w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 md:py-2 text-xs font-semibold transition disabled:opacity-50",
                     guestCard.isExcluded
                       ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
                       : "border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
@@ -2592,7 +3150,9 @@ export function ClubUnifiedChat({ clubId, backHref, heightClassName = "h-dvh md:
                     : "В стоп-лист (не писать + пауза AI)"}
                 </button>
               </div>
-            </div>
+                </div>
+              </div>
+            </>
           )}
         </div>
       )}
