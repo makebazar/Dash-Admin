@@ -1,82 +1,108 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_EMPLOYEE_LAYOUT,
-  mergeDashboardLayout,
-  reorderWidgets,
-  setWidgetHidden,
-  setWidgetSize,
-  stepMoveVisibleWidget,
-  type EmployeeWidgetId,
+  applyRglLayout,
+  buildDefaultGridLayout,
+  mergeGridLayout,
+  sanitizeGridLayout,
+  setGridItemHidden,
+  sortItemsForMobile,
+  stepMoveGridItem,
+  type DashboardWidgetSpec,
 } from "../employee-dashboard-layout";
 
-describe("employee-dashboard-layout", () => {
-  it("falls back to defaults on invalid saved input", () => {
-    expect(mergeDashboardLayout(null)).toEqual(DEFAULT_EMPLOYEE_LAYOUT);
-    expect(mergeDashboardLayout("broken")).toEqual(DEFAULT_EMPLOYEE_LAYOUT);
-    expect(mergeDashboardLayout({})).toEqual(DEFAULT_EMPLOYEE_LAYOUT);
+const SAMPLE_SPECS: DashboardWidgetSpec[] = [
+  { id: "rework", label: "Доработка", removable: false, defaultW: 12, defaultH: 2, minW: 3, minH: 2 },
+  { id: "expiration", label: "Контроль свежести", removable: false, defaultW: 12, defaultH: 3, minW: 3, minH: 2 },
+  { id: "shift", label: "Смена", removable: true, defaultW: 7, defaultH: 6, minW: 3, minH: 3 },
+  { id: "salary", label: "Зарплата", removable: true, defaultW: 5, defaultH: 6, minW: 3, minH: 2 },
+  { id: "kpi_shift:bar", label: "Бар", removable: true, defaultW: 6, defaultH: 5, minW: 3, minH: 2 },
+  { id: "kpi_period:rev", label: "Выручка", removable: true, defaultW: 6, defaultH: 5, minW: 3, minH: 2 },
+];
+
+describe("employee-dashboard-layout (2D grid)", () => {
+  it("packs default specs cleanly into 12 columns without overlap", () => {
+    const layout = buildDefaultGridLayout(SAMPLE_SPECS);
+    const shift = layout.find((i) => i.id === "shift")!;
+    const salary = layout.find((i) => i.id === "salary")!;
+    expect(shift.x).toBe(0);
+    expect(salary.x).toBe(7);
+    expect(shift.y).toBe(salary.y);
+
+    const bar = layout.find((i) => i.id === "kpi_shift:bar")!;
+    const rev = layout.find((i) => i.id === "kpi_period:rev")!;
+    expect(bar.x).toBe(0);
+    expect(rev.x).toBe(6);
+    expect(bar.y).toBe(rev.y);
   });
 
-  it("merges saved order, sanitizes invalid sizes/unknown ids, and appends missing defaults", () => {
-    const merged = mergeDashboardLayout([
-      { id: "salary", size: "half", hidden: false },
-      { id: "shift", size: "compact", hidden: true }, // compact is not allowed for shift -> falls back to default wide
-      { id: "rework", size: "half", hidden: true }, // critical widget cannot be hidden -> forced false
-      { id: "unknown_widget", size: "full", hidden: false },
-      { id: "salary", size: "full", hidden: true }, // duplicate ignored
+  it("sanitizes 2D layouts, ignores legacy 1D entries, and forces hidden=false on critical widgets", () => {
+    // Legacy 1D payload is dropped cleanly
+    expect(sanitizeGridLayout([{ id: "shift", size: "wide", hidden: false }])).toEqual([]);
+
+    const sanitized = sanitizeGridLayout([
+      { id: "rework", x: 0, y: 0, w: 12, h: 2, hidden: true },
+      { id: "shift", x: 20, y: -5, w: 99, h: 1, hidden: false },
+      { id: "kpi_shift:bar", x: 0, y: 4, w: 3, h: 2, hidden: true },
     ]);
 
-    // Missing non-removable default ('expiration') is inserted at top
-    expect(merged[0]).toEqual({ id: "expiration", size: "full", hidden: false });
-    expect(merged[1]).toEqual({ id: "salary", size: "half", hidden: false });
-    expect(merged[2]).toEqual({ id: "shift", size: "wide", hidden: true });
-    expect(merged[3]).toEqual({ id: "rework", size: "half", hidden: false });
-    expect(merged.map((w) => w.id)).toHaveLength(DEFAULT_EMPLOYEE_LAYOUT.length);
-    expect(merged.some((w) => (w.id as string) === "unknown_widget")).toBe(false);
+    expect(sanitized.find((i) => i.id === "rework")?.hidden).toBe(false);
+    expect(sanitized.find((i) => i.id === "shift")).toEqual({
+      id: "shift",
+      x: 0,
+      y: 0,
+      w: 12,
+      h: 2,
+      hidden: false,
+    });
+    expect(sanitized.find((i) => i.id === "kpi_shift:bar")?.hidden).toBe(true);
   });
 
-  it("resizes only within allowed sizes", () => {
-    const resized = setWidgetSize(DEFAULT_EMPLOYEE_LAYOUT, "salary", "full");
-    expect(resized.find((w) => w.id === "salary")?.size).toBe("full");
+  it("merges saved layout with dynamic KPI specs, preserves inactive items, and clamps bounds", () => {
+    const merged = mergeGridLayout(
+      [
+        { id: "shift", x: 0, y: 0, w: 2, h: 2, hidden: false }, // below minW=3, minH=3 -> clamped
+        { id: "signage", x: 0, y: 10, w: 6, h: 5, hidden: false }, // inactive right now -> preserved
+      ],
+      SAMPLE_SPECS,
+    );
 
-    // Critical widgets can be resized within their allowed sizes
-    const resizedCritical = setWidgetSize(DEFAULT_EMPLOYEE_LAYOUT, "expiration", "half");
-    expect(resizedCritical.find((w) => w.id === "expiration")?.size).toBe("half");
-
-    // 'compact' is not allowed for 'goals'
-    const unchanged = setWidgetSize(DEFAULT_EMPLOYEE_LAYOUT, "goals", "compact");
-    expect(unchanged).toBe(DEFAULT_EMPLOYEE_LAYOUT);
+    expect(merged.find((i) => i.id === "shift")).toMatchObject({ w: 3, h: 3 });
+    expect(merged.find((i) => i.id === "signage")).toMatchObject({ w: 6, h: 5 });
+    expect(merged.some((i) => i.id === "kpi_shift:bar")).toBe(true);
+    expect(merged.find((i) => i.id === "rework")?.hidden).toBe(false);
   });
 
-  it("hides and restores regular widgets, but blocks hiding critical widgets", () => {
-    const hidden = setWidgetHidden(DEFAULT_EMPLOYEE_LAYOUT, "promo", true);
-    expect(hidden.find((w) => w.id === "promo")?.hidden).toBe(true);
+  it("blocks hiding critical widgets while allowing regular and KPI widgets to be hidden", () => {
+    const base = buildDefaultGridLayout(SAMPLE_SPECS);
+    expect(setGridItemHidden(base, "rework", true)).toBe(base);
+    expect(setGridItemHidden(base, "expiration", true)).toBe(base);
 
-    const restored = setWidgetHidden(hidden, "promo", false);
-    expect(restored.find((w) => w.id === "promo")?.hidden).toBe(false);
-
-    // Critical widgets cannot be hidden
-    expect(setWidgetHidden(DEFAULT_EMPLOYEE_LAYOUT, "rework", true)).toBe(DEFAULT_EMPLOYEE_LAYOUT);
-    expect(setWidgetHidden(DEFAULT_EMPLOYEE_LAYOUT, "expiration", true)).toBe(DEFAULT_EMPLOYEE_LAYOUT);
+    const hidden = setGridItemHidden(base, "kpi_shift:bar", true);
+    expect(hidden.find((i) => i.id === "kpi_shift:bar")?.hidden).toBe(true);
   });
 
-  it("reorders widgets via drag-and-drop including critical widgets", () => {
-    const next = reorderWidgets(DEFAULT_EMPLOYEE_LAYOUT, "expiration", "goals");
-    const ids = next.map((w) => w.id);
-    expect(ids.indexOf("expiration")).toBeGreaterThan(ids.indexOf("shift"));
+  it("applies react-grid-layout drag/resize updates while preserving hidden items", () => {
+    const base = setGridItemHidden(buildDefaultGridLayout(SAMPLE_SPECS), "salary", true);
+    const updated = applyRglLayout(base, [
+      { i: "kpi_shift:bar", x: 9, y: 0, w: 3, h: 2 },
+    ]);
+
+    expect(updated.find((i) => i.id === "kpi_shift:bar")).toEqual({
+      id: "kpi_shift:bar",
+      x: 9,
+      y: 0,
+      w: 3,
+      h: 2,
+      hidden: false,
+    });
+    expect(updated.find((i) => i.id === "salary")?.hidden).toBe(true);
   });
 
-  it("step-moves widgets skipping hidden or unavailable widgets", () => {
-    const withHidden = setWidgetHidden(DEFAULT_EMPLOYEE_LAYOUT, "salary", true);
-    const available = new Set<EmployeeWidgetId>(["shift", "salary", "goals", "signage"]);
-
-    // Visible order: shift, goals, signage -> moving signage up swaps it before goals
-    const movedUp = stepMoveVisibleWidget(withHidden, "signage", "up", available);
-    const visibleIds = movedUp
-      .filter((w) => !w.hidden && available.has(w.id))
-      .map((w) => w.id);
-    expect(visibleIds).toEqual(["shift", "signage", "goals"]);
-
-    // Moving first visible widget up is a no-op
-    expect(stepMoveVisibleWidget(movedUp, "shift", "up", available)).toBe(movedUp);
+  it("step-moves visible items on mobile in visual (y, x) order", () => {
+    const base = buildDefaultGridLayout(SAMPLE_SPECS);
+    const visibleIds = new Set(["shift", "salary", "kpi_shift:bar"]);
+    const moved = stepMoveGridItem(base, "kpi_shift:bar", "up", visibleIds);
+    const ordered = sortItemsForMobile(moved.filter((i) => visibleIds.has(i.id))).map((i) => i.id);
+    expect(ordered).toEqual(["shift", "kpi_shift:bar", "salary"]);
   });
 });

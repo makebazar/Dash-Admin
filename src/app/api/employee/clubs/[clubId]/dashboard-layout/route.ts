@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/db";
 import { getEmployeeRoleAccess } from "@/lib/employee-role-access";
-import { mergeDashboardLayout } from "@/lib/employee-dashboard-layout";
+import { sanitizeGridLayout } from "@/lib/employee-dashboard-layout";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +32,8 @@ export async function GET(
     );
 
     const saved = res.rows[0]?.layout ?? null;
-    const layout = mergeDashboardLayout(saved);
-    return NextResponse.json({ layout, hasSaved: res.rows.length > 0 });
+    const layout = sanitizeGridLayout(saved);
+    return NextResponse.json({ layout, hasSaved: layout.length > 0 });
   } catch (error: any) {
     const status = error?.status;
     if (status) {
@@ -67,7 +67,7 @@ export async function PUT(
       );
     }
 
-    const sanitized = mergeDashboardLayout(body.layout);
+    const sanitized = sanitizeGridLayout(body.layout);
 
     await query(
       `

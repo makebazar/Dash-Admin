@@ -1,176 +1,253 @@
-export type EmployeeWidgetId =
-  | "rework"
-  | "expiration"
-  | "shift"
-  | "salary"
-  | "goals"
-  | "assignments"
-  | "tasks_fallback"
-  | "signage"
-  | "promo"
-  | "equipment_transfer"
-  | "restock";
+export const DASHBOARD_GRID_COLS = 12;
+export const DASHBOARD_ROW_HEIGHT = 44;
+export const DASHBOARD_GRID_MARGIN: [number, number] = [14, 14];
 
-export type EmployeeWidgetSize = "compact" | "half" | "wide" | "full";
+export const NON_REMOVABLE_WIDGET_IDS = new Set<string>(["rework", "expiration"]);
 
-export interface EmployeeWidgetConfig {
-  id: EmployeeWidgetId;
-  size: EmployeeWidgetSize;
+export interface DashboardGridItem {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
   hidden: boolean;
 }
 
-export const EMPLOYEE_WIDGET_META: Record<
-  EmployeeWidgetId,
-  { label: string; allowedSizes: EmployeeWidgetSize[]; removable?: boolean }
-> = {
-  rework: { label: "Доработка", allowedSizes: ["half", "wide", "full"], removable: false },
-  expiration: { label: "Контроль свежести", allowedSizes: ["half", "wide", "full"], removable: false },
-  shift: { label: "Смена", allowedSizes: ["half", "wide", "full"] },
-  salary: { label: "Зарплата", allowedSizes: ["compact", "half", "wide", "full"] },
-  goals: { label: "Цели и бонусы", allowedSizes: ["half", "wide", "full"] },
-  assignments: { label: "Поручения", allowedSizes: ["compact", "half", "wide", "full"] },
-  tasks_fallback: { label: "Обслуживание на смену", allowedSizes: ["compact", "half", "wide", "full"] },
-  signage: { label: "Экраны и слайды", allowedSizes: ["compact", "half", "wide", "full"] },
-  promo: { label: "Лояльность и промо", allowedSizes: ["compact", "half", "wide", "full"] },
-  equipment_transfer: { label: "Оборудование к приёмке", allowedSizes: ["half", "wide", "full"] },
-  restock: { label: "Пополнение склада", allowedSizes: ["half", "wide", "full"] },
-};
-
-export const WIDGET_SIZE_LABELS: Record<EmployeeWidgetSize, string> = {
-  compact: "⅓",
-  half: "½",
-  wide: "⅔",
-  full: "100%",
-};
-
-export const WIDGET_SIZE_SPAN_CLASS: Record<EmployeeWidgetSize, string> = {
-  compact: "lg:col-span-4",
-  half: "lg:col-span-6",
-  wide: "lg:col-span-8",
-  full: "lg:col-span-12",
-};
-
-export const DEFAULT_EMPLOYEE_LAYOUT: EmployeeWidgetConfig[] = [
-  { id: "rework", size: "full", hidden: false },
-  { id: "expiration", size: "full", hidden: false },
-  { id: "shift", size: "wide", hidden: false },
-  { id: "salary", size: "compact", hidden: false },
-  { id: "goals", size: "full", hidden: false },
-  { id: "assignments", size: "half", hidden: false },
-  { id: "tasks_fallback", size: "half", hidden: false },
-  { id: "signage", size: "half", hidden: false },
-  { id: "promo", size: "half", hidden: false },
-  { id: "equipment_transfer", size: "full", hidden: false },
-  { id: "restock", size: "full", hidden: false },
-];
-
-const VALID_SIZES = new Set<EmployeeWidgetSize>(["compact", "half", "wide", "full"]);
-
-export function isWidgetRemovable(id: EmployeeWidgetId): boolean {
-  return EMPLOYEE_WIDGET_META[id]?.removable !== false;
+export interface DashboardWidgetSpec {
+  id: string;
+  label: string;
+  removable: boolean;
+  defaultW: number;
+  defaultH: number;
+  minW: number;
+  minH: number;
+  maxW?: number;
+  maxH?: number;
 }
 
-export function mergeDashboardLayout(
-  saved: unknown,
-  defaults: EmployeeWidgetConfig[] = DEFAULT_EMPLOYEE_LAYOUT,
-): EmployeeWidgetConfig[] {
-  if (!Array.isArray(saved)) {
-    return defaults.map((d) => ({ ...d }));
+export function isWidgetRemovable(id: string): boolean {
+  return !NON_REMOVABLE_WIDGET_IDS.has(id);
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function toSafeInt(val: unknown, fallback: number): number {
+  const n = Math.round(Number(val));
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * Packs widget specs cleanly into a 12-column 2D grid without overlaps.
+ */
+export function buildDefaultGridLayout(
+  specs: DashboardWidgetSpec[],
+  cols: number = DASHBOARD_GRID_COLS,
+): DashboardGridItem[] {
+  const items: DashboardGridItem[] = [];
+  let cursorX = 0;
+  let cursorY = 0;
+  let rowMaxH = 0;
+
+  for (const spec of specs) {
+    const w = clamp(spec.defaultW, spec.minW, Math.min(spec.maxW ?? cols, cols));
+    const h = clamp(spec.defaultH, spec.minH, spec.maxH ?? 24);
+
+    if (cursorX + w > cols) {
+      cursorX = 0;
+      cursorY += rowMaxH;
+      rowMaxH = 0;
+    }
+
+    items.push({
+      id: spec.id,
+      x: cursorX,
+      y: cursorY,
+      w,
+      h,
+      hidden: false,
+    });
+
+    cursorX += w;
+    rowMaxH = Math.max(rowMaxH, h);
+    if (cursorX >= cols) {
+      cursorX = 0;
+      cursorY += rowMaxH;
+      rowMaxH = 0;
+    }
   }
 
-  const defaultMap = new Map(defaults.map((d) => [d.id, d]));
-  const seen = new Set<EmployeeWidgetId>();
-  const result: EmployeeWidgetConfig[] = [];
+  return items;
+}
+
+/**
+ * Server-side trust-boundary sanitizer for persisted 2D dashboard layouts.
+ * Drops malformed or legacy 1D entries and enforces hidden=false for critical widgets.
+ */
+export function sanitizeGridLayout(
+  saved: unknown,
+  cols: number = DASHBOARD_GRID_COLS,
+): DashboardGridItem[] {
+  if (!Array.isArray(saved)) return [];
+  const seen = new Set<string>();
+  const result: DashboardGridItem[] = [];
 
   for (const raw of saved) {
     if (!raw || typeof raw !== "object") continue;
-    const id = (raw as any).id as EmployeeWidgetId;
-    const def = defaultMap.get(id);
-    if (!def || seen.has(id)) continue;
+    const obj = raw as Record<string, unknown>;
+    const id = typeof obj.id === "string" ? obj.id.trim() : "";
+    if (!id || id.length > 120 || seen.has(id)) continue;
 
-    const rawSize = (raw as any).size as EmployeeWidgetSize;
-    const allowed = EMPLOYEE_WIDGET_META[id].allowedSizes;
-    const size =
-      VALID_SIZES.has(rawSize) && allowed.includes(rawSize) ? rawSize : def.size;
+    // Must have explicit numeric 2D coordinates (ignores legacy 1D { id, size, hidden })
+    if (
+      typeof obj.w !== "number" ||
+      typeof obj.h !== "number" ||
+      typeof obj.x !== "number" ||
+      typeof obj.y !== "number"
+    ) {
+      continue;
+    }
+
+    const w = clamp(toSafeInt(obj.w, 6), 2, cols);
+    const h = clamp(toSafeInt(obj.h, 3), 2, 24);
+    const x = clamp(toSafeInt(obj.x, 0), 0, Math.max(0, cols - w));
+    const y = Math.max(0, toSafeInt(obj.y, 0));
 
     result.push({
       id,
-      size,
-      hidden: isWidgetRemovable(id) ? Boolean((raw as any).hidden) : false,
+      x,
+      y,
+      w,
+      h,
+      hidden: isWidgetRemovable(id) ? Boolean(obj.hidden) : false,
     });
     seen.add(id);
   }
 
-  // Insert newly introduced non-removable defaults at the top, others at the end
-  const missingTop: EmployeeWidgetConfig[] = [];
-  const missingBottom: EmployeeWidgetConfig[] = [];
-  for (const def of defaults) {
-    if (!seen.has(def.id)) {
-      if (!isWidgetRemovable(def.id)) {
-        missingTop.push({ ...def, hidden: false });
+  return result;
+}
+
+/**
+ * Merges saved 2D layout items with the current dynamic widget specs.
+ * Preserves inactive saved widgets (e.g. signage when shift is closed) so their positions aren't lost,
+ * clamps active widgets to their spec min/max bounds, and places newly introduced widgets cleanly.
+ */
+export function mergeGridLayout(
+  saved: unknown,
+  specs: DashboardWidgetSpec[],
+  cols: number = DASHBOARD_GRID_COLS,
+): DashboardGridItem[] {
+  const sanitized = sanitizeGridLayout(saved, cols);
+  if (sanitized.length === 0) {
+    return buildDefaultGridLayout(specs, cols);
+  }
+
+  const specMap = new Map(specs.map((s) => [s.id, s]));
+  const result: DashboardGridItem[] = [];
+  const seen = new Set<string>();
+
+  for (const item of sanitized) {
+    const spec = specMap.get(item.id);
+    if (spec) {
+      const w = clamp(item.w, spec.minW, Math.min(spec.maxW ?? cols, cols));
+      const h = clamp(item.h, spec.minH, spec.maxH ?? 24);
+      const x = clamp(item.x, 0, Math.max(0, cols - w));
+      result.push({
+        id: item.id,
+        x,
+        y: item.y,
+        w,
+        h,
+        hidden: spec.removable ? item.hidden : false,
+      });
+    } else {
+      // Keep inactive widget's saved position for when it becomes available again
+      result.push(item);
+    }
+    seen.add(item.id);
+  }
+
+  // Place missing specs cleanly: critical alerts at y=0 (shifted), others appended below
+  const missingSpecs = specs.filter((s) => !seen.has(s.id));
+  if (missingSpecs.length > 0) {
+    const maxBottom = result.reduce(
+      (max, item) => (item.hidden ? max : Math.max(max, item.y + item.h)),
+      0,
+    );
+    const packedMissing = buildDefaultGridLayout(missingSpecs, cols);
+    for (const m of packedMissing) {
+      const spec = specMap.get(m.id);
+      if (spec && !spec.removable) {
+        result.unshift({ ...m, y: 0, hidden: false });
       } else {
-        missingBottom.push({ ...def });
+        result.push({ ...m, y: m.y + maxBottom });
       }
     }
   }
 
-  return [...missingTop, ...result, ...missingBottom];
+  return result;
 }
 
-export function setWidgetSize(
-  layout: EmployeeWidgetConfig[],
-  id: EmployeeWidgetId,
-  size: EmployeeWidgetSize,
-): EmployeeWidgetConfig[] {
-  const allowed = EMPLOYEE_WIDGET_META[id]?.allowedSizes || [];
-  if (!allowed.includes(size)) return layout;
-  return layout.map((w) => (w.id === id ? { ...w, size } : w));
+/**
+ * Applies react-grid-layout drag/resize coordinate updates onto the full layout array
+ * while preserving hidden or currently inactive items.
+ */
+export function applyRglLayout(
+  current: DashboardGridItem[],
+  rglItems: ReadonlyArray<{ i: string; x: number; y: number; w: number; h: number }>,
+  cols: number = DASHBOARD_GRID_COLS,
+): DashboardGridItem[] {
+  const byId = new Map(rglItems.map((it) => [it.i, it]));
+  return current.map((item) => {
+    const updated = byId.get(item.id);
+    if (!updated) return item;
+    const w = clamp(Math.round(updated.w), 2, cols);
+    const h = clamp(Math.round(updated.h), 2, 24);
+    const x = clamp(Math.round(updated.x), 0, Math.max(0, cols - w));
+    const y = Math.max(0, Math.round(updated.y));
+    return { ...item, x, y, w, h };
+  });
 }
 
-export function setWidgetHidden(
-  layout: EmployeeWidgetConfig[],
-  id: EmployeeWidgetId,
+export function setGridItemHidden(
+  layout: DashboardGridItem[],
+  id: string,
   hidden: boolean,
-): EmployeeWidgetConfig[] {
+): DashboardGridItem[] {
   if (hidden && !isWidgetRemovable(id)) return layout;
-  return layout.map((w) => (w.id === id ? { ...w, hidden } : w));
+  return layout.map((item) => (item.id === id ? { ...item, hidden } : item));
 }
 
-export function reorderWidgets(
-  layout: EmployeeWidgetConfig[],
-  activeId: EmployeeWidgetId,
-  overId: EmployeeWidgetId,
-): EmployeeWidgetConfig[] {
-  const oldIndex = layout.findIndex((w) => w.id === activeId);
-  const newIndex = layout.findIndex((w) => w.id === overId);
-  if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return layout;
-
-  const next = [...layout];
-  const [moved] = next.splice(oldIndex, 1);
-  next.splice(newIndex, 0, moved);
-  return next;
+export function sortItemsForMobile(items: DashboardGridItem[]): DashboardGridItem[] {
+  return [...items].sort((a, b) => (a.y !== b.y ? a.y - b.y : a.x - b.x));
 }
 
-export function stepMoveVisibleWidget(
-  layout: EmployeeWidgetConfig[],
-  id: EmployeeWidgetId,
+export function stepMoveGridItem(
+  layout: DashboardGridItem[],
+  id: string,
   direction: "up" | "down",
-  availableIds: Set<EmployeeWidgetId>,
-): EmployeeWidgetConfig[] {
-  const visibleIndices = layout
-    .map((w, idx) => (!w.hidden && availableIds.has(w.id) ? idx : -1))
-    .filter((idx) => idx !== -1);
+  visibleIds: Set<string>,
+): DashboardGridItem[] {
+  const visible = sortItemsForMobile(
+    layout.filter((item) => !item.hidden && visibleIds.has(item.id)),
+  );
+  const idx = visible.findIndex((item) => item.id === id);
+  if (idx === -1) return layout;
 
-  const currentIdx = layout.findIndex((w) => w.id === id);
-  const posInVisible = visibleIndices.indexOf(currentIdx);
-  if (posInVisible === -1) return layout;
+  const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+  if (targetIdx < 0 || targetIdx >= visible.length) return layout;
 
-  const targetPos = direction === "up" ? posInVisible - 1 : posInVisible + 1;
-  if (targetPos < 0 || targetPos >= visibleIndices.length) return layout;
+  const currentItem = visible[idx];
+  const neighborItem = visible[targetIdx];
 
-  const targetIdx = visibleIndices[targetPos];
-  const next = [...layout];
-  const [moved] = next.splice(currentIdx, 1);
-  next.splice(targetIdx, 0, moved);
-  return next;
+  return layout.map((item) => {
+    if (item.id === currentItem.id) {
+      return { ...item, x: neighborItem.x, y: neighborItem.y };
+    }
+    if (item.id === neighborItem.id) {
+      return { ...item, x: currentItem.x, y: currentItem.y };
+    }
+    return item;
+  });
 }
