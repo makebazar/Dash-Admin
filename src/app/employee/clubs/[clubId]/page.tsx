@@ -13,21 +13,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Loader2,
-  LogIn,
-  LogOut,
-  Wallet,
-  ChevronRight,
-  Brush,
-  Briefcase,
-  ClipboardCheck,
-  AlertCircle,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { getMonthRangeInTimezone } from "@/lib/utils";
 import { SSEProvider } from "@/hooks/use-pos-web-socket";
-import { UnifiedKpiCard } from "@/components/employee/kpi/UnifiedKpiCard";
-import { mapKpiToUnifiedProps } from "@/components/employee/kpi/KpiMapper";
+import {
+  GoalsScalesGrid,
+  type LiveShiftMetrics,
+} from "@/components/employee/GoalsScalesGrid";
 import { SalarySummaryWidget } from "@/components/employee/salary/SalarySummaryWidget";
 import { normalizeInventorySettings } from "@/lib/inventory-settings";
 import { ShiftClosingWizard } from "./_components/ShiftClosingWizard";
@@ -265,49 +257,78 @@ export default function EmployeeClubPage({
     );
   };
 
-  const kpiContext = {
-    formatCurrency,
-    activeShiftId: activeShift?.id || null,
-    remainingShifts: kpiData?.remaining_shifts || 0,
-    plannedShifts: kpiData?.planned_shifts || 0,
-    daysRemaining: kpiData?.days_remaining || 0,
-  };
+  const [liveShiftData, setLiveShiftData] = useState<LiveShiftMetrics | null>(
+    null,
+  );
+  const [isRefreshingLive, setIsRefreshingLive] = useState(false);
+  const [hideSalary, setHideSalary] = useState(true);
 
-  // Оптимизация: мемоизация KPI компонентов (должен быть до useEffect)
-  const kpiComponents = useMemo(() => {
-    if (kpiData?.hidden) return null;
-    if (!kpiData?.kpi?.length) return null;
-    return kpiData.kpi.map((kpi: any, idx: number) => (
-      <div key={`kpi-${kpi?.id ?? "unknown"}-${idx}`} className="space-y-4">
-        <UnifiedKpiCard {...mapKpiToUnifiedProps("revenue", kpi, kpiContext)} />
-      </div>
-    ));
-  }, [kpiData?.kpi, kpiData?.hidden, kpiContext]);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("employee_hide_salary");
+      if (saved === "0") setHideSalary(false);
+      else if (saved === "1") setHideSalary(true);
+    } catch {
+      // ignore
+    }
+  }, []);
 
-  const checklistComponents = useMemo(() => {
-    if (kpiData?.hidden) return null;
-    if (!kpiData?.checklist?.length) return null;
-    return kpiData.checklist.map((checklist: any, idx: number) => (
-      <div
-        key={`checklist-${checklist?.id ?? "unknown"}-${idx}`}
-        className="space-y-4"
-      >
-        <UnifiedKpiCard
-          {...mapKpiToUnifiedProps("checklist", checklist, kpiContext)}
-        />
-      </div>
-    ));
-  }, [kpiData?.checklist, kpiData?.hidden, kpiContext]);
+  const toggleHideSalary = useCallback(() => {
+    setHideSalary((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("employee_hide_salary", next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
-  const promoComponents = useMemo(() => {
-    if (kpiData?.hidden) return null;
-    if (!kpiData?.promo?.length) return null;
-    return kpiData.promo.map((kpi: any, idx: number) => (
-      <div key={`promo-${kpi?.id ?? "unknown"}-${idx}`} className="space-y-4">
-        <UnifiedKpiCard {...mapKpiToUnifiedProps("promo", kpi, kpiContext)} />
-      </div>
-    ));
-  }, [kpiData?.promo, kpiData?.hidden, kpiContext]);
+  const fetchLiveShiftMetrics = useCallback(
+    async (cId: string, shiftId?: string | number | null) => {
+      if (!cId) return;
+      setIsRefreshingLive(true);
+      try {
+        const qs = shiftId ? `?shiftId=${encodeURIComponent(String(shiftId))}` : "";
+        const res = await fetch(
+          `/api/employee/clubs/${cId}/smartshell-shift-data${qs}`,
+          { cache: "no-store" },
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        setLiveShiftData({
+          enabled: Boolean(data?.enabled),
+          provider: data?.provider,
+          reportData: data?.reportData || null,
+          fieldMapping: data?.fieldMapping || {},
+          updatedAt: new Date().toLocaleTimeString("ru-RU", {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        });
+      } catch {
+        // Ignore transient sync failures
+      } finally {
+        setIsRefreshingLive(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!clubId || !activeShift?.id) {
+      setLiveShiftData(null);
+      return;
+    }
+    fetchLiveShiftMetrics(clubId, activeShift.id);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchLiveShiftMetrics(clubId, activeShift.id);
+      }
+    }, 120_000);
+    return () => clearInterval(timer);
+  }, [clubId, activeShift?.id, fetchLiveShiftMetrics]);
 
   useEffect(() => {
     if (!canUseShiftZoneHandover || !clubId || !activeShift?.id) {
@@ -380,21 +401,6 @@ export default function EmployeeClubPage({
     clubId,
     hasShiftAccountability,
   ]);
-
-  const maintenanceComponent = useMemo(() => {
-    if (kpiData?.hidden || !kpiData?.maintenance) return null;
-    return (
-      <div className="space-y-4">
-        <UnifiedKpiCard
-          {...mapKpiToUnifiedProps(
-            "maintenance",
-            kpiData.maintenance,
-            kpiContext,
-          )}
-        />
-      </div>
-    );
-  }, [kpiData?.maintenance, kpiData?.hidden, kpiContext]);
 
   const [liveSeconds, setLiveSeconds] = useState(0);
   const [liveDisplay, setLiveDisplay] = useState("00:00:00");
@@ -1206,231 +1212,224 @@ export default function EmployeeClubPage({
 
   return (
     <SSEProvider clubId={clubId} userId={currentUserId}>
-      <div className="w-full max-w-5xl mx-auto px-4 py-8 md:px-8 md:py-12 space-y-12 relative z-0">
+      <div className="w-full max-w-6xl mx-auto px-4 py-6 md:px-8 md:py-10 space-y-8 relative z-0">
         {/* Rework Alert Notification */}
         {reworkTasksCount > 0 && (
           <Link
             href={`/employee/clubs/${clubId}/tasks?verification_status=REJECTED`}
-            className="block group"
+            className="block rounded-2xl border border-rose-500/25 bg-rose-500/[0.08] px-5 py-4 transition-colors hover:bg-rose-500/[0.14]"
           >
-            <div className="flex items-center justify-between rounded-xl bg-rose-500/10 border border-rose-500/20 p-4 transition-colors hover:bg-rose-500/20">
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-500/20 text-rose-500">
-                  <AlertCircle className="h-4 w-4" />
-                </div>
-                <div className="space-y-1 pr-4">
-                  <p className="font-bold text-sm text-rose-500">
-                    Доработка ({reworkTasksCount})
-                  </p>
-                  <p className="text-xs text-rose-400/80 leading-relaxed max-w-2xl">
-                    Ваша работа не прошла проверку. Руководитель или система
-                    контроля вернули задачи на исправление. Пожалуйста,
-                    исправьте недочеты, чтобы не потерять бонус за
-                    эффективность.
-                  </p>
-                </div>
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <p className="text-xs font-bold uppercase tracking-widest text-rose-400">
+                  Доработка · {reworkTasksCount}
+                </p>
+                <p className="text-sm text-zinc-200 leading-relaxed">
+                  Есть задачи, возвращённые на исправление. Исправьте недочёты, чтобы сохранить бонус.
+                </p>
               </div>
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500/10 text-rose-500 opacity-50 group-hover:opacity-100 transition-opacity shrink-0">
-                <ChevronRight className="h-4 w-4" />
-              </div>
+              <span className="text-sm font-semibold text-rose-400 shrink-0">→</span>
             </div>
           </Link>
         )}
 
-        <div className="grid gap-12 lg:grid-cols-[1fr_320px]">
-          {/* Main Content */}
-          <div className="min-w-0 space-y-10">
-            {/* Shift Control */}
-            <section className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                  Смена
-                </h2>
-                {activeShift && (
-                  <div className="flex items-center gap-2">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+        {/* Row 1: Shift Hero + Salary Summary */}
+        <div className="grid gap-4 lg:grid-cols-[1fr_360px] items-start">
+          {/* Shift Card */}
+          <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6 space-y-6">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                Смена
+              </span>
+              {activeShift ? (
+                <div className="flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  <span className="text-xs font-semibold text-emerald-400">
+                    Активна
+                  </span>
+                </div>
+              ) : (
+                <span className="text-xs font-medium text-zinc-500">
+                  Закрыта
+                </span>
+              )}
+            </div>
+
+            {activeShift ? (
+              <>
+                <div className="space-y-2 py-2">
+                  <div className="flex items-baseline gap-1 font-mono tracking-tight tabular-nums">
+                    <span className="text-5xl sm:text-6xl font-black text-white">
+                      {liveDisplay.split(":")[0]}
                     </span>
-                    <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                      Активна
+                    <span className="text-3xl sm:text-4xl text-zinc-700">:</span>
+                    <span className="text-5xl sm:text-6xl font-black text-white">
+                      {liveDisplay.split(":")[1]}
+                    </span>
+                    <span className="text-3xl sm:text-4xl text-zinc-700">:</span>
+                    <span className="text-3xl sm:text-4xl font-semibold text-zinc-500">
+                      {liveDisplay.split(":")[2]}
                     </span>
                   </div>
-                )}
-              </div>
-
-              {activeShift ? (
-                <div className="space-y-8 rounded-xl border bg-card p-6">
-                  <div className="flex flex-col items-center justify-center py-4">
-                    <div className="flex items-baseline gap-1 font-mono tracking-tighter">
-                      <span className="text-6xl md:text-7xl font-bold text-foreground">
-                        {liveDisplay.split(":")[0]}
-                      </span>
-                      <span className="text-3xl md:text-5xl text-muted-foreground/30">
-                        :
-                      </span>
-                      <span className="text-6xl md:text-7xl font-bold text-foreground">
-                        {liveDisplay.split(":")[1]}
-                      </span>
-                      <span className="text-3xl md:text-5xl text-muted-foreground/30">
-                        :
-                      </span>
-                      <span className="text-3xl md:text-5xl font-medium text-muted-foreground">
-                        {liveDisplay.split(":")[2]}
-                      </span>
-                    </div>
-                    <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-                      <span>
-                        Начало в{" "}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-400">
+                    <span>
+                      Начало в{" "}
+                      <span className="text-zinc-200 tabular-nums">
                         {new Date(activeShift.check_in).toLocaleTimeString(
                           "ru-RU",
                           { hour: "2-digit", minute: "2-digit" },
                         )}
                       </span>
-                      <span className="w-1 h-1 rounded-full bg-border" />
-                      <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                        +{formatCurrency(currentEarnings)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3">
-                    {(hasOpenZoneSnapshotDraft ||
-                      hasPendingZoneStartAcceptance) &&
-                      activeShift?.id && (
-                        <Button
-                          variant="outline"
-                          className="w-full h-11 text-amber-600 border-amber-200 bg-amber-50 hover:bg-amber-100 hover:text-amber-700 dark:border-amber-900 dark:bg-amber-950/30 dark:hover:bg-amber-900/50 dark:text-amber-400"
-                          onClick={() => {
-                            const url = `/employee/terminal/handover/OPEN/${activeShift.id}?clubId=${clubId}`;
-                            window.open(url, isMobile ? "_self" : "_blank");
-                          }}
-                        >
-                          {hasPendingZoneStartAcceptance &&
-                          !hasOpenZoneSnapshotDraft
-                            ? "Начать приемку остатков"
-                            : "Вернуться к приемке"}
-                        </Button>
-                      )}
-
-                    <Button
-                      variant="default"
-                      className="w-full h-12 text-sm font-semibold shadow-none"
-                      onClick={handleEndShiftClick}
-                      disabled={isActionLoading || !isEmployeeAccessLoaded}
+                    </span>
+                    <span className="text-zinc-700">·</span>
+                    <button
+                      type="button"
+                      onClick={toggleHideSalary}
+                      title={hideSalary ? "Показать сумму" : "Скрыть сумму"}
+                      className={`font-bold text-emerald-400 tabular-nums transition-[filter] duration-200 ${
+                        hideSalary ? "blur-sm select-none" : "blur-0"
+                      }`}
                     >
-                      {isActionLoading && !isReportModalOpen ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      ) : null}
-                      Завершить смену
-                    </Button>
-                  </div>
-
-                  {/* Utilities */}
-                  <div className="pt-2">
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                      {isSuppliesEnabled && (
-                        <Button
-                          variant="outline"
-                          className="h-10 text-xs shadow-none border-border bg-card hover:bg-accent hover:text-accent-foreground"
-                          onClick={() => setIsSupplyWizardOpen(true)}
-                        >
-                          Поставка
-                        </Button>
-                      )}
-                      {isCashboxEnabled && (
-                        <Button
-                          variant="outline"
-                          className="h-10 text-xs shadow-none border-border bg-card hover:bg-accent hover:text-accent-foreground"
-                          onClick={() =>
-                            window.open(
-                              `/employee/clubs/${clubId}/pos`,
-                              "_blank",
-                              "noopener,noreferrer",
-                            )
-                          }
-                        >
-                          Касса
-                        </Button>
-                      )}
-                      {canUseEmployeeWriteOff && (
-                        <Button
-                          variant="outline"
-                          className="h-10 text-xs shadow-none border-border bg-card hover:bg-accent hover:text-accent-foreground"
-                          onClick={() => setIsWriteOffWizardOpen(true)}
-                        >
-                          Списание
-                        </Button>
-                      )}
-                      {canUseEmployeeTransfer && (
-                        <Button
-                          variant="outline"
-                          className="h-10 text-xs shadow-none border-border bg-card hover:bg-accent hover:text-accent-foreground"
-                          onClick={() => setIsTransferWizardOpen(true)}
-                        >
-                          Перемещение
-                        </Button>
-                      )}
-                      <PriceCalculatorButton
-                        clubId={clubId}
-                        timezone={club?.timezone}
-                        variant="utility"
-                      />
-                    </div>
-                    <Button
-                      variant="ghost"
-                      className="w-full mt-2 h-10 text-xs text-muted-foreground border border-transparent hover:bg-accent hover:border-border hover:text-foreground transition-all"
-                      onClick={() => setIsRequestWizardOpen(true)}
-                    >
-                      Связаться с руководством
-                      {unreadRequestsCount > 0 && (
-                        <Badge
-                          variant="secondary"
-                          className="ml-2 h-4 px-1 text-[9px] bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400"
-                        >
-                          {unreadRequestsCount}
-                        </Badge>
-                      )}
-                    </Button>
+                      +{formatCurrency(currentEarnings)}
+                    </button>
                   </div>
                 </div>
-              ) : (
-                <div className="py-12 space-y-6 flex flex-col items-center justify-center rounded-xl border bg-card">
-                  <div className="text-center space-y-1">
-                    <h3 className="text-base font-medium text-foreground">
-                      Смена закрыта
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      Начните смену для учёта рабочего времени
-                    </p>
-                  </div>
 
-                  {availableShiftRoles.length > 1 ? (
-                    <div className="w-full max-w-[320px] px-6">
-                      <Select
-                        value={
-                          selectedShiftRoleId ? String(selectedShiftRoleId) : ""
-                        }
-                        onValueChange={(v) =>
-                          updateSelectedShiftRole(parseInt(v))
-                        }
+                <div className="grid gap-2.5">
+                  {(hasOpenZoneSnapshotDraft ||
+                    hasPendingZoneStartAcceptance) &&
+                    activeShift?.id && (
+                      <Button
+                        variant="outline"
+                        className="w-full h-11 rounded-xl text-amber-300 border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 hover:text-amber-200 shadow-none"
+                        onClick={() => {
+                          const url = `/employee/terminal/handover/OPEN/${activeShift.id}?clubId=${clubId}`;
+                          window.open(url, isMobile ? "_self" : "_blank");
+                        }}
                       >
-                        <SelectTrigger className="h-11 rounded-xl bg-background">
-                          <SelectValue placeholder="Выберите роль" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {availableShiftRoles.map((r) => (
-                            <SelectItem key={r.id} value={String(r.id)}>
-                              {r.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ) : null}
+                        {hasPendingZoneStartAcceptance &&
+                        !hasOpenZoneSnapshotDraft
+                          ? "Начать приёмку остатков"
+                          : "Вернуться к приёмке"}
+                      </Button>
+                    )}
 
                   <Button
-                    className="h-11 px-8 shadow-none"
+                    variant="default"
+                    className="w-full h-11 rounded-xl text-sm font-semibold shadow-none bg-white text-black hover:bg-zinc-200"
+                    onClick={handleEndShiftClick}
+                    disabled={isActionLoading || !isEmployeeAccessLoaded}
+                  >
+                    {isActionLoading && !isReportModalOpen ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : null}
+                    Завершить смену
+                  </Button>
+                </div>
+
+                {/* Shift Actions (minimal typographic tiles) */}
+                <div className="pt-4 border-t border-white/[0.06] space-y-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {isSuppliesEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => setIsSupplyWizardOpen(true)}
+                        className="h-10 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] hover:text-white transition-colors"
+                      >
+                        Поставка
+                      </button>
+                    )}
+                    {isCashboxEnabled && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          window.open(
+                            `/employee/clubs/${clubId}/pos`,
+                            "_blank",
+                            "noopener,noreferrer",
+                          )
+                        }
+                        className="h-10 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] hover:text-white transition-colors"
+                      >
+                        Касса
+                      </button>
+                    )}
+                    {canUseEmployeeWriteOff && (
+                      <button
+                        type="button"
+                        onClick={() => setIsWriteOffWizardOpen(true)}
+                        className="h-10 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] hover:text-white transition-colors"
+                      >
+                        Списание
+                      </button>
+                    )}
+                    {canUseEmployeeTransfer && (
+                      <button
+                        type="button"
+                        onClick={() => setIsTransferWizardOpen(true)}
+                        className="h-10 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] hover:text-white transition-colors"
+                      >
+                        Перемещение
+                      </button>
+                    )}
+                    <PriceCalculatorButton
+                      clubId={clubId}
+                      timezone={club?.timezone}
+                      variant="utility"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setIsRequestWizardOpen(true)}
+                      className="h-10 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-xs font-medium text-zinc-300 hover:bg-white/[0.06] hover:text-white transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      <span className="truncate">Руководство</span>
+                      {unreadRequestsCount > 0 && (
+                        <span className="rounded-full bg-white text-black px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
+                          {unreadRequestsCount}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="py-8 space-y-5">
+                <div className="space-y-1">
+                  <h3 className="text-xl font-bold tracking-tight text-white">
+                    Смена не открыта
+                  </h3>
+                  <p className="text-sm text-zinc-400">
+                    Начните смену для учёта рабочего времени и отслеживания целей в реальном времени
+                  </p>
+                </div>
+
+                {availableShiftRoles.length > 1 ? (
+                  <div className="max-w-[320px]">
+                    <Select
+                      value={
+                        selectedShiftRoleId ? String(selectedShiftRoleId) : ""
+                      }
+                      onValueChange={(v) =>
+                        updateSelectedShiftRole(parseInt(v))
+                      }
+                    >
+                      <SelectTrigger className="h-11 rounded-xl border-white/[0.1] bg-white/[0.03] text-white">
+                        <SelectValue placeholder="Выберите роль" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableShiftRoles.map((r) => (
+                          <SelectItem key={r.id} value={String(r.id)}>
+                            {r.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button
+                    className="h-11 px-7 rounded-xl font-semibold shadow-none bg-white text-black hover:bg-zinc-200"
                     onClick={handleStartShift}
                     disabled={isActionLoading || !canStartShift}
                   >
@@ -1439,24 +1438,116 @@ export default function EmployeeClubPage({
                     ) : null}
                     Начать смену
                   </Button>
+                  <button
+                    type="button"
+                    onClick={() => setIsRequestWizardOpen(true)}
+                    className="h-11 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 text-xs font-medium text-zinc-300 hover:bg-white/[0.06] hover:text-white transition-colors"
+                  >
+                    Связаться с руководством
+                    {unreadRequestsCount > 0 ? ` (${unreadRequestsCount})` : ""}
+                  </button>
                 </div>
-              )}
-            </section>
+              </div>
+            )}
+          </div>
 
-            {/* Expiration Tracking Alert Widget */}
-            <EmployeeExpirationWidget
-              clubId={clubId}
-              userId={currentUserId}
-              activeShiftId={activeShift?.id ? String(activeShift.id) : undefined}
-            />
-
-            {activeShift && (
-              <EmployeeSignageControlCard
+          {/* Salary Summary Card */}
+          <div className="min-w-0">
+            {stats?.breakdown && (
+              <SalarySummaryWidget
+                stats={stats as any}
+                formatCurrency={formatCurrency}
                 clubId={clubId}
-                enabled={Boolean(activeShift)}
+                isBlurred={hideSalary}
+                onToggleBlur={toggleHideSalary}
               />
             )}
-            {activeShift && club?.promo_settings?.is_promo_active !== false && (
+          </div>
+        </div>
+
+        {/* Row 2: Salary Goals & Stepped Scales (Live LANGAME + Monthly KPI + Checklists + Maintenance) */}
+        <GoalsScalesGrid
+          kpiData={kpiData}
+          activeShift={activeShift}
+          liveShiftData={liveShiftData}
+          isRefreshingLive={isRefreshingLive}
+          onRefreshLive={() => fetchLiveShiftMetrics(clubId, activeShift?.id)}
+          formatCurrency={formatCurrency}
+        />
+
+        {/* Row 3: Quick Operational Summary Cards (Assignments & Maintenance Tasks) */}
+        <section className="space-y-4">
+          <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">
+            Задачи и операционка
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {employeeAccess?.settings?.assignments_enabled && (
+              <Link
+                href={`/employee/clubs/${clubId}/assignments`}
+                className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                      Поручения
+                    </div>
+                    <div className="text-2xl font-black tracking-tight tabular-nums text-white">
+                      {assignmentsCount > 0 ? assignmentsCount : "0"}
+                    </div>
+                    <div className="text-xs text-zinc-400">
+                      {assignmentsCount > 0
+                        ? "Личные задачи требуют внимания"
+                        : "Активных поручений нет"}
+                    </div>
+                  </div>
+                  <span className="text-sm text-zinc-500">→</span>
+                </div>
+              </Link>
+            )}
+
+            <Link
+              href={`/employee/clubs/${clubId}/tasks`}
+              className="block rounded-2xl border border-white/[0.07] bg-[#111113] p-5 transition-colors hover:border-white/[0.15]"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                    Обслуживание на смену
+                  </div>
+                  <div
+                    className={`text-2xl font-black tracking-tight tabular-nums ${
+                      pendingTasksCount > 0 ? "text-amber-300" : "text-emerald-400"
+                    }`}
+                  >
+                    {pendingTasksCount > 0 ? pendingTasksCount : "Выполнено"}
+                  </div>
+                  <div className="text-xs text-zinc-400">
+                    {pendingTasksCount > 0
+                      ? "Задач требуют внимания"
+                      : "Всё оборудование чистое"}
+                  </div>
+                </div>
+                <span className="text-sm text-zinc-500">→</span>
+              </div>
+            </Link>
+          </div>
+        </section>
+
+        {/* Expiration Tracking Alert Widget */}
+        <EmployeeExpirationWidget
+          clubId={clubId}
+          userId={currentUserId}
+          activeShiftId={activeShift?.id ? String(activeShift.id) : undefined}
+        />
+
+        {/* Active Shift Controls (Signage & Promo) */}
+        {activeShift && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <EmployeeSignageControlCard
+              clubId={clubId}
+              enabled={Boolean(activeShift)}
+            />
+            {club?.promo_settings?.is_promo_active !== false && (
               <EmployeePromoControlCard
                 clubId={clubId}
                 userId={currentUserId}
@@ -1464,301 +1555,179 @@ export default function EmployeeClubPage({
                 enabled={Boolean(activeShift)}
                 timezone={club?.timezone}
               />
-            )}{" "}
-            {activeShift &&
-            clubTasks.some((t: any) => t?.type === "EQUIPMENT_TRANSFER") ? (
-              <section className="space-y-4">
-                <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                  Оборудование к приёмке
-                </h2>
-                <div className="grid gap-3">
-                  {clubTasks
-                    .filter((t: any) => t?.type === "EQUIPMENT_TRANSFER")
-                    .map((task: any) => (
-                      <div
-                        key={task.id}
-                        className="group flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
-                      >
-                        <div className="space-y-1.5 min-w-0">
-                          <h3 className="truncate text-sm font-semibold text-slate-900">
-                            {String(task.title || "").replace(
-                              "Оборудование из клуба: ",
-                              "",
-                            )}
-                          </h3>
-                          <div className="space-y-1 text-xs text-slate-600">
-                            <div>
-                              Приедет из:{" "}
-                              <span className="font-semibold text-slate-900">
-                                {task.transfer_source_club_name || "—"}
-                              </span>
-                            </div>
-                            <div>
-                              Позиции:{" "}
-                              <span className="font-semibold text-slate-900">
-                                {Number(task.transfer_item_count || 0)} шт
-                              </span>
-                            </div>
-                            {task.transfer_created_by_name ? (
-                              <div>
-                                Создал:{" "}
-                                <span className="font-semibold text-slate-900">
-                                  {task.transfer_created_by_name}
-                                </span>
-                              </div>
-                            ) : null}
-                            {task.transfer_comment || task.description ? (
-                              <div className="whitespace-pre-wrap">
-                                <span className="font-semibold text-slate-900">
-                                  Комментарий:
-                                </span>{" "}
-                                {task.transfer_comment || task.description}
-                              </div>
-                            ) : null}
-                            {Array.isArray(task.transfer_items) &&
-                            task.transfer_items.length > 0 ? (
-                              <div className="space-y-0.5 pt-1">
-                                {task.transfer_items
-                                  .slice(0, 6)
-                                  .map((item: any) => (
-                                    <div
-                                      key={item.equipment_id}
-                                      className="truncate"
-                                    >
-                                      {item.equipment_name} →{" "}
-                                      {item.target_workstation_name
-                                        ? item.target_workstation_name
-                                        : "Склад"}
-                                    </div>
-                                  ))}
-                                {task.transfer_items.length > 6 ? (
-                                  <div className="text-slate-500">
-                                    и ещё {task.transfer_items.length - 6}...
-                                  </div>
-                                ) : null}
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="h-8 shrink-0 bg-slate-900 text-xs text-white shadow-none hover:bg-slate-800"
-                          onClick={() => handleCompleteClubTask(task)}
-                          disabled={isUpdatingTask === String(task.id)}
-                        >
-                          {isUpdatingTask === String(task.id) ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            "Выполнено"
-                          )}
-                        </Button>
-                      </div>
-                    ))}
-                </div>
-              </section>
-            ) : null}
-            {clubTasks.some((t: any) => t?.type === "RESTOCK") ? (
-              <section className="space-y-4">
-                <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                  Пополнение склада
-                </h2>
-                <div className="grid gap-3">
-                  {clubTasks
-                    .filter((t: any) => t?.type === "RESTOCK")
-                    .map((task: any) => (
-                      <div
-                        key={task.id}
-                        className="group flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
-                      >
-                        <div className="space-y-1.5 min-w-0">
-                          <h3 className="truncate text-sm font-semibold text-slate-900">
-                            {String(task.title || "").replace(
-                              "Пополнить: ",
-                              "",
-                            )}
-                          </h3>
-                          <div className="space-y-1 text-xs text-slate-600">
-                            {task.target_warehouse_name ? (
-                              <div>
-                                Текущий остаток в {task.target_warehouse_name}:{" "}
-                                <span className="font-semibold text-slate-900">
-                                  {Number(task.current_target_stock || 0)} шт
-                                </span>
-                              </div>
-                            ) : null}
-                            {task.suggested_restock_quantity !== undefined &&
-                            task.suggested_restock_quantity !== null ? (
-                              <div>
-                                Доставить до{" "}
-                                <span className="font-semibold text-slate-900">
-                                  {Number(task.current_target_stock || 0) +
-                                    Number(
-                                      task.suggested_restock_quantity || 0,
-                                    )}{" "}
-                                  шт
-                                </span>
-                              </div>
-                            ) : null}
-                            {task.source_warehouse_name ? (
-                              <div>
-                                Взять из:{" "}
-                                <span className="font-semibold text-slate-900">
-                                  {task.source_warehouse_name}
-                                </span>
-                                {task.current_source_stock !== undefined &&
-                                task.current_source_stock !== null ? (
-                                  <span className="text-slate-500">
-                                    , доступно{" "}
-                                    {Number(task.current_source_stock || 0)} шт
-                                  </span>
-                                ) : null}
-                              </div>
-                            ) : null}
-                            {!task.source_warehouse_name &&
-                            !task.target_warehouse_name ? (
-                              <div>{task.description}</div>
-                            ) : null}
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="h-8 shrink-0 bg-slate-900 text-xs text-white shadow-none hover:bg-slate-800"
-                          onClick={() => handleCompleteClubTask(task)}
-                          disabled={isUpdatingTask === String(task.id)}
-                        >
-                          {isUpdatingTask === String(task.id) ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            "Выполнено"
-                          )}
-                        </Button>
-                      </div>
-                    ))}
-                </div>
-              </section>
-            ) : null}
-            {/* Assignments Overview */}
-            {employeeAccess?.settings?.assignments_enabled && (
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                    Поручения
-                  </h2>
-                  <Link
-                    href={`/employee/clubs/${clubId}/assignments`}
-                    className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    Все задачи →
-                  </Link>
-                </div>
-                <Link
-                  href={`/employee/clubs/${clubId}/assignments`}
-                  className="block"
-                >
-                  <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/50 transition-colors">
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium text-foreground">
-                        Личные поручения
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {assignmentsCount > 0
-                          ? `${assignmentsCount} задачи требуют внимания`
-                          : "Нет активных поручений"}
-                      </p>
-                    </div>
-                    {assignmentsCount > 0 ? (
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-                        <Briefcase className="h-4 w-4" />
-                      </div>
-                    ) : (
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
-                        <Briefcase className="h-4 w-4" />
-                      </div>
-                    )}
-                  </div>
-                </Link>
-              </section>
-            )}
-            {/* Maintenance Tasks Overview */}
-            <section className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                  Обслуживание
-                </h2>
-                <Link
-                  href={`/employee/clubs/${clubId}/tasks`}
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  Все задачи →
-                </Link>
-              </div>
-              <Link href={`/employee/clubs/${clubId}/tasks`} className="block">
-                <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/50 transition-colors">
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-foreground">
-                      Задачи на смену
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {pendingTasksCount > 0
-                        ? `${pendingTasksCount} требуют внимания`
-                        : "Всё оборудование чистое"}
-                    </p>
-                  </div>
-                  {pendingTasksCount > 0 ? (
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400">
-                      <Brush className="h-4 w-4" />
-                    </div>
-                  ) : (
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400">
-                      <ClipboardCheck className="h-4 w-4" />
-                    </div>
-                  )}
-                </div>
-              </Link>
-            </section>
-          </div>
-
-          {/* Sidebar (Stats) */}
-          <div className="min-w-0 space-y-8 lg:border-l lg:pl-8">
-            {stats?.breakdown && (
-              <SalarySummaryWidget
-                stats={stats as any}
-                formatCurrency={formatCurrency}
-                clubId={clubId}
-              />
             )}
           </div>
-        </div>
+        )}
 
-        {(kpiComponents || checklistComponents || maintenanceComponent) && (
-          <section className="space-y-6 pt-10 mt-10 border-t">
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-              Показатели (KPI)
+        {/* Equipment Transfer Tasks (unified dark card style) */}
+        {activeShift &&
+        clubTasks.some((t: any) => t?.type === "EQUIPMENT_TRANSFER") ? (
+          <section className="space-y-3">
+            <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">
+              Оборудование к приёмке
             </h2>
-            <div className="space-y-8">
-              {kpiComponents}
-              {promoComponents}
-              <div className="grid gap-6 lg:grid-cols-1">
-                {maintenanceComponent}
-                {checklistComponents}
-              </div>
+            <div className="grid gap-3">
+              {clubTasks
+                .filter((t: any) => t?.type === "EQUIPMENT_TRANSFER")
+                .map((task: any) => (
+                  <div
+                    key={task.id}
+                    className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 rounded-2xl border border-white/[0.07] bg-[#111113] p-5"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <h3 className="truncate text-sm font-bold text-white">
+                        {String(task.title || "").replace(
+                          "Оборудование из клуба: ",
+                          "",
+                        )}
+                      </h3>
+                      <div className="space-y-1 text-xs text-zinc-400">
+                        <div>
+                          Приедет из:{" "}
+                          <span className="font-semibold text-zinc-200">
+                            {task.transfer_source_club_name || "—"}
+                          </span>
+                        </div>
+                        <div>
+                          Позиции:{" "}
+                          <span className="font-semibold text-zinc-200 tabular-nums">
+                            {Number(task.transfer_item_count || 0)} шт
+                          </span>
+                        </div>
+                        {task.transfer_created_by_name ? (
+                          <div>
+                            Создал:{" "}
+                            <span className="font-semibold text-zinc-200">
+                              {task.transfer_created_by_name}
+                            </span>
+                          </div>
+                        ) : null}
+                        {task.transfer_comment || task.description ? (
+                          <div className="whitespace-pre-wrap">
+                            <span className="font-semibold text-zinc-200">
+                              Комментарий:
+                            </span>{" "}
+                            {task.transfer_comment || task.description}
+                          </div>
+                        ) : null}
+                        {Array.isArray(task.transfer_items) &&
+                        task.transfer_items.length > 0 ? (
+                          <div className="space-y-0.5 pt-1 text-zinc-400">
+                            {task.transfer_items
+                              .slice(0, 6)
+                              .map((item: any) => (
+                                <div
+                                  key={item.equipment_id}
+                                  className="truncate"
+                                >
+                                  {item.equipment_name} →{" "}
+                                  {item.target_workstation_name
+                                    ? item.target_workstation_name
+                                    : "Склад"}
+                                </div>
+                              ))}
+                            {task.transfer_items.length > 6 ? (
+                              <div className="text-zinc-500">
+                                и ещё {task.transfer_items.length - 6}...
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      className="h-9 shrink-0 rounded-xl bg-white text-black hover:bg-zinc-200 text-xs font-semibold shadow-none"
+                      onClick={() => handleCompleteClubTask(task)}
+                      disabled={isUpdatingTask === String(task.id)}
+                    >
+                      {isUpdatingTask === String(task.id) ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        "Выполнено"
+                      )}
+                    </Button>
+                  </div>
+                ))}
             </div>
           </section>
-        )}
+        ) : null}
 
-        {(!kpiData ||
-          (!kpiData.hidden &&
-            !kpiData.kpi?.length &&
-            !kpiData.checklist?.length &&
-            !kpiData.maintenance)) && (
-          <section className="pt-10 mt-10 border-t">
-            <p className="text-sm text-muted-foreground text-center py-8">
-              KPI показатели пока не назначены
-            </p>
+        {/* Restock Tasks (unified dark card style) */}
+        {clubTasks.some((t: any) => t?.type === "RESTOCK") ? (
+          <section className="space-y-3">
+            <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">
+              Пополнение склада
+            </h2>
+            <div className="grid gap-3">
+              {clubTasks
+                .filter((t: any) => t?.type === "RESTOCK")
+                .map((task: any) => (
+                  <div
+                    key={task.id}
+                    className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 rounded-2xl border border-white/[0.07] bg-[#111113] p-5"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <h3 className="truncate text-sm font-bold text-white">
+                        {String(task.title || "").replace("Пополнить: ", "")}
+                      </h3>
+                      <div className="space-y-1 text-xs text-zinc-400">
+                        {task.target_warehouse_name ? (
+                          <div>
+                            Остаток в {task.target_warehouse_name}:{" "}
+                            <span className="font-semibold text-zinc-200 tabular-nums">
+                              {Number(task.current_target_stock || 0)} шт
+                            </span>
+                          </div>
+                        ) : null}
+                        {task.suggested_restock_quantity !== undefined &&
+                        task.suggested_restock_quantity !== null ? (
+                          <div>
+                            Доставить до{" "}
+                            <span className="font-semibold text-zinc-200 tabular-nums">
+                              {Number(task.current_target_stock || 0) +
+                                Number(task.suggested_restock_quantity || 0)}{" "}
+                              шт
+                            </span>
+                          </div>
+                        ) : null}
+                        {task.source_warehouse_name ? (
+                          <div>
+                            Взять из:{" "}
+                            <span className="font-semibold text-zinc-200">
+                              {task.source_warehouse_name}
+                            </span>
+                            {task.current_source_stock !== undefined &&
+                            task.current_source_stock !== null ? (
+                              <span className="text-zinc-500 tabular-nums">
+                                , доступно {Number(task.current_source_stock || 0)} шт
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {!task.source_warehouse_name &&
+                        !task.target_warehouse_name ? (
+                          <div>{task.description}</div>
+                        ) : null}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      className="h-9 shrink-0 rounded-xl bg-white text-black hover:bg-zinc-200 text-xs font-semibold shadow-none"
+                      onClick={() => handleCompleteClubTask(task)}
+                      disabled={isUpdatingTask === String(task.id)}
+                    >
+                      {isUpdatingTask === String(task.id) ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        "Выполнено"
+                      )}
+                    </Button>
+                  </div>
+                ))}
+            </div>
           </section>
-        )}
+        ) : null}
 
         {/* Modals and Wizards */}
         {canUseEmployeeChecklists && isHandoverOpen && handoverTemplate && (

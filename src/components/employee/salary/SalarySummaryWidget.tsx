@@ -4,7 +4,6 @@ import React from "react";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { Wallet, Info, ChevronRight } from "lucide-react";
 
 export interface SalarySummaryStats {
   month_earnings: number;
@@ -37,6 +36,8 @@ export interface SalarySummaryWidgetProps {
   formatCurrency: (amount: number) => string;
   clubId?: string | number;
   className?: string;
+  isBlurred?: boolean;
+  onToggleBlur?: () => void;
 }
 
 export function SalarySummaryWidget({
@@ -44,7 +45,17 @@ export function SalarySummaryWidget({
   formatCurrency,
   clubId,
   className,
+  isBlurred: controlledBlurred,
+  onToggleBlur,
 }: SalarySummaryWidgetProps) {
+  const [internalBlurred, setInternalBlurred] = React.useState(true);
+  const isBlurred =
+    controlledBlurred !== undefined ? controlledBlurred : internalBlurred;
+  const handleToggleBlur =
+    onToggleBlur || (() => setInternalBlurred((prev) => !prev));
+  const blurClass = isBlurred
+    ? "blur-md select-none transition-[filter] duration-200"
+    : "blur-0 transition-[filter] duration-200";
   const bd = stats.breakdown;
 
   // Determine base label
@@ -58,35 +69,58 @@ export function SalarySummaryWidget({
   return (
     <Card
       className={cn(
-        "border-0 shadow-2xl bg-[#111113] text-white overflow-hidden",
+        "rounded-2xl border border-white/[0.07] shadow-none bg-[#111113] text-white overflow-hidden",
         className,
       )}
     >
-      <CardContent className="p-6 sm:p-8 space-y-6">
+      <CardContent className="p-5 sm:p-6 space-y-5">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
               Зарплата за месяц
             </h3>
-            <p className="text-4xl sm:text-5xl font-black tracking-tighter text-white">
+            <button
+              type="button"
+              onClick={handleToggleBlur}
+              className="text-[11px] font-medium text-zinc-400 hover:text-white transition-colors"
+            >
+              {isBlurred ? "Показать" : "Скрыть"}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleBlur}
+            title={isBlurred ? "Нажмите, чтобы показать сумму" : "Нажмите, чтобы скрыть сумму"}
+            className="block text-left"
+          >
+            <p
+              className={cn(
+                "text-4xl font-black tracking-tight tabular-nums text-white",
+                blurClass,
+              )}
+            >
               {formatCurrency(stats.month_earnings)}
             </p>
-            <p className="text-xs font-bold text-zinc-500 flex items-center gap-1.5 mt-1">
-              <Info className="w-3.5 h-3.5" />
-              Ориентировочный расчет
-            </p>
-          </div>
+          </button>
+          <p className="text-xs text-zinc-500">
+            Ориентировочный расчёт
+          </p>
         </div>
 
         {/* Breakdown List */}
-        <div className="space-y-3 pt-6 border-t border-white/3">
+        <div className="space-y-2.5 pt-4 border-t border-white/[0.06]">
           {/* Base */}
           <div className="flex justify-between items-center text-sm gap-3 w-full min-w-0">
-            <span className="text-zinc-500 font-medium truncate" title={baseLabel}>
+            <span className="text-zinc-400 truncate" title={baseLabel}>
               {baseLabel}
             </span>
-            <span className="font-bold text-white whitespace-nowrap shrink-0">
+            <span
+              className={cn(
+                "font-semibold tabular-nums text-white whitespace-nowrap shrink-0",
+                blurClass,
+              )}
+            >
               {formatCurrency(bd.base_salary)}
             </span>
           </div>
@@ -97,10 +131,15 @@ export function SalarySummaryWidget({
               key={`add-${idx}`}
               className="flex justify-between items-center text-sm gap-3 w-full min-w-0"
             >
-              <span className="text-zinc-500 font-medium truncate" title={item.name}>
+              <span className="text-zinc-400 truncate" title={item.name}>
                 {item.name}
               </span>
-              <span className="font-black text-emerald-400 whitespace-nowrap shrink-0">
+              <span
+                className={cn(
+                  "font-bold tabular-nums text-emerald-400 whitespace-nowrap shrink-0",
+                  blurClass,
+                )}
+              >
                 +{formatCurrency(item.amount)}
               </span>
             </div>
@@ -112,10 +151,15 @@ export function SalarySummaryWidget({
               key={`ded-${idx}`}
               className="flex justify-between items-center text-sm gap-3 w-full min-w-0"
             >
-              <span className="text-zinc-500 font-medium truncate" title={item.name}>
+              <span className="text-zinc-400 truncate" title={item.name}>
                 {item.name}
               </span>
-              <span className="font-black text-rose-400 whitespace-nowrap shrink-0">
+              <span
+                className={cn(
+                  "font-bold tabular-nums text-rose-400 whitespace-nowrap shrink-0",
+                  blurClass,
+                )}
+              >
                 -{formatCurrency(item.amount)}
               </span>
             </div>
@@ -123,12 +167,17 @@ export function SalarySummaryWidget({
 
           {/* Virtual Balance Info (Optional) */}
           {bd.virtual_total && bd.virtual_total > 0 ? (
-            <div className="pt-2 mt-2 border-t border-white/3">
-              <div className="flex justify-between items-center text-[9px] uppercase tracking-tighter text-zinc-500 font-black gap-2 w-full min-w-0">
+            <div className="pt-2.5 mt-2 border-t border-white/[0.06]">
+              <div className="flex justify-between items-center text-[10px] uppercase tracking-wider text-zinc-500 font-semibold gap-2 w-full min-w-0">
                 <span className="truncate" title="На виртуальный баланс">
                   На виртуальный баланс
                 </span>
-                <span className="text-sky-400 whitespace-nowrap shrink-0 text-right font-black">
+                <span
+                  className={cn(
+                    "text-sky-400 whitespace-nowrap shrink-0 text-right font-bold tabular-nums",
+                    blurClass,
+                  )}
+                >
                   {formatCurrency(bd.virtual_total)}
                 </span>
               </div>
@@ -137,13 +186,13 @@ export function SalarySummaryWidget({
 
           {/* Link to full salary report page */}
           {clubId && (
-            <div className="pt-4 mt-2 border-t border-white/5">
+            <div className="pt-3.5 mt-2 border-t border-white/[0.06]">
               <Link
                 href={`/employee/clubs/${clubId}/salary`}
-                className="flex items-center justify-between text-xs font-semibold text-zinc-400 hover:text-white transition-colors group"
+                className="flex items-center justify-between text-xs font-medium text-zinc-400 hover:text-white transition-colors"
               >
-                <span>Полный отчет по зарплате</span>
-                <ChevronRight className="w-4 h-4 text-zinc-500 group-hover:text-white transition-transform group-hover:translate-x-0.5" />
+                <span>Полный отчёт по зарплате</span>
+                <span className="text-zinc-500">→</span>
               </Link>
             </div>
           )}
