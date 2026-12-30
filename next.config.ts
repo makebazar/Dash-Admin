@@ -13,7 +13,16 @@ dotenv.config({ path: envLocalPath, quiet: true });
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  serverExternalPackages: ["ffmpeg-static", "ssh2"],
+  productionBrowserSourceMaps: false,
+  serverExternalPackages: [
+    "ffmpeg-static",
+    "ssh2",
+    "pg",
+    "bcrypt",
+    "sharp",
+    "xlsx",
+    "@aws-sdk/client-s3",
+  ],
   // Disable linting and type checking during build (deploy first, fix later)
   eslint: {
     ignoreDuringBuilds: true,
@@ -21,11 +30,22 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
-  // Completely disable static optimization and export
-  // experimental: {
-  //   // Optimize for Docker/production builds
-  //   optimizePackageImports: ['lucide-react', 'recharts'],
-  // },
+  experimental: {
+    webpackMemoryOptimizations: true,
+    optimizePackageImports: [
+      "lucide-react",
+      "recharts",
+      "date-fns",
+      "framer-motion",
+      "@radix-ui/react-checkbox",
+      "@radix-ui/react-dialog",
+      "@radix-ui/react-dropdown-menu",
+      "@radix-ui/react-popover",
+      "@radix-ui/react-select",
+      "@radix-ui/react-switch",
+      "@radix-ui/react-tabs",
+    ],
+  },
   // Skip static generation completely
   skipTrailingSlashRedirect: true,
   // Force dynamic rendering for all routes

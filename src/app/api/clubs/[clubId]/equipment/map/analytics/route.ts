@@ -5,11 +5,11 @@ import { getClubApiAccess, hasModuleAccess } from "@/lib/club-api-access";
 import { getClubLangameSettings } from "@/lib/marketing-db";
 import { LangameMcpClient } from "@/lib/langame-mcp";
 import {
-  ensureClubFloorMapsTable,
   normalizePcKey,
   type DailyLoadingPoint,
   type MapAnalyticsPayload,
 } from "@/lib/club-map";
+import { ensureClubFloorMapsTable } from "@/lib/club-map-db";
 
 const CACHE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 

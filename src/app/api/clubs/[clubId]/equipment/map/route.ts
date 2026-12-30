@@ -7,9 +7,9 @@ import { LangameMcpClient } from "@/lib/langame-mcp";
 import {
   DEFAULT_CLUB_MAP_LAYOUT,
   convertLangameSchemaToSeats,
-  ensureClubFloorMapsTable,
   normalizeLayout,
 } from "@/lib/club-map";
+import { ensureClubFloorMapsTable } from "@/lib/club-map-db";
 
 async function checkAccess(clubId: string, mode: "view" | "manage") {
   const userId = (await cookies()).get("session_user_id")?.value;

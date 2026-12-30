@@ -52,17 +52,14 @@ ENV FFMPEG_BIN=/usr/bin/ffmpeg
 
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 
-# Copy built application
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
-
-COPY --from=builder /app/scripts ./scripts
+# Copy built application with target ownership directly (avoids slow recursive chown)
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 
 # Make startup script executable
 RUN chmod +x ./scripts/start.sh
-
-RUN chown -R nextjs:nodejs /app
 
 USER nextjs
 

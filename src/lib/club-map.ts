@@ -1,5 +1,3 @@
-import { query } from "@/db";
-
 export type FurnitureKind =
   | "reception"
   | "sofa"
@@ -130,21 +128,6 @@ export const FURNITURE_META: Record<
   table: { label: "Стол / Тумба", short: "Стол", defaultW: 72, defaultH: 48 },
   entrance: { label: "Вход / Выход", short: "Вход", defaultW: 76, defaultH: 28 },
 };
-
-let mapTableEnsured = false;
-
-export async function ensureClubFloorMapsTable() {
-  if (mapTableEnsured) return;
-  await query(`
-    CREATE TABLE IF NOT EXISTS club_floor_maps (
-      club_id INTEGER PRIMARY KEY REFERENCES clubs(id) ON DELETE CASCADE,
-      layout JSONB NOT NULL DEFAULT '{}'::jsonb,
-      analytics_cache JSONB NOT NULL DEFAULT '{}'::jsonb,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
-  mapTableEnsured = true;
-}
 
 export function normalizeLayout(raw: any): ClubMapLayout {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_CLUB_MAP_LAYOUT };
