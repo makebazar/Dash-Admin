@@ -59,12 +59,14 @@ export function EmployeePromoControlCard({
   clubCode,
   enabled,
   timezone = "Europe/Moscow",
+  gridSize,
 }: {
   clubId: string;
   userId: string;
   clubCode?: string;
   enabled: boolean;
   timezone?: string;
+  gridSize?: { w: number; h: number };
 }) {
   const [promoQueue, setPromoQueue] = useState<any[]>([]);
   const [recentAccruals, setRecentAccruals] = useState<any[]>([]);
@@ -434,9 +436,62 @@ export function EmployeePromoControlCard({
 
   if (!enabled) return null;
 
+  const isMini = Boolean(gridSize && (gridSize.h <= 2 || gridSize.w <= 4));
+
   return (
     <Card className="h-full flex flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111113] shadow-none">
-      <CardContent className="h-full p-5 sm:p-6 space-y-4 overflow-y-auto">
+      <CardContent
+        className={cn(
+          "h-full overflow-hidden",
+          isMini
+            ? "p-3.5 sm:p-4 flex flex-col justify-between gap-2"
+            : "p-5 sm:p-6 space-y-4",
+        )}
+      >
+        {isMini ? (
+          <>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <h2 className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500 truncate">
+                Промо
+              </h2>
+              {clubCode && (
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(clubCode, "Код клуба")}
+                  className="text-[11px] font-bold text-zinc-300 hover:text-white tabular-nums shrink-0"
+                  title="Скопировать код клуба"
+                >
+                  {clubCode}
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-baseline justify-between gap-2 tabular-nums">
+              <span className="text-xs text-zinc-400 truncate">
+                Очередь: <strong className="text-white">{promoQueue.length}</strong>
+                {checkedInPlayers.length > 0 && (
+                  <> · Чекины: <strong className="text-emerald-400">{checkedInPlayers.length}</strong></>
+                )}
+              </span>
+            </div>
+
+            {(!promoSettings.auto_accrual_enabled || promoSettings.is_owner) ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full h-7 rounded-lg bg-white text-black border-0 hover:bg-zinc-200 text-xs font-semibold shadow-none"
+                onClick={() => setIsAccrualDialogOpen(true)}
+              >
+                Начислить
+              </Button>
+            ) : (
+              <span className="text-[11px] font-semibold text-emerald-400 truncate">
+                Авто · только вывод
+              </span>
+            )}
+          </>
+        ) : (
+          <>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
             Лояльность и промо
@@ -795,6 +850,8 @@ export function EmployeePromoControlCard({
               })}
             </div>
           </div>
+        )}
+          </>
         )}
 
         {/* Unified Accrual Cart Dialog */}

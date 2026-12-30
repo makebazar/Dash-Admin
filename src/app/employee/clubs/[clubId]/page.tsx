@@ -1344,9 +1344,9 @@ export default function EmployeeClubPage({
         label: "Экраны и слайды",
         removable: true,
         defaultW: 6,
-        defaultH: 4,
-        minW: 4,
-        minH: 3,
+        defaultH: 3,
+        minW: 3,
+        minH: 2,
       });
     }
 
@@ -1356,9 +1356,9 @@ export default function EmployeeClubPage({
         label: "Лояльность и промо",
         removable: true,
         defaultW: 6,
-        defaultH: 5,
-        minW: 4,
-        minH: 4,
+        defaultH: 4,
+        minW: 3,
+        minH: 2,
       });
     }
 
@@ -1716,7 +1716,7 @@ export default function EmployeeClubPage({
 
       case "expiration":
         return (
-          <div className="h-full overflow-y-auto">
+          <div className="h-full overflow-hidden">
             <EmployeeExpirationWidget
               clubId={clubId}
               userId={currentUserId}
@@ -1793,7 +1793,7 @@ export default function EmployeeClubPage({
         }
 
         return (
-          <div className="h-full rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6 flex flex-col justify-between gap-4 overflow-y-auto">
+          <div className="h-full rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6 flex flex-col justify-between gap-4 overflow-hidden">
             <div className="flex items-center justify-between gap-3 shrink-0">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
                 Смена
@@ -2067,30 +2067,32 @@ export default function EmployeeClubPage({
 
       case "signage":
         return (
-          <div className="h-full overflow-y-auto">
+          <div className="h-full overflow-hidden">
             <EmployeeSignageControlCard
               clubId={clubId}
               enabled={Boolean(activeShift)}
+              gridSize={size}
             />
           </div>
         );
 
       case "promo":
         return (
-          <div className="h-full overflow-y-auto">
+          <div className="h-full overflow-hidden">
             <EmployeePromoControlCard
               clubId={clubId}
               userId={currentUserId}
               clubCode={club?.public_id}
               enabled={Boolean(activeShift)}
               timezone={club?.timezone}
+              gridSize={size}
             />
           </div>
         );
 
       case "equipment_transfer":
         return (
-          <div className="h-full rounded-2xl border border-white/[0.07] bg-[#111113] p-5 flex flex-col gap-3 overflow-y-auto">
+          <div className="h-full rounded-2xl border border-white/[0.07] bg-[#111113] p-5 flex flex-col gap-3 overflow-hidden">
             <h2 className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500 shrink-0">
               Оборудование к приёмке
             </h2>
@@ -2183,7 +2185,7 @@ export default function EmployeeClubPage({
 
       case "restock":
         return (
-          <div className="h-full rounded-2xl border border-white/[0.07] bg-[#111113] p-5 flex flex-col gap-3 overflow-y-auto">
+          <div className="h-full rounded-2xl border border-white/[0.07] bg-[#111113] p-5 flex flex-col gap-3 overflow-hidden">
             <h2 className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500 shrink-0">
               Пополнение склада
             </h2>

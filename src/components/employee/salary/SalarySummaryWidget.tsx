@@ -161,84 +161,84 @@ export function SalarySummaryWidget({
           <p className="text-xs text-zinc-500">Ориентировочный расчёт</p>
         </div>
 
-        {/* Breakdown List (hidden in compact 3-row mode, scrollable in full mode) */}
-        {!isCompact && (
-          <div className="space-y-2.5 pt-3.5 border-t border-white/[0.06] overflow-y-auto min-h-0 flex-1 pr-0.5">
-            {/* Base */}
-            <div className="flex justify-between items-center text-sm gap-3 w-full min-w-0">
-              <span className="text-zinc-400 truncate" title={baseLabel}>
-                {baseLabel}
-              </span>
-              <span
-                className={cn(
-                  "font-semibold tabular-nums text-white whitespace-nowrap shrink-0",
-                  blurClass,
-                )}
-              >
-                {formatCurrency(bd.base_salary)}
-              </span>
-            </div>
+        {/* Breakdown List (height-adaptive, zero scrollbars) */}
+        {!isCompact && (() => {
+          const h = gridSize?.h ?? 6;
+          const allLines: Array<{ key: string; name: string; amount: string; tone: string }> = [
+            {
+              key: "base",
+              name: baseLabel,
+              amount: formatCurrency(bd.base_salary),
+              tone: "text-white font-semibold",
+            },
+            ...(bd.additions || []).map((item, idx) => ({
+              key: `add-${idx}`,
+              name: item.name,
+              amount: `+${formatCurrency(item.amount)}`,
+              tone: "text-emerald-400 font-bold",
+            })),
+            ...(bd.deductions || []).map((item, idx) => ({
+              key: `ded-${idx}`,
+              name: item.name,
+              amount: `-${formatCurrency(item.amount)}`,
+              tone: "text-rose-400 font-bold",
+            })),
+          ];
 
-            {/* All Additions */}
-            {bd.additions?.map((item, idx) => (
-              <div
-                key={`add-${idx}`}
-                className="flex justify-between items-center text-sm gap-3 w-full min-w-0"
-              >
-                <span className="text-zinc-400 truncate" title={item.name}>
-                  {item.name}
-                </span>
-                <span
-                  className={cn(
-                    "font-bold tabular-nums text-emerald-400 whitespace-nowrap shrink-0",
-                    blurClass,
-                  )}
+          const hasVirtual = Boolean(bd.virtual_total && bd.virtual_total > 0);
+          // Reserve space for header, footer link, and optional virtual line
+          const maxVisibleLines = Math.max(1, (h - 4) * 2 - (hasVirtual ? 1 : 0));
+          const visibleLines = allLines.slice(0, maxVisibleLines);
+          const hiddenCount = Math.max(0, allLines.length - visibleLines.length);
+
+          return (
+            <div className="space-y-2 pt-3 border-t border-white/[0.06] overflow-hidden min-h-0 flex-1">
+              {visibleLines.map((line) => (
+                <div
+                  key={line.key}
+                  className="flex justify-between items-center text-xs sm:text-sm gap-3 w-full min-w-0"
                 >
-                  +{formatCurrency(item.amount)}
-                </span>
-              </div>
-            ))}
-
-            {/* All Deductions */}
-            {bd.deductions?.map((item, idx) => (
-              <div
-                key={`ded-${idx}`}
-                className="flex justify-between items-center text-sm gap-3 w-full min-w-0"
-              >
-                <span className="text-zinc-400 truncate" title={item.name}>
-                  {item.name}
-                </span>
-                <span
-                  className={cn(
-                    "font-bold tabular-nums text-rose-400 whitespace-nowrap shrink-0",
-                    blurClass,
-                  )}
-                >
-                  -{formatCurrency(item.amount)}
-                </span>
-              </div>
-            ))}
-
-            {/* Virtual Balance Info */}
-            {bd.virtual_total && bd.virtual_total > 0 ? (
-              <div className="pt-2.5 mt-2 border-t border-white/[0.06]">
-                <div className="flex justify-between items-center text-[10px] uppercase tracking-wider text-zinc-500 font-semibold gap-2 w-full min-w-0">
-                  <span className="truncate" title="На виртуальный баланс">
-                    На виртуальный баланс
+                  <span className="text-zinc-400 truncate" title={line.name}>
+                    {line.name}
                   </span>
                   <span
                     className={cn(
-                      "text-sky-400 whitespace-nowrap shrink-0 text-right font-bold tabular-nums",
+                      "tabular-nums whitespace-nowrap shrink-0",
+                      line.tone,
                       blurClass,
                     )}
                   >
-                    {formatCurrency(bd.virtual_total)}
+                    {line.amount}
                   </span>
                 </div>
-              </div>
-            ) : null}
-          </div>
-        )}
+              ))}
+
+              {hiddenCount > 0 && (
+                <div className="text-[11px] text-zinc-500">
+                  + ещё {hiddenCount} поз. в отчёте
+                </div>
+              )}
+
+              {hasVirtual && (
+                <div className="pt-2 border-t border-white/[0.06]">
+                  <div className="flex justify-between items-center text-[10px] uppercase tracking-wider text-zinc-500 font-semibold gap-2 w-full min-w-0">
+                    <span className="truncate" title="На виртуальный баланс">
+                      Вирт. баланс
+                    </span>
+                    <span
+                      className={cn(
+                        "text-sky-400 whitespace-nowrap shrink-0 text-right font-bold tabular-nums",
+                        blurClass,
+                      )}
+                    >
+                      {formatCurrency(bd.virtual_total || 0)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Link to full salary report page */}
         {clubId && (

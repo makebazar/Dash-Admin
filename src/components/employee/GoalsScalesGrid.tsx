@@ -166,12 +166,14 @@ function SteppedScale({
   unit = "rub",
   showLegend = true,
   gridW = 6,
+  gridH = 5,
 }: {
   currentValue: number;
   steps: NormalizedStep[];
   unit?: "rub" | "percent" | "count";
   showLegend?: boolean;
   gridW?: number;
+  gridH?: number;
 }) {
   if (!steps.length) return null;
 
@@ -180,15 +182,22 @@ function SteppedScale({
   const fillPct = Math.max(0, Math.min(100, (currentValue / maxThreshold) * 100));
   const allMet = sorted.every((s) => s.isMet);
 
+  const legendCols = gridW <= 4 ? 1 : gridW <= 7 ? 2 : 3;
   const legendColsClass =
-    gridW <= 4
-      ? "grid-cols-1"
-      : gridW <= 7
-        ? "grid-cols-2"
-        : "grid-cols-3";
+    legendCols === 1 ? "grid-cols-1" : legendCols === 2 ? "grid-cols-2" : "grid-cols-3";
+
+  const maxRows = Math.max(1, gridH - 3);
+  const maxItems = legendCols * maxRows;
+  let visibleSteps = sorted;
+  if (sorted.length > maxItems) {
+    const nextIdx = sorted.findIndex((s) => !s.isMet);
+    const anchor = nextIdx === -1 ? sorted.length - 1 : nextIdx;
+    const start = Math.max(0, Math.min(sorted.length - maxItems, anchor - Math.floor(maxItems / 2)));
+    visibleSteps = sorted.slice(start, start + maxItems);
+  }
 
   return (
-    <div className={cn(showLegend ? "space-y-2.5" : "")}>
+    <div className={cn(showLegend ? "space-y-2" : "")}>
       {/* Hairline stepped progress track */}
       <div className="relative h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
         <div
@@ -214,8 +223,9 @@ function SteppedScale({
       {/* Step legend */}
       {showLegend && (
         <div className={cn("grid gap-1.5", legendColsClass)}>
-          {sorted.map((s, idx) => {
-            const isNext = !s.isMet && (idx === 0 || sorted[idx - 1].isMet);
+          {visibleSteps.map((s, idx) => {
+            const origIdx = sorted.indexOf(s);
+            const isNext = !s.isMet && (origIdx === 0 || sorted[origIdx - 1].isMet);
             const thresholdText =
               unit === "percent"
                 ? `${Math.round(s.threshold)}%`
@@ -227,7 +237,7 @@ function SteppedScale({
               <div
                 key={`${s.threshold}-${idx}`}
                 className={cn(
-                  "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors",
+                  "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-xs transition-colors",
                   s.isMet
                     ? "border-emerald-500/25 bg-emerald-500/[0.07] text-emerald-300"
                     : isNext
@@ -447,6 +457,7 @@ export function ShiftBonusScaleCard({
               unit="rub"
               showLegend={false}
               gridW={w}
+              gridH={h}
             />
           )}
         </div>
@@ -494,7 +505,7 @@ export function ShiftBonusScaleCard({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-y-auto pr-0.5">
+      <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-hidden">
         {hasSplitThresholds && !isCompact && (
           <div className="inline-flex self-start rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5 text-[11px] font-semibold shrink-0">
             <button
@@ -588,6 +599,7 @@ export function ShiftBonusScaleCard({
               unit="rub"
               showLegend={!isCompact}
               gridW={w}
+              gridH={h}
             />
           </div>
         ) : hasSplitFlatRates ? (
@@ -749,6 +761,7 @@ export function PeriodKpiScaleCard({
               unit="rub"
               showLegend={false}
               gridW={w}
+              gridH={h}
             />
           )}
         </div>
@@ -796,7 +809,7 @@ export function PeriodKpiScaleCard({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-y-auto pr-0.5">
+      <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-hidden">
         <div className="flex flex-wrap items-baseline justify-between gap-2 shrink-0">
           <div className="flex items-baseline gap-2.5">
             <span
@@ -857,6 +870,7 @@ export function PeriodKpiScaleCard({
               unit="rub"
               showLegend={!isCompact}
               gridW={w}
+              gridH={h}
             />
           </div>
         )}
@@ -929,6 +943,7 @@ export function ChecklistScaleCard({
               unit="percent"
               showLegend={false}
               gridW={w}
+              gridH={h}
             />
           )}
         </div>
@@ -974,7 +989,7 @@ export function ChecklistScaleCard({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-y-auto pr-0.5">
+      <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-hidden">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <span
             className={cn(
@@ -1164,7 +1179,7 @@ export function MaintenanceScaleCard({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-y-auto pr-0.5">
+      <div className="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-hidden">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex items-baseline gap-2 tabular-nums">
             <span
@@ -1380,7 +1395,7 @@ export function PerUnitBonusCard({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+      <div className="flex-1 min-h-0 overflow-hidden">
         {breakdown.length > 0 ? (
           <div className="space-y-2 border-t border-white/[0.06] pt-3">
             {breakdown.map((b, idx) => {

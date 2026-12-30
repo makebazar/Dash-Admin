@@ -60,9 +60,11 @@ function formatStopLeft(stopUntil: string | null, now: number) {
 export function EmployeeSignageControlCard({
   clubId,
   enabled,
+  gridSize,
 }: {
   clubId: string
   enabled: boolean
+  gridSize?: { w: number; h: number }
 }) {
   const [devices, setDevices] = useState<SignageDeviceListItem[]>([])
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>("")
@@ -291,10 +293,77 @@ export function EmployeeSignageControlCard({
   if (!enabled) return null
   if (!isLoading && devices.length === 0) return null
 
+  const isMini = Boolean(gridSize && (gridSize.h <= 2 || gridSize.w <= 4))
+
+  if (isMini) {
+    return (
+      <Card className="h-full flex flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111113] shadow-none">
+        <CardContent className="h-full flex flex-col justify-between p-3.5 sm:p-4 gap-2 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500 truncate">
+              Экраны
+            </span>
+            {device && (
+              <span
+                className={
+                  device.isOnline
+                    ? "h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0"
+                    : "h-1.5 w-1.5 rounded-full bg-zinc-600 shrink-0"
+                }
+                title={device.isOnline ? "Онлайн" : "Оффлайн"}
+              />
+            )}
+          </div>
+
+          <div className="truncate text-xs font-bold text-white">
+            {currentSlide?.title || (device ? formatMonitorLabel(device) : "Монитор")}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 rounded-lg border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.07] text-zinc-200 px-2 text-xs shadow-none"
+              disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
+              onClick={() => void handleAction("prev")}
+            >
+              ←
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className={
+                isPaused
+                  ? "h-7 flex-1 rounded-lg border-emerald-500/30 bg-emerald-500/10 px-2 text-[11px] font-semibold text-emerald-300 shadow-none"
+                  : "h-7 flex-1 rounded-lg border-rose-500/30 bg-rose-500/10 px-2 text-[11px] font-semibold text-rose-300 shadow-none"
+              }
+              disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
+              onClick={() => void handleAction(isPaused ? "resume" : "stop")}
+            >
+              {isPaused ? "Пуск" : "Пауза"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 rounded-lg border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.07] text-zinc-200 px-2 text-xs shadow-none"
+              disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
+              onClick={() => void handleAction("next")}
+            >
+              →
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <Card className="h-full flex flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111113] shadow-none">
-      <CardContent className="h-full flex flex-col justify-between p-5 sm:p-6 gap-4 overflow-y-auto">
-        <div className="flex items-center justify-between gap-2">
+      <CardContent className="h-full flex flex-col justify-between p-5 sm:p-6 gap-3 overflow-hidden">
+        <div className="flex items-center justify-between gap-2 shrink-0">
           <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
             Экраны и слайды
           </span>
@@ -319,7 +388,7 @@ export function EmployeeSignageControlCard({
           <>
             {devices.length > 1 && (
               <Select value={selectedDeviceId} onValueChange={setSelectedDeviceId}>
-                <SelectTrigger className="h-10 rounded-xl border-white/[0.08] bg-white/[0.03] text-white text-xs">
+                <SelectTrigger className="h-9 rounded-xl border-white/[0.08] bg-white/[0.03] text-white text-xs shrink-0">
                   <SelectValue placeholder="Выберите монитор" />
                 </SelectTrigger>
                 <SelectContent>
@@ -333,7 +402,7 @@ export function EmployeeSignageControlCard({
             )}
 
             {selectedDeviceId && (
-              <div className="space-y-4">
+              <div className="flex-1 min-h-0 flex flex-col justify-between gap-3">
                 <div className="space-y-1 min-w-0">
                   <div className="text-xs text-zinc-400 truncate">
                     {device ? formatMonitorLabel(device) : "Монитор"}
@@ -349,7 +418,7 @@ export function EmployeeSignageControlCard({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/[0.06]">
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/[0.06] shrink-0">
                   {isPaused && stopLeft && (
                     <Badge
                       variant="outline"
@@ -408,7 +477,7 @@ export function EmployeeSignageControlCard({
                 </div>
 
                 {error && (
-                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300 truncate">
                     {error}
                   </div>
                 )}
