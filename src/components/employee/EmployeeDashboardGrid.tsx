@@ -99,7 +99,7 @@ export function EmployeeDashboardGrid({
     <div ref={containerRef} className="w-full min-h-[120px]">
       {containerWidth === 0 ? null : isDesktop ? (
         <GridLayout
-          className="employee-rgl"
+          className={cn("employee-rgl", isEditing && "is-editing")}
           layout={rglLayout}
           cols={DASHBOARD_GRID_COLS}
           rowHeight={DASHBOARD_ROW_HEIGHT}
@@ -109,7 +109,7 @@ export function EmployeeDashboardGrid({
           isDraggable={isEditing}
           isResizable={isEditing}
           resizeHandles={["e", "s", "se"]}
-          draggableHandle=".employee-widget-drag-handle"
+          draggableCancel=".employee-widget-no-drag,button,a,input,select,textarea"
           compactType="vertical"
           preventCollision={false}
           useCSSTransforms
@@ -127,48 +127,55 @@ export function EmployeeDashboardGrid({
                 key={item.id}
                 className={cn(
                   "h-full w-full min-w-0",
-                  isEditing &&
-                    "flex flex-col rounded-2xl ring-1 ring-white/15 bg-white/[0.02] overflow-hidden",
+                  isEditing && "cursor-grab active:cursor-grabbing select-none",
                 )}
               >
-                {isEditing && (
-                  <div className="employee-widget-drag-handle flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.04] px-3 py-1.5 cursor-grab active:cursor-grabbing select-none shrink-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono text-[11px] text-zinc-400 shrink-0">
-                        ⋮⋮
-                      </span>
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-200 truncate">
-                        {spec?.label || item.id}
-                      </span>
-                      <span className="text-[10px] font-mono text-zinc-500 tabular-nums shrink-0">
-                        {liveSize.w}×{liveSize.h}
-                      </span>
-                    </div>
-
-                    {removable ? (
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={() => onRemove(item.id)}
-                        className="rounded-md border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 transition-colors shrink-0"
-                      >
-                        Убрать
-                      </button>
-                    ) : (
-                      <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-zinc-500 shrink-0">
-                        Обязательный
-                      </span>
-                    )}
-                  </div>
-                )}
-
                 <div
                   className={cn(
-                    "min-h-0 flex-1 h-full",
-                    isEditing && "p-1.5 pointer-events-none select-none",
+                    "h-full w-full min-w-0",
+                    isEditing &&
+                      "flex flex-col rounded-2xl ring-1 ring-white/15 bg-white/[0.02] overflow-hidden",
                   )}
                 >
-                  {renderWidget(item.id, liveSize)}
+                  {isEditing && (
+                    <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.04] px-3 py-1.5 select-none shrink-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-[11px] text-zinc-400 shrink-0">
+                          ⋮⋮
+                        </span>
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-200 truncate">
+                          {spec?.label || item.id}
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-500 tabular-nums shrink-0">
+                          {liveSize.w}×{liveSize.h}
+                        </span>
+                      </div>
+
+                      {removable ? (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={() => onRemove(item.id)}
+                          className="employee-widget-no-drag rounded-md border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 transition-colors shrink-0 cursor-pointer"
+                        >
+                          Убрать
+                        </button>
+                      ) : (
+                        <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-zinc-500 shrink-0">
+                          Обязательный
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div
+                    className={cn(
+                      "min-h-0 flex-1 h-full",
+                      isEditing && "p-1.5 pointer-events-none select-none",
+                    )}
+                  >
+                    {renderWidget(item.id, liveSize)}
+                  </div>
                 </div>
               </div>
             );

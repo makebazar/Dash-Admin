@@ -77,6 +77,7 @@ export async function getExpiringProducts(
         AND p.track_expiration = true
         AND COALESCE(w.is_active, true) = true
         AND COALESCE(ws.quantity, 0) > 0
+        AND COALESCE(p.current_stock, 0) > 0
       ORDER BY b.expiration_date ASC, b.id ASC, p.name ASC
       `,
       [clubId, clubTimezone]
