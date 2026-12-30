@@ -21,7 +21,7 @@
     "electron:dist:linux": "npm run electron:clean && npm run electron:prepare && electron-builder --linux",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "build": "next build --turbopack",
+    "build": "next build",
     "start": "next start",
     "lint": "eslint"
   },

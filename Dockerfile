@@ -37,8 +37,8 @@ ENV NODE_ENV=production
 # Point to system ffmpeg
 ENV FFMPEG_BIN=/usr/bin/ffmpeg
 
-# Build Next.js application with explicit NODE_ENV and memory limits and cache mount
-RUN --mount=type=cache,target=/app/.next/cache NODE_OPTIONS='--max-old-space-size=4096' NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production npm run build
+# Build Next.js application with explicit NODE_ENV and VPS-safe memory limit + cache mount
+RUN --mount=type=cache,target=/app/.next/cache NODE_OPTIONS='--max-old-space-size=1536' NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production npm run build
 
 # Production stage
 FROM public.ecr.aws/docker/library/node:20-alpine AS runner

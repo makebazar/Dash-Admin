@@ -31,6 +31,7 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   experimental: {
+    cpus: 1,
     webpackMemoryOptimizations: true,
     optimizePackageImports: [
       "lucide-react",
