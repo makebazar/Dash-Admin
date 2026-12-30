@@ -435,42 +435,40 @@ export function EmployeePromoControlCard({
   if (!enabled) return null;
 
   return (
-    <Card className="overflow-hidden border-border bg-card shadow-none">
-      <CardContent className="p-4 space-y-4">
+    <Card className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111113] shadow-none">
+      <CardContent className="p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-            <Ticket className="w-4 h-4 text-orange-500 shrink-0" />
-            Лояльность
+          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+            Лояльность и промо
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             {clubCode && (
-              <div
+              <button
+                type="button"
                 onClick={() => copyToClipboard(clubCode, "Код клуба")}
-                className="group cursor-pointer flex items-center gap-1.5 px-2.5 h-8 bg-zinc-100 dark:bg-zinc-800 border border-border rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                className="inline-flex items-center gap-1.5 px-3 h-8 bg-white/[0.04] border border-white/[0.08] rounded-xl hover:bg-white/[0.08] transition-colors"
                 title="Нажмите, чтобы скопировать код для входа"
               >
-                <span className="text-[10px] font-black uppercase tracking-tighter text-muted-foreground group-hover:text-foreground">
-                  Код:
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Код
                 </span>
-                <span className="text-[11px] font-black text-foreground">
+                <span className="text-xs font-bold text-white tabular-nums">
                   {clubCode}
                 </span>
-                <Copy className="w-3 h-3 text-muted-foreground opacity-50 group-hover:opacity-100" />
-              </div>
+              </button>
             )}
             {(!promoSettings.auto_accrual_enabled || promoSettings.is_owner) ? (
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 rounded-xl bg-orange-500/10 border-orange-500/20 text-orange-500 hover:bg-orange-500/20 text-[10px] font-black uppercase shadow-none"
+                className="h-8 rounded-xl bg-white text-black border-0 hover:bg-zinc-200 text-xs font-semibold px-3.5 shadow-none"
                 onClick={() => setIsAccrualDialogOpen(true)}
               >
-                <Wallet className="w-3.5 h-3.5 mr-2" />
                 Начислить
               </Button>
             ) : (
               <span
-                className="inline-flex items-center h-8 px-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold"
+                className="inline-flex items-center h-8 px-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-semibold"
                 title="Билеты начисляются автоматически из биллинга. Доступна только выдача призов."
               >
                 Авто · только вывод

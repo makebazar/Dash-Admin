@@ -292,122 +292,123 @@ export function EmployeeSignageControlCard({
   if (!isLoading && devices.length === 0) return null
 
   return (
-    <Card className="overflow-hidden border-border bg-card shadow-sm">
-      <CardContent className="p-3 md:p-4">
+    <Card className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111113] shadow-none">
+      <CardContent className="p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+            Экраны и слайды
+          </span>
+          {selectedDeviceId && device && (
+            <span
+              className={
+                device.isOnline
+                  ? "text-[11px] font-semibold text-emerald-400"
+                  : "text-[11px] font-medium text-zinc-500"
+              }
+            >
+              {device.isOnline ? "Онлайн" : "Оффлайн"}
+            </span>
+          )}
+        </div>
+
         {isLoading ? (
-          <div className="flex h-20 items-center justify-center rounded-2xl border border-dashed border-border bg-muted/30">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <div className="flex h-20 items-center justify-center rounded-xl border border-dashed border-white/[0.08] bg-white/[0.02]">
+            <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
           </div>
         ) : (
           <>
             {devices.length > 1 && (
-              <div className="mb-3 flex items-center gap-2">
-                <Select value={selectedDeviceId} onValueChange={setSelectedDeviceId}>
-                  <SelectTrigger className="h-10 rounded-xl border-border bg-background">
-                    <SelectValue placeholder="Выбери монитор" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {devices.map((item) => (
-                      <SelectItem key={item.id} value={String(item.id)}>
-                        {formatMonitorLabel(item)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <Select value={selectedDeviceId} onValueChange={setSelectedDeviceId}>
+                <SelectTrigger className="h-10 rounded-xl border-white/[0.08] bg-white/[0.03] text-white text-xs">
+                  <SelectValue placeholder="Выберите монитор" />
+                </SelectTrigger>
+                <SelectContent>
+                  {devices.map((item) => (
+                    <SelectItem key={item.id} value={String(item.id)}>
+                      {formatMonitorLabel(item)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             {selectedDeviceId && (
-              <div className="rounded-2xl border border-border bg-background px-3 py-3">
-                <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-foreground">
-                        {device ? formatMonitorLabel(device) : "Монитор"}
-                      </div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
-                        {device?.isOnline ? "Онлайн" : "Оффлайн"}
-                        <span className="mx-1.5 text-border">•</span>
+              <div className="space-y-4">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs text-zinc-400 truncate">
+                    {device ? formatMonitorLabel(device) : "Монитор"}
+                    <span className="mx-1.5 text-zinc-700">·</span>
+                    <span className="tabular-nums">
                       {currentSlide
                         ? `Слайд ${Math.max(currentSlideIndex, 0) + 1} из ${slides.length}`
                         : "Нет активных слайдов"}
-                      </div>
-                      <div className="mt-1 truncate text-sm font-medium text-foreground">
-                        {currentSlide?.title || "Без названия"}
-                      </div>
-                    </div>
+                    </span>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
-                    {isPaused && stopLeft && (
-                      <Badge variant="outline" className="h-9 rounded-xl border-rose-500/30 bg-rose-500/10 px-3 text-rose-600 dark:text-rose-400">
-                        Пауза {stopLeft}
-                      </Badge>
-                    )}
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="outline"
-                      className="h-9 w-9 rounded-xl border-border bg-card"
-                      disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
-                      onClick={() => void handleAction("prev")}
-                    >
-                      {isActionLoading === "prev" ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <ChevronLeft className="h-4 w-4" />
-                      )}
-                    </Button>
-                    {isPaused ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-9 rounded-xl border-emerald-500/30 bg-emerald-500/10 px-3 text-emerald-600 hover:bg-emerald-500/15 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
-                        disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
-                        onClick={() => void handleAction("resume")}
-                      >
-                        {isActionLoading === "resume" ? (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : (
-                          <PlayCircle className="mr-2 h-4 w-4" />
-                        )}
-                        Снять с паузы
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-9 rounded-xl border-rose-500/30 bg-rose-500/10 px-3 text-rose-600 hover:bg-rose-500/15 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
-                        disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
-                        onClick={() => void handleAction("stop")}
-                      >
-                        {isActionLoading === "stop" ? (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : (
-                          <PauseCircle className="mr-2 h-4 w-4" />
-                        )}
-                        Пауза
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="outline"
-                      className="h-9 w-9 rounded-xl border-border bg-card"
-                      disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
-                      onClick={() => void handleAction("next")}
-                    >
-                      {isActionLoading === "next" ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4" />
-                      )}
-                    </Button>
+                  <div className="truncate text-base font-bold text-white">
+                    {currentSlide?.title || "Без названия"}
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/[0.06]">
+                  {isPaused && stopLeft && (
+                    <Badge
+                      variant="outline"
+                      className="h-9 rounded-xl border-rose-500/30 bg-rose-500/10 px-3 text-rose-300 tabular-nums"
+                    >
+                      Пауза {stopLeft}
+                    </Badge>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 rounded-xl border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.07] text-zinc-200 hover:text-white px-3 text-xs shadow-none"
+                    disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
+                    onClick={() => void handleAction("prev")}
+                  >
+                    {isActionLoading === "prev" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      "← Пред."
+                    )}
+                  </Button>
+                  {isPaused ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 flex-1 sm:flex-none rounded-xl border-emerald-500/30 bg-emerald-500/10 px-4 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-200 shadow-none"
+                      disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
+                      onClick={() => void handleAction("resume")}
+                    >
+                      {isActionLoading === "resume" ? "Запуск..." : "Снять с паузы"}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 flex-1 sm:flex-none rounded-xl border-rose-500/30 bg-rose-500/10 px-4 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 shadow-none"
+                      disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
+                      onClick={() => void handleAction("stop")}
+                    >
+                      {isActionLoading === "stop" ? "Пауза..." : "Пауза"}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 rounded-xl border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.07] text-zinc-200 hover:text-white px-3 text-xs shadow-none"
+                    disabled={!device?.isOnline || isDeviceLoading || Boolean(isActionLoading) || slides.length === 0}
+                    onClick={() => void handleAction("next")}
+                  >
+                    {isActionLoading === "next" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      "След. →"
+                    )}
+                  </Button>
+                </div>
+
                 {error && (
-                  <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-400">
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
                     {error}
                   </div>
                 )}
