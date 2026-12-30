@@ -2,9 +2,17 @@ import { NextResponse } from 'next/server';
 import { query } from '@/db';
 import { cookies } from 'next/headers';
 import { requireClubFullAccess } from '@/lib/club-api-access';
+import { validateChecklistItemPhotoRange } from '@/lib/checklist-photos';
 
 // Force revalidation of this route
 export const dynamic = 'force-dynamic';
+
+let maxPhotosColumnEnsured = false;
+async function ensureMaxPhotosColumn() {
+    if (maxPhotosColumnEnsured) return;
+    await query(`ALTER TABLE evaluation_template_items ADD COLUMN IF NOT EXISTS max_photos INTEGER`);
+    maxPhotosColumnEnsured = true;
+}
 
 // Helper to reset query plans
 async function resetQueryPlans() {
@@ -43,6 +51,8 @@ export async function GET(
             return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
+        await ensureMaxPhotosColumn();
+
         // Get templates with items
         const templatesResult = await query(
             `
@@ -57,6 +67,7 @@ export async function GET(
                                'sort_order', ti.sort_order,
                                'is_photo_required', ti.is_photo_required,
                                'min_photos', ti.min_photos,
+                               'max_photos', ti.max_photos,
                                'related_entity_type', ti.related_entity_type,
                                'target_zone', ti.target_zone,
                                'options', ti.options
@@ -85,6 +96,7 @@ export async function POST(
     request: Request,
     { params }: { params: Promise<{ clubId: string }> }
 ) {
+    let txStarted = false;
     try {
         await resetQueryPlans();
         
@@ -98,7 +110,22 @@ export async function POST(
 
         await requireClubFullAccess(String(clubId));
 
+        if (items && Array.isArray(items)) {
+            for (let i = 0; i < items.length; i++) {
+                const check = validateChecklistItemPhotoRange(items[i]);
+                if (check.minError || check.maxError) {
+                    return NextResponse.json(
+                        { error: `Пункт ${i + 1}: ${check.minError || check.maxError}` },
+                        { status: 400 }
+                    );
+                }
+            }
+        }
+
+        await ensureMaxPhotosColumn();
+
         await query('BEGIN');
+        txStarted = true;
 
         // Insert template
         const templateResult = await query(
@@ -113,10 +140,11 @@ export async function POST(
         if (items && Array.isArray(items)) {
             for (let i = 0; i < items.length; i++) {
                 const item = items[i];
+                const { minPhotos, maxPhotos } = validateChecklistItemPhotoRange(item);
                 await query(
-                    `INSERT INTO evaluation_template_items (template_id, content, description, weight, sort_order, is_photo_required, related_entity_type, min_photos, target_zone)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-                    [templateId, item.content, item.description, item.weight || 1.0, i, item.is_photo_required || false, item.related_entity_type || null, item.min_photos || 0, item.target_zone || null]
+                    `INSERT INTO evaluation_template_items (template_id, content, description, weight, sort_order, is_photo_required, related_entity_type, min_photos, max_photos, target_zone)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+                    [templateId, item.content, item.description, item.weight || 1.0, i, item.is_photo_required || false, item.related_entity_type || null, minPhotos, maxPhotos, item.target_zone || null]
                 );
             }
         }
@@ -126,7 +154,7 @@ export async function POST(
         return NextResponse.json({ success: true, id: templateId });
 
     } catch (error: any) {
-        await query('ROLLBACK');
+        if (txStarted) await query('ROLLBACK');
         console.error('Create Template Error:', error);
         const status = typeof error?.status === 'number' ? error.status : 500
         return NextResponse.json({ error: error?.message || 'Internal Server Error' }, { status });

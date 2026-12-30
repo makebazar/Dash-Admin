@@ -2,6 +2,14 @@ import { NextResponse } from 'next/server'
 import { query } from '@/db'
 import { cookies } from 'next/headers'
 import { requireClubFullAccess } from '@/lib/club-api-access'
+import { validateChecklistItemPhotoRange } from '@/lib/checklist-photos'
+
+let maxPhotosColumnEnsured = false
+async function ensureMaxPhotosColumn() {
+    if (maxPhotosColumnEnsured) return
+    await query(`ALTER TABLE evaluation_template_items ADD COLUMN IF NOT EXISTS max_photos INTEGER`)
+    maxPhotosColumnEnsured = true
+}
 
 export async function GET(
     request: Request,
@@ -29,6 +37,8 @@ export async function GET(
             return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
         }
 
+        await ensureMaxPhotosColumn()
+
         // Get template
         const templateRes = await query(
             `SELECT * FROM evaluation_templates WHERE id = $1 AND club_id = $2`,
@@ -43,7 +53,7 @@ export async function GET(
 
         // Get active items
         const itemsRes = await query(
-            `SELECT id, content, description, weight, sort_order, is_photo_required, related_entity_type, min_photos, target_zone, options 
+            `SELECT id, content, description, weight, sort_order, is_photo_required, related_entity_type, min_photos, max_photos, target_zone, options 
              FROM evaluation_template_items 
              WHERE template_id = $1 AND is_active = TRUE 
              ORDER BY sort_order ASC`,
@@ -65,6 +75,7 @@ export async function PATCH(
     request: Request,
     { params }: { params: Promise<{ clubId: string, templateId: string }> }
 ) {
+    let txStarted = false
     try {
         const userId = (await cookies()).get('session_user_id')?.value
         const { clubId, templateId } = await params
@@ -76,7 +87,22 @@ export async function PATCH(
 
         await requireClubFullAccess(String(clubId))
 
+        if (items && Array.isArray(items)) {
+            for (let i = 0; i < items.length; i++) {
+                const check = validateChecklistItemPhotoRange(items[i])
+                if (check.minError || check.maxError) {
+                    return NextResponse.json(
+                        { error: `Пункт ${i + 1}: ${check.minError || check.maxError}` },
+                        { status: 400 }
+                    )
+                }
+            }
+        }
+
+        await ensureMaxPhotosColumn()
+
         await query('BEGIN')
+        txStarted = true
 
         // Update template fields
         await query(
@@ -98,22 +124,23 @@ export async function PATCH(
 
             for (let i = 0; i < items.length; i++) {
                 const item = items[i]
+                const { minPhotos, maxPhotos } = validateChecklistItemPhotoRange(item)
                 
                 if (item.id) {
                     // Update existing
                     await query(
                         `UPDATE evaluation_template_items 
-                         SET content = $1, description = $2, weight = $3, sort_order = $4, is_photo_required = $5, related_entity_type = $6, min_photos = $7, target_zone = $8, options = $9, is_active = TRUE
-                         WHERE id = $10 AND template_id = $11`,
-                        [item.content, item.description, item.weight, i, item.is_photo_required || false, item.related_entity_type || null, item.min_photos || 0, item.target_zone || null, JSON.stringify(item.options || []), item.id, templateId]
+                         SET content = $1, description = $2, weight = $3, sort_order = $4, is_photo_required = $5, related_entity_type = $6, min_photos = $7, max_photos = $8, target_zone = $9, options = $10, is_active = TRUE
+                         WHERE id = $11 AND template_id = $12`,
+                        [item.content, item.description, item.weight, i, item.is_photo_required || false, item.related_entity_type || null, minPhotos, maxPhotos, item.target_zone || null, JSON.stringify(item.options || []), item.id, templateId]
                     )
                     updatedIds.add(item.id)
                 } else {
                     // Insert new
                     await query(
-                        `INSERT INTO evaluation_template_items (template_id, content, description, weight, sort_order, is_photo_required, related_entity_type, min_photos, target_zone, options, is_active)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE)`,
-                        [templateId, item.content, item.description, item.weight, i, item.is_photo_required || false, item.related_entity_type || null, item.min_photos || 0, item.target_zone || null, JSON.stringify(item.options || [])]
+                        `INSERT INTO evaluation_template_items (template_id, content, description, weight, sort_order, is_photo_required, related_entity_type, min_photos, max_photos, target_zone, options, is_active)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, TRUE)`,
+                        [templateId, item.content, item.description, item.weight, i, item.is_photo_required || false, item.related_entity_type || null, minPhotos, maxPhotos, item.target_zone || null, JSON.stringify(item.options || [])]
                     )
                 }
             }
@@ -134,7 +161,7 @@ export async function PATCH(
         return NextResponse.json({ success: true })
 
     } catch (error: any) {
-        await query('ROLLBACK')
+        if (txStarted) await query('ROLLBACK')
         console.error('Update Template Error:', error)
         const status = typeof error?.status === 'number' ? error.status : 500
         return NextResponse.json({ error: error?.message || 'Internal Server Error' }, { status })

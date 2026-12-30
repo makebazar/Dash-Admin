@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge";
 import { useUiDialogs } from "@/app/clubs/[clubId]/inventory/_components/useUiDialogs";
 import { cn } from "@/lib/utils";
 import { ShiftOpeningWizard } from "./ShiftOpeningWizard";
+import { isPhotoCountSatisfied } from "@/lib/checklist-photos";
 
 interface ShiftClosingWizardProps {
   isOpen: boolean;
@@ -253,8 +254,7 @@ export function ShiftClosingWizard({
         return false;
       if (item.is_photo_required) {
         const uploaded = response.photo_urls?.length || 0;
-        const minRequired = item.min_photos || 1;
-        if (uploaded < minRequired) return false;
+        if (!isPhotoCountSatisfied(uploaded, item).ok) return false;
       }
     }
     return true;

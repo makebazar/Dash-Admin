@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label"
 import { useParams } from "next/navigation"
 import { optimizeFileBeforeUpload } from "@/lib/utils"
+import { formatPhotoRequirementLabel, isPhotoCountSatisfied } from "@/lib/checklist-photos"
 
 interface ShiftOpeningWizardProps {
     isOpen: boolean
@@ -229,10 +230,28 @@ export function ShiftOpeningWizard({
         const files = e.target.files
         if (!files || files.length === 0) return
 
+        const targetItem = checklistTemplate?.items?.find((it: any) => it.id === itemId)
+        const existingCount = checklistResponses[itemId]?.photo_urls?.length || 0
+        const { maxAllowed } = targetItem ? isPhotoCountSatisfied(existingCount, targetItem) : { maxAllowed: null }
+
+        let filesToUpload = Array.from(files)
+        if (maxAllowed !== null) {
+            const remaining = maxAllowed - existingCount
+            if (remaining <= 0) {
+                alert(`Для этого пункта можно загрузить не более ${maxAllowed} фото`)
+                e.target.value = ''
+                return
+            }
+            if (filesToUpload.length > remaining) {
+                alert(`Можно загрузить ещё не более ${remaining} фото (максимум ${maxAllowed})`)
+                filesToUpload = filesToUpload.slice(0, remaining)
+            }
+        }
+
         setUploadingState(prev => ({ ...prev, [itemId]: true }))
         
         try {
-            const uploadPromises = Array.from(files).map(async (file) => {
+            const uploadPromises = filesToUpload.map(async (file) => {
                 const optimizedFile = await optimizeFileBeforeUpload(file)
                 const formData = new FormData()
                 formData.append('file', optimizedFile)
@@ -262,6 +281,7 @@ export function ShiftOpeningWizard({
             alert('Не удалось загрузить фото')
         } finally {
             setUploadingState(prev => ({ ...prev, [itemId]: false }))
+            e.target.value = ''
         }
     }
 
@@ -315,10 +335,15 @@ export function ShiftOpeningWizard({
 
         if (currentItem.is_photo_required) {
             const uploadedCount = response.photo_urls?.length || 0
-            const minRequired = currentItem.min_photos || 1 // Default to 1 if not specified
-            
-            if (uploadedCount < minRequired) {
-                alert(`Для этого пункта необходимо загрузить минимум ${minRequired} фото (загружено: ${uploadedCount})`)
+            const photoCheck = isPhotoCountSatisfied(uploadedCount, currentItem)
+            if (!photoCheck.ok) {
+                if (photoCheck.reason === 'too_many' && photoCheck.maxAllowed !== null) {
+                    alert(`Для этого пункта можно загрузить не более ${photoCheck.maxAllowed} фото (загружено: ${uploadedCount})`)
+                } else if (photoCheck.maxAllowed !== null && photoCheck.maxAllowed > photoCheck.minRequired) {
+                    alert(`Для этого пункта необходимо загрузить от ${photoCheck.minRequired} до ${photoCheck.maxAllowed} фото (загружено: ${uploadedCount})`)
+                } else {
+                    alert(`Для этого пункта необходимо загрузить минимум ${photoCheck.minRequired} фото (загружено: ${uploadedCount})`)
+                }
                 return
             }
         }
@@ -593,35 +618,50 @@ export function ShiftOpeningWizard({
                                     )}
 
                                     {/* Upload Button */}
-                                    <label className={`
-                                        flex flex-col items-center justify-center gap-3 p-6 rounded-xl border-2 border-dashed cursor-pointer transition-all
-                                        ${currentItem.is_photo_required && (!checklistResponses[currentItem.id]?.photo_urls || checklistResponses[currentItem.id].photo_urls.length < (currentItem.min_photos || 1))
-                                            ? 'border-purple-500/50 bg-purple-500/5 hover:bg-purple-500/10' 
-                                            : 'border-slate-700 hover:bg-primary/90'}
-                                    `}>
-                                        {uploadingState[currentItem.id] ? (
-                                            <Loader2 className="h-8 w-8 animate-spin text-purple-400" />
-                                        ) : (
-                                            <Camera className={`h-8 w-8 ${currentItem.is_photo_required ? 'text-purple-400' : 'text-muted-foreground/70'}`} />
-                                        )}
-                                        <div className="text-center">
-                                            <p className={`font-medium ${currentItem.is_photo_required ? 'text-purple-300' : 'text-slate-300'}`}>
-                                                {uploadingState[currentItem.id] ? 'Загрузка...' : (currentItem.is_photo_required 
-                                                    ? `Добавить фото (минимум ${currentItem.min_photos || 1})` 
-                                                    : 'Добавить фото')}
-                                            </p>
-                                            <p className="text-xs text-muted-foreground mt-1">Нажмите, чтобы открыть камеру</p>
-                                        </div>
-                                        <input 
-                                            type="file" 
-                                            accept="image/*" 
-                                            multiple
-                                            capture="environment"
-                                            className="hidden" 
-                                            onChange={(e) => handlePhotoUpload(currentItem.id, e)}
-                                            disabled={uploadingState[currentItem.id]}
-                                        />
-                                    </label>
+                                    {(() => {
+                                        const uploadedCount = checklistResponses[currentItem.id]?.photo_urls?.length || 0
+                                        const photoCheck = isPhotoCountSatisfied(uploadedCount, currentItem)
+                                        const isMaxReached = photoCheck.maxAllowed !== null && uploadedCount >= photoCheck.maxAllowed
+
+                                        if (isMaxReached) {
+                                            return (
+                                                <div className="flex items-center justify-center gap-2 p-4 rounded-xl border border-slate-700 bg-slate-900/40 text-xs text-slate-300">
+                                                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                                                    <span>Загружено максимум фото ({uploadedCount} из {photoCheck.maxAllowed})</span>
+                                                </div>
+                                            )
+                                        }
+
+                                        return (
+                                            <label className={`
+                                                flex flex-col items-center justify-center gap-3 p-6 rounded-xl border-2 border-dashed cursor-pointer transition-all
+                                                ${currentItem.is_photo_required && !photoCheck.ok
+                                                    ? 'border-purple-500/50 bg-purple-500/5 hover:bg-purple-500/10' 
+                                                    : 'border-slate-700 hover:bg-primary/90'}
+                                            `}>
+                                                {uploadingState[currentItem.id] ? (
+                                                    <Loader2 className="h-8 w-8 animate-spin text-purple-400" />
+                                                ) : (
+                                                    <Camera className={`h-8 w-8 ${currentItem.is_photo_required ? 'text-purple-400' : 'text-muted-foreground/70'}`} />
+                                                )}
+                                                <div className="text-center">
+                                                    <p className={`font-medium ${currentItem.is_photo_required ? 'text-purple-300' : 'text-slate-300'}`}>
+                                                        {uploadingState[currentItem.id] ? 'Загрузка...' : formatPhotoRequirementLabel(currentItem, uploadedCount)}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground mt-1">Нажмите, чтобы открыть камеру</p>
+                                                </div>
+                                                <input 
+                                                    type="file" 
+                                                    accept="image/*" 
+                                                    multiple
+                                                    capture="environment"
+                                                    className="hidden" 
+                                                    onChange={(e) => handlePhotoUpload(currentItem.id, e)}
+                                                    disabled={uploadingState[currentItem.id]}
+                                                />
+                                            </label>
+                                        )
+                                    })()}
                                 </div>
                             )}
 

@@ -14,6 +14,7 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { EmptyState, PageHeader, PageShell, PageSkeleton } from "@/components/layout/PageShell"
+import { validateChecklistItemPhotoRange } from "@/lib/checklist-photos"
 
 interface ChecklistItemOption {
     label: string
@@ -27,7 +28,8 @@ interface ChecklistItem {
     weight: number | string
     sort_order: number
     is_photo_required?: boolean
-    min_photos?: number
+    min_photos?: number | string | null
+    max_photos?: number | string | null
     related_entity_type?: 'workstations' | null
     target_zone?: string | null
     options?: ChecklistItemOption[]
@@ -71,7 +73,7 @@ function OptionScoreInput({ score, onChange }: { score: number | string, onChang
     )
 }
 
-function SortableItem({ item, index, totalItems, onUpdate, onRemove, onBulkUpdate, onMove, zones }: { item: ChecklistItem, index: number, totalItems: number, onUpdate: (index: number, field: keyof ChecklistItem, value: any) => void, onRemove: (index: number) => void, onBulkUpdate: (index: number, updates: Partial<ChecklistItem>) => void, onMove: (index: number, direction: 'up' | 'down') => void, zones: string[] }) {
+function SortableItem({ item, index, totalItems, onUpdate, onRemove, onBulkUpdate, onMove, zones, showValidationErrors }: { item: ChecklistItem, index: number, totalItems: number, onUpdate: (index: number, field: keyof ChecklistItem, value: any) => void, onRemove: (index: number) => void, onBulkUpdate: (index: number, updates: Partial<ChecklistItem>) => void, onMove: (index: number, direction: 'up' | 'down') => void, zones: string[], showValidationErrors: boolean }) {
     const {
         attributes,
         listeners,
@@ -107,6 +109,8 @@ function SortableItem({ item, index, totalItems, onUpdate, onRemove, onBulkUpdat
     useEffect(() => {
         setLocalWeight(item.weight)
     }, [item.weight])
+
+    const photoValidation = showValidationErrors ? validateChecklistItemPhotoRange(item) : null
 
     return (
         <div ref={setNodeRef} style={style} className="mb-3 overflow-hidden rounded-2xl border border-slate-200 bg-white transition-colors hover:border-slate-300">
@@ -209,7 +213,15 @@ function SortableItem({ item, index, totalItems, onUpdate, onRemove, onBulkUpdat
                             <Switch 
                                 id={`photo-required-${index}`}
                                 checked={item.is_photo_required}
-                                onCheckedChange={checked => onUpdate(index, 'is_photo_required', checked)}
+                                onCheckedChange={checked => onBulkUpdate(index, checked
+                                    ? {
+                                        is_photo_required: true,
+                                        min_photos: item.min_photos === '' || item.min_photos === null || item.min_photos === undefined || item.min_photos === 0
+                                            ? 1
+                                            : item.min_photos
+                                    }
+                                    : { is_photo_required: false }
+                                )}
                                 className="data-[state=checked]:bg-slate-900"
                             />
                             <Label htmlFor={`photo-required-${index}`} className="flex items-center gap-1 text-sm font-medium cursor-pointer select-none text-slate-700">
@@ -218,16 +230,44 @@ function SortableItem({ item, index, totalItems, onUpdate, onRemove, onBulkUpdat
                         </div>
 
                         {item.is_photo_required && (
-                            <div className="flex items-center gap-3 animate-in fade-in slide-in-from-left-2 ml-2">
-                                <Label className="text-sm font-medium text-slate-500 whitespace-nowrap">Мин. фото:</Label>
+                            <div className="flex flex-wrap items-center gap-2 animate-in fade-in slide-in-from-left-2 ml-2">
+                                <Label htmlFor={`min-photos-${index}`} className="text-sm font-medium text-slate-500 whitespace-nowrap">Фото: от</Label>
                                 <Input
+                                    id={`min-photos-${index}`}
                                     type="number"
+                                    inputMode="numeric"
                                     min="1"
-                                    max="10"
-                                    value={item.min_photos || 1}
-                                    onChange={e => onUpdate(index, 'min_photos', parseInt(e.target.value))}
-                                    className="w-16 h-9 rounded-lg text-sm text-center bg-slate-50/50 border-slate-200 font-medium"
+                                    placeholder="1"
+                                    value={item.min_photos ?? ''}
+                                    onChange={e => onUpdate(index, 'min_photos', e.target.value)}
+                                    aria-invalid={Boolean(photoValidation?.minError)}
+                                    className={`w-16 h-9 rounded-lg text-sm text-center font-medium ${
+                                        photoValidation?.minError
+                                            ? 'border-rose-500 ring-1 ring-rose-500/30 bg-rose-50/40 text-rose-900 focus-visible:ring-rose-500'
+                                            : 'bg-slate-50/50 border-slate-200'
+                                    }`}
                                 />
+                                <Label htmlFor={`max-photos-${index}`} className="text-sm font-medium text-slate-500 whitespace-nowrap">до</Label>
+                                <Input
+                                    id={`max-photos-${index}`}
+                                    type="number"
+                                    inputMode="numeric"
+                                    min="1"
+                                    placeholder="∞"
+                                    value={item.max_photos ?? ''}
+                                    onChange={e => onUpdate(index, 'max_photos', e.target.value)}
+                                    aria-invalid={Boolean(photoValidation?.maxError)}
+                                    className={`w-16 h-9 rounded-lg text-sm text-center font-medium ${
+                                        photoValidation?.maxError
+                                            ? 'border-rose-500 ring-1 ring-rose-500/30 bg-rose-50/40 text-rose-900 focus-visible:ring-rose-500'
+                                            : 'bg-slate-50/50 border-slate-200'
+                                    }`}
+                                />
+                                {(photoValidation?.minError || photoValidation?.maxError) && (
+                                    <span className="text-xs font-medium text-rose-600">
+                                        {photoValidation.minError || photoValidation.maxError}
+                                    </span>
+                                )}
                             </div>
                         )}
                         
@@ -374,6 +414,7 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
     })
     const [isLoading, setIsLoading] = useState(true)
     const [isSaving, setIsSaving] = useState(false)
+    const [showValidationErrors, setShowValidationErrors] = useState(false)
     const [zones, setZones] = useState<string[]>([])
 
     const sensors = useSensors(
@@ -415,7 +456,15 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
             const data = await res.json()
             if (res.ok) {
                 // Ensure items are sorted by sort_order
-                data.items = data.items?.sort((a: ChecklistItem, b: ChecklistItem) => a.sort_order - b.sort_order) || []
+                data.items = (data.items || [])
+                    .sort((a: ChecklistItem, b: ChecklistItem) => a.sort_order - b.sort_order)
+                    .map((item: ChecklistItem) => ({
+                        ...item,
+                        min_photos: item.is_photo_required
+                            ? (item.min_photos && Number(item.min_photos) > 0 ? item.min_photos : 1)
+                            : (item.min_photos ?? 0),
+                        max_photos: item.max_photos ?? '',
+                    }))
                 setCurrentTemplate(data)
             }
         } catch (error) {
@@ -434,6 +483,7 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
             sort_order: (currentTemplate.items?.length || 0),
             is_photo_required: false,
             min_photos: 0,
+            max_photos: '',
             related_entity_type: null,
             target_zone: null
         }
@@ -536,12 +586,30 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
     const handleSave = async () => {
         if (!currentTemplate.name) return alert('Введите название чеклиста')
 
-        // Ensure all weights and scores are numbers before saving
+        const items = currentTemplate.items || []
+        const validations = items.map(item => validateChecklistItemPhotoRange(item))
+        const firstInvalidIdx = validations.findIndex(v => v.minError || v.maxError)
+        if (firstInvalidIdx !== -1) {
+            setShowValidationErrors(true)
+            const invalidFieldId = validations[firstInvalidIdx].minError
+                ? `min-photos-${firstInvalidIdx}`
+                : `max-photos-${firstInvalidIdx}`
+            requestAnimationFrame(() => {
+                const el = document.getElementById(invalidFieldId)
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                el?.focus()
+            })
+            return
+        }
+
+        // Ensure all weights, scores, and photo limits are normalized numbers before saving
         const templateToSave = {
             ...currentTemplate,
-            items: currentTemplate.items?.map(item => ({
+            items: items.map((item, idx) => ({
                 ...item,
                 weight: typeof item.weight === 'string' ? (parseFloat(item.weight) || 0) : item.weight,
+                min_photos: validations[idx].minPhotos,
+                max_photos: validations[idx].maxPhotos,
                 options: item.options?.map(opt => ({
                     ...opt,
                     score: typeof opt.score === 'string' ? (parseFloat(opt.score) || 0) : opt.score
@@ -572,7 +640,8 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
                 router.push(`/clubs/${clubId}/settings/checklists`)
                 router.refresh()
             } else {
-                alert('Ошибка сохранения')
+                const err = await res.json().catch(() => null)
+                alert(err?.error || 'Ошибка сохранения')
             }
         } catch (error) {
             console.error(error)
@@ -800,6 +869,7 @@ export default function ChecklistTemplatePage({ params }: { params: Promise<{ cl
                                     onMove={handleMoveItem}
                                     totalItems={currentTemplate.items?.length || 0}
                                     zones={zones}
+                                    showValidationErrors={showValidationErrors}
                                 />
                             ))}
                         </SortableContext>
