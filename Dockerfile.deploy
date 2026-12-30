@@ -1,0 +1,1 @@
+FROM ghcr.io/makebazar/dash-admin:latest
