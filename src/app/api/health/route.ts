@@ -1,0 +1,10 @@
+import { NextResponse } from "next/server";
+
+export const dynamic = "force-dynamic";
+
+export function GET() {
+  return NextResponse.json(
+    { ok: true, uptime: Math.round(process.uptime()) },
+    { status: 200 },
+  );
+}
